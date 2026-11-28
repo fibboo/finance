@@ -1757,3 +1757,59 @@ async def test_run_apply_stores_failure_when_the_run_fails(db, db_transaction_fa
         None,
     )
     assert imported.preview == PREVIEW_OK
+
+
+@pytest.mark.parametrize("status", [TransactionImportStatus.REVIEW, TransactionImportStatus.APPLYING])
+async def test_apply_refuses_an_import_whose_review_is_no_longer_clean(
+    db, db_transaction, db_transaction_factory, import_user_id, monkeypatch, status
+):
+    # arrange
+    monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": status,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+            "preview": PREVIEW_OK,
+        },
+    )
+    # the account the preview used is gone, so the row is unassigned again
+    await transaction_import_row_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "import_id": imported.id,
+            "row_number": 2,
+            "transaction_type": TransactionType.ADJUSTMENT,
+            "transaction_date": date(2025, 3, 1),
+            "amount": Decimal(50),
+            "currency": "USD",
+            "errors": [],
+        },
+    )
+
+    if status == TransactionImportStatus.REVIEW:
+        # act / assert
+        with pytest.raises(ImportNotReady):
+            await start_apply(db=db_transaction, user_id=import_user_id, import_id=imported.id)
+
+        await db.refresh(imported)
+        assert imported.status == TransactionImportStatus.REVIEW
+        return
+
+    # act
+    await run_apply(import_id=imported.id)
+
+    # assert
+    await db.refresh(imported)
+    assert (imported.status, imported.preview, imported.failure) == (
+        TransactionImportStatus.REVIEW,
+        None,
+        LEDGER_CHANGED,
+    )
+    assert await transaction_crud.get_batch(db=db, user_id=import_user_id) == []

@@ -309,8 +309,8 @@ async def start_preview(*, db: AsyncSession, user_id: UUID, import_id: UUID) -> 
         raise ImportInProgress(logger=logger)
 
     review: _ImportReview = await _review_import(db=db, import_db=import_db)
-    is_ready_for_preview: bool = _is_ready_for_preview(import_db=import_db, review=review)
-    if not is_ready_for_preview:
+    is_review_clean: bool = _is_review_clean(review=review)
+    if not is_review_clean:
         raise ImportNotReady(import_id=import_id, logger=logger)
 
     started_import: ImportModel | None = await transaction_import_crud.update_orm(
@@ -384,8 +384,10 @@ async def start_apply(*, db: AsyncSession, user_id: UUID, import_id: UUID) -> Tr
     if import_db.preview is not None:
         preview = StoredImportPreview.model_validate(import_db.preview)
 
+    review: _ImportReview = await _review_import(db=db, import_db=import_db)
     is_ready_to_apply: bool = (
-        preview is not None
+        _is_review_clean(review=review)
+        and preview is not None
         and preview.added_count > 0
         and preview.error_row_count == 0
         and len(preview.import_errors) == 0
@@ -427,48 +429,57 @@ async def run_apply(*, import_id: UUID) -> None:
             base_currency: CurrencyCode = await user_service.get_user_base_currency(db=db, user_id=user_id)
             review: _ImportReview = await _review_import(db=db, import_db=import_db)
             skipped_count: int = sum(row.is_kept is False for row in review.rows)
-            savepoint: AsyncSessionTransaction = await db.begin_nested()
-            run: _ImportRun = await _write_import(
-                db=db, user_id=user_id, review=review, base_currency=base_currency, import_id=import_id
-            )
-            ledger_preview: StoredImportPreview = _build_preview(
-                run=run, skipped_count=skipped_count, base_currency_rates={}
-            )
-            is_confirmed: bool = _is_confirmed(preview=ledger_preview, confirmed=confirmed)
-            if is_confirmed:
-                await savepoint.commit()
-                result = ImportResult(
-                    transaction_count=run.added_count,
-                    created_entity_count=run.created_entity_count,
-                    date_from=min(run.transaction_dates),
-                    date_to=max(run.transaction_dates),
-                    applied_at=datetime.now(UTC),
+            is_review_clean: bool = _is_review_clean(review=review)
+            run: _ImportRun | None = None
+            is_confirmed: bool = False
+            if is_review_clean:
+                savepoint: AsyncSessionTransaction = await db.begin_nested()
+                run = await _write_import(
+                    db=db, user_id=user_id, review=review, base_currency=base_currency, import_id=import_id
                 )
-                await transaction_import_crud.update_orm(
-                    db=db,
-                    obj_in={"status": TransactionImportStatus.APPLIED, "result": result.model_dump(mode="json")},
-                    id=import_id,
-                    status=TransactionImportStatus.APPLYING,
+                ledger_preview: StoredImportPreview = _build_preview(
+                    run=run, skipped_count=skipped_count, base_currency_rates={}
                 )
-            else:
-                await savepoint.rollback()
+                is_confirmed = _is_confirmed(preview=ledger_preview, confirmed=confirmed)
+                if is_confirmed:
+                    await savepoint.commit()
+                    result = ImportResult(
+                        transaction_count=run.added_count,
+                        created_entity_count=run.created_entity_count,
+                        date_from=min(run.transaction_dates),
+                        date_to=max(run.transaction_dates),
+                        applied_at=datetime.now(UTC),
+                    )
+                    applied_import: ImportModel | None = await transaction_import_crud.update_orm(
+                        db=db,
+                        obj_in={"status": TransactionImportStatus.APPLIED, "result": result.model_dump(mode="json")},
+                        id=import_id,
+                        status=TransactionImportStatus.APPLYING,
+                    )
+                    if applied_import is None:
+                        raise ImportInProgress(logger=logger)
+
+                else:
+                    await savepoint.rollback()
 
         if is_confirmed:
             return
 
-        base_currency_rates: dict[CurrencyCode, Decimal] = {}
-        if any(balance.unvalued_amount is not None for balance in run.balances):
-            async with session_maker() as db:
-                base_currency_rates = await exchange_rate_service.get_base_currency_rates(db=db, user_id=user_id)
-
-        preview: StoredImportPreview = _build_preview(
-            run=run, skipped_count=skipped_count, base_currency_rates=base_currency_rates
-        )
         finished: dict[str, Any] = {
             "status": TransactionImportStatus.REVIEW,
-            "preview": preview.model_dump(mode="json"),
+            "preview": None,
             "failure": LEDGER_CHANGED,
         }
+        if run is not None:
+            base_currency_rates: dict[CurrencyCode, Decimal] = {}
+            if any(balance.unvalued_amount is not None for balance in run.balances):
+                async with session_maker() as db:
+                    base_currency_rates = await exchange_rate_service.get_base_currency_rates(db=db, user_id=user_id)
+
+            preview: StoredImportPreview = _build_preview(
+                run=run, skipped_count=skipped_count, base_currency_rates=base_currency_rates
+            )
+            finished["preview"] = preview.model_dump(mode="json")
 
     except Exception:
         logger.exception(f"Apply of transaction import `{import_id}` failed")
@@ -767,14 +778,13 @@ def _is_confirmed(*, preview: StoredImportPreview, confirmed: StoredImportPrevie
     return is_confirmed
 
 
-def _is_ready_for_preview(*, import_db: ImportModel, review: _ImportReview) -> bool:
-    is_ready: bool = (
-        import_db.status == TransactionImportStatus.REVIEW
-        and review.review_error_row_count == 0
+def _is_review_clean(*, review: _ImportReview) -> bool:
+    is_clean: bool = (
+        review.review_error_row_count == 0
         and all(row.is_kept is not None for row in review.rows if _is_duplicate(row=row))
         and all(group.issue is None for group in review.matches.groups)
     )
-    return is_ready
+    return is_clean
 
 
 async def _get_owned_import(
@@ -798,7 +808,7 @@ async def _serialize_import(
     error_row_count: int = sum(len(row.errors) > 0 for row in review.rows)
     duplicates: list[TransactionImportRow] = [row for row in review.rows if _is_duplicate(row=row)]
     undecided_duplicate_count: int = sum(row.is_kept is None for row in duplicates)
-    is_ready_for_preview: bool = _is_ready_for_preview(import_db=import_db, review=review)
+    is_ready_for_preview: bool = import_db.status == TransactionImportStatus.REVIEW and _is_review_clean(review=review)
     preview: ImportPreview | None = None
     if import_db.preview is not None:
         preview = ImportPreview.model_validate(import_db.preview)

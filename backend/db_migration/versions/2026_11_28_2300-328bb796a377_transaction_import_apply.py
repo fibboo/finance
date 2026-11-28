@@ -50,6 +50,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("UPDATE transaction_imports SET status = 'REVIEW' WHERE status = 'APPLYING'")
+    op.execute("UPDATE transaction_imports SET status = 'CANCELLED' WHERE status = 'APPLIED'")
     op.drop_index(
         "transaction_import_one_open_per_user",
         table_name="transaction_imports",
