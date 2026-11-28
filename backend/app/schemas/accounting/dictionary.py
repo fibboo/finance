@@ -8,3 +8,6 @@ class AccountingDictionaries(BaseModel):
     category_purposes: list[DictionaryItem] | None = None
     transaction_types: list[DictionaryItem]
     transaction_orders: list[DictionaryItem]
+    import_columns: list[DictionaryItem] | None = None
+    import_entity_kinds: list[DictionaryItem] | None = None
+    import_match_issues: list[DictionaryItem] | None = None
