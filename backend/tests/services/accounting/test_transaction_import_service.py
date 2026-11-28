@@ -139,7 +139,7 @@ async def test_income_requires_to_amount_only_for_known_different_currencies(db,
     # arrange
     content = (
         ",".join(IMPORT_COLUMN_HEADERS.values()) + "\n"
-        "Income,2025-03-01,Employer,Card,200,USD,,USD,,2025-02,,\n"
+        "Income,2025-03-01,Employer,Cash,200,USD,,USD,,2025-02,,\n"
         "Income,2025-03-01,Employer,Card,200,USD,,EUR,,2025-02,,\n"
         "Income,2025-03-01,Employer,Card,200,USD,,EUR,,,,\n"
         "Income,2025-03-01,Employer,Card,200,USD,185,EUR,,2025-02,,\n"

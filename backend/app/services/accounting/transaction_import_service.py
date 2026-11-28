@@ -365,8 +365,12 @@ async def run_preview(*, import_id: UUID) -> None:
 
 
 async def recover_interrupted() -> None:
-    async with session_maker.begin() as db:
-        await transaction_import_crud.return_running_to_review(db=db, failure=PREVIEW_INTERRUPTED)
+    try:
+        async with session_maker.begin() as db:
+            await transaction_import_crud.return_running_to_review(db=db, failure=PREVIEW_INTERRUPTED)
+
+    except Exception:
+        logger.exception("Interrupted transaction imports were not returned to review")
 
 
 async def _write_import(
@@ -828,7 +832,8 @@ def _file_errors(*, row: TransactionImportRow) -> list[ImportRowError]:
         if isinstance(error.code, ImportMatchIssue) or error.code == ImportRowErrorCode.SAME_ACCOUNT:
             continue
 
-        if error.code == ImportRowErrorCode.FIELD_REQUIRED and error.column not in required:
+        is_entity_column: bool = error.column in (ImportColumn.FROM, ImportColumn.TO)
+        if error.code == ImportRowErrorCode.FIELD_REQUIRED and is_entity_column and error.column not in required:
             continue
 
         errors.append(error)
