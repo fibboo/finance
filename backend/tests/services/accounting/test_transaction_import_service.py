@@ -428,7 +428,7 @@ async def test_save_decisions_resolves_rows_recomputes_duplicates_and_clears_pre
     assert [error["code"] for error in stored_transfer.errors] == ([expected_error] if expected_error else [])
 
 
-async def test_revised_upload_matches_only_active_owned_transactions_and_preserves_adjustment_sign(
+async def test_revised_upload_matches_newest_active_owned_transaction_and_preserves_adjustment_sign(
     db, db_transaction, import_user_id
 ):
     # arrange
@@ -448,10 +448,11 @@ async def test_revised_upload_matches_only_active_owned_transactions_and_preserv
         "base_currency_amount": None,
         "location_id": location.id,
     }
-    expense, deleted, foreign, adjustment = await transaction_crud.create_batch(
+    older_expense, newest_expense, deleted, foreign, adjustment = await transaction_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
+            {**expense_fields, "transaction_date": date(2025, 3, 1)},
             {**expense_fields, "transaction_date": date(2025, 3, 1)},
             {**expense_fields, "transaction_date": date(2025, 3, 2), "status": EntityStatusType.DELETED},
             {**expense_fields, "transaction_date": date(2025, 3, 3), "user_id": uuid4()},
@@ -474,7 +475,7 @@ async def test_revised_upload_matches_only_active_owned_transactions_and_preserv
                 "currency": "EUR",
                 "base_amount": None,
             }
-            for transaction in (expense, deleted, foreign)
+            for transaction in (older_expense, newest_expense, deleted, foreign)
             for account_id, amount in ((card.id, -5), (category.id, 5))
         ]
         + [
@@ -507,7 +508,7 @@ async def test_revised_upload_matches_only_active_owned_transactions_and_preserv
     assert (imported.duplicate_row_count, imported.undecided_duplicate_count) == (2, 2)
     stored = await transaction_import_row_crud.get_rows(db=db, import_id=imported.id)
     assert [(row.row_number, row.duplicate_transaction_id, row.is_kept) for row in stored] == [
-        (2, expense.id, None),
+        (2, newest_expense.id, None),
         (3, None, None),
         (4, None, None),
         (5, adjustment.id, None),

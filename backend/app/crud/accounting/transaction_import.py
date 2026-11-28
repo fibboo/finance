@@ -123,10 +123,11 @@ class CRUDTransactionImportRow(CRUDBase[TransactionImportRow, ImportRowSchema, I
             )
             .order_by(Transaction.id.desc())
         )
-        matches: dict[ImportTransactionKey, UUID] = {
-            ImportTransactionKey(kind, day, from_id, to_id, amount): transaction_id
-            for kind, day, from_id, to_id, amount, transaction_id in await db.execute(query)
-        }
+        matches: dict[ImportTransactionKey, UUID] = {}
+        for kind, day, from_id, to_id, amount, transaction_id in await db.execute(query):
+            key = ImportTransactionKey(kind, day, from_id, to_id, amount)
+            matches.setdefault(key, transaction_id)
+
         return matches
 
 
