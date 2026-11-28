@@ -36,7 +36,7 @@ from app.schemas.accounting.transaction import (
     TransactionType,
 )
 from app.schemas.base import CurrencyCode, EntityStatusType
-from app.services.accounting import currency_service, ledger_service
+from app.services.accounting import currency_service, import_guard_service, ledger_service
 from app.services.user import user_service
 
 logger = get_logger(logger_name=__name__)
@@ -195,11 +195,12 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
         added_transaction: tuple[UUID, dict[UUID, date]] = (transaction_db.id, account_dates)
         return added_transaction
 
-    async def add(self, *, data: T) -> dict[UUID, date]:
-        _, account_dates = await self.__add_transaction(data=data)
-        return account_dates
+    async def add(self, *, data: T) -> tuple[UUID, dict[UUID, date]]:
+        added_transaction: tuple[UUID, dict[UUID, date]] = await self.__add_transaction(data=data)
+        return added_transaction
 
     async def create(self, *, data: T) -> Transaction:
+        await import_guard_service.validate_no_running_import(db=self.db, user_ids=[self.user_id])
         transaction_id, account_dates = await self.__add_transaction(data=data)
         await ledger_service.recalculate_accounts(
             db=self.db, account_dates=account_dates, base_currency=self.base_currency
@@ -212,6 +213,7 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
         return transaction
 
     async def delete(self, *, transaction_id: UUID) -> Transaction:
+        await import_guard_service.validate_no_running_import(db=self.db, user_ids=[self.user_id])
         await account_crud.lock_money_accounts(db=self.db, user_id=self.user_id)
         transaction_db: TransactionModel | None = await transaction_crud.get_or_none(
             db=self.db,
@@ -250,6 +252,7 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
         return transaction
 
     async def update(self, *, transaction_id: UUID, data: T) -> Transaction:
+        await import_guard_service.validate_no_running_import(db=self.db, user_ids=[self.user_id])
         await account_crud.lock_money_accounts(db=self.db, user_id=self.user_id)
         transaction_db: TransactionModel | None = await transaction_crud.get_or_none(
             db=self.db, id=transaction_id, user_id=self.user_id, status=EntityStatusType.ACTIVE, with_for_update=True

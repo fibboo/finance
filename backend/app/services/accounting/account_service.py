@@ -33,7 +33,13 @@ from app.schemas.accounting.classification import ClassificationKind
 from app.schemas.accounting.posting import PostingCreate
 from app.schemas.accounting.transaction import TransactionCreate, TransactionType
 from app.schemas.base import CurrencyCode, EntityStatusType
-from app.services.accounting import classification_service, currency_service, exchange_rate_service, ledger_service
+from app.services.accounting import (
+    classification_service,
+    currency_service,
+    exchange_rate_service,
+    import_guard_service,
+    ledger_service,
+)
 from app.utils import utils
 
 logger = get_logger(logger_name=__name__)
@@ -273,6 +279,8 @@ async def delete_account(*, db: AsyncSession, account_id: UUID, user_id: UUID) -
     )
     if account_db is None or account_db.kind == AccountKind.EQUITY:
         raise EntityNotFound(entity=AccountModel, search_params={"id": account_id, "user_id": user_id}, logger=logger)
+
+    await import_guard_service.validate_no_running_import(db=db, user_ids=[user_id])
 
     is_money_account: bool = account_db.kind == AccountKind.ASSET
     if is_money_account:

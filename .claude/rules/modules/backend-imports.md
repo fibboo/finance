@@ -9,3 +9,11 @@ paths:
 Reviewed rows are stored separately from the ledger so an upload survives a reload without affecting balances. The file hash identifies repeated uploads while preserving the original row numbers and entered names for later matching.
 
 Upload serializes replacement on the user row, including the first upload when there is no import row to lock. The partial unique index enforces one open import per user. Upload and discard both lock the import being changed so that a concurrent discard cannot cancel a replacement.
+
+The preview runs as a FastAPI background task, because up to 10 000 rows take longer than a request may last behind the tunnel. It writes the import through the ledger's own processors and one recalculation inside a savepoint that is always rolled back, so the preview and the apply follow the same rules. The run holds the user's money account locks only while it writes: the transaction ends before the market rates for the estimates are fetched, so no outbound call holds them. It does not lock the import row, so review, decisions and discard answer 409 at once instead of waiting minutes for the lock.
+
+Ledger writes of a user (transaction create, update and delete, account delete and merge) are refused while an import of that user runs (`import_guard_service`), checked before they lock the money accounts. Without it, a write between the preview and the apply would change the balances the user confirmed. `TransactionProcessor.add` skips the check, because the run itself calls it.
+
+The errors of a run are stored inside the preview and merged into the rows when read, not written to the rows. A processor's code can share its value with a file error code (`FIELD_REQUIRED`), so a stored run error could not be told apart from a file error, and changing the decisions clears the preview together with its errors. Readiness for a preview ignores the run's errors, so a preview can run again after the user fixes the ledger.
+
+Nothing of a preview is ever committed, so a process that stops mid-run loses only the run: the lifespan returns every running import to review on startup.

@@ -12,47 +12,72 @@ from uuid import UUID
 from fastapi import UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi_pagination import Page
-from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import ValidationError
+from sqlalchemy import Row
+from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 
 from app.configs.logging_settings import get_logger
 from app.crud.accounting.account import account_crud
 from app.crud.accounting.classification import classification_crud
 from app.crud.accounting.currency import currency_crud
 from app.crud.accounting.location import location_crud
+from app.crud.accounting.posting import posting_crud
 from app.crud.accounting.transaction_import import (
     ImportTransactionKey,
     transaction_import_crud,
     transaction_import_row_crud,
 )
 from app.crud.user.user import user_crud
-from app.exceptions.conflict_409 import ImportInProgress
+from app.db.postgres import session_maker
+from app.exceptions.base import AppBaseException
+from app.exceptions.conflict_409 import ImportInProgress, ImportNotReady
+from app.exceptions.forbidden_403 import DeletedAccountTransactionForbidden
 from app.exceptions.not_fount_404 import EntityNotFound
 from app.exceptions.unprocessable_422 import ImportDecisionsInvalid, ImportFileInvalid
+from app.models.accounting.account import Account as AccountModel
 from app.models.accounting.transaction_import import (
     TransactionImport as ImportModel,
     TransactionImportRow as ImportRowModel,
 )
-from app.schemas.accounting.account import AccountKind
-from app.schemas.accounting.transaction import TRANSACTION_TYPE_LABELS, TransactionType
+from app.schemas.accounting.account import Account, AccountCreateRequest, AccountKind, AdjustmentCreate
+from app.schemas.accounting.location import Location, LocationCreateRequest
+from app.schemas.accounting.transaction import MovementRequest, TRANSACTION_TYPE_LABELS, TransactionType
 from app.schemas.accounting.transaction_import import (
     IMPORT_COLUMN_HEADERS,
+    ImportBalanceChange,
     ImportColumn,
     ImportDecisionsRequest,
     ImportDuplicateDecision,
-    ImportEntityGroup,
+    ImportEntityKind,
     ImportFileFormat,
     ImportMatchIssue,
+    ImportPreview,
+    ImportProblem,
     ImportRowError,
     ImportRowErrorCode,
+    ImportRowErrors,
+    StoredImportPreview,
     TransactionImport,
     TransactionImportRow,
     TransactionImportRowsRequest,
     TransactionImportStatus,
 )
 from app.schemas.base import CurrencyCode
-from app.services.accounting import transaction_import_matching, transaction_import_reader
+from app.schemas.error_response import ErrorCodeType
+from app.services.accounting import (
+    account_service,
+    exchange_rate_service,
+    ledger_service,
+    location_service,
+    transaction_import_matching,
+    transaction_import_reader,
+)
 from app.services.accounting.transaction_import_matching import EntityIdentity, EntityMatches
 from app.services.accounting.transaction_import_reader import CellValue, ImportFileRows, RawRow
+from app.services.accounting.transaction_processor import factory
+from app.services.accounting.transaction_processor.base import TransactionProcessor
+from app.services.user import user_service
+from app.utils import utils
 
 logger = get_logger(logger_name=__name__)
 
@@ -109,6 +134,9 @@ _DATE_TEXT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _MONTH_TEXT = re.compile(r"[0-9]{4}-[0-9]{2}")
 _DECIMAL_TEXT = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
 _COMMA_DECIMAL_TEXT = re.compile(r"-?[0-9]+,[0-9]{1,2}")
+_ENTITY_COLUMNS: tuple[ImportColumn, ...] = (ImportColumn.FROM, ImportColumn.TO, ImportColumn.LOCATION)
+PREVIEW_FAILURE: str = "The preview failed. Run it again."
+PREVIEW_INTERRUPTED: str = "The preview was interrupted. Run it again."
 
 
 async def upload(*, db: AsyncSession, user_id: UUID, file: UploadFile) -> TransactionImport:
@@ -270,6 +298,337 @@ async def discard(*, db: AsyncSession, user_id: UUID, import_id: UUID) -> Transa
     return result
 
 
+async def start_preview(*, db: AsyncSession, user_id: UUID, import_id: UUID) -> TransactionImport:
+    import_db: ImportModel = await _get_owned_import(db=db, user_id=user_id, import_id=import_id)
+    if import_db.status != TransactionImportStatus.REVIEW:
+        raise ImportInProgress(logger=logger)
+
+    review: _ImportReview = await _review_import(db=db, import_db=import_db)
+    is_ready_for_preview: bool = _is_ready_for_preview(import_db=import_db, review=review)
+    if not is_ready_for_preview:
+        raise ImportNotReady(import_id=import_id, logger=logger)
+
+    started_import: ImportModel | None = await transaction_import_crud.update_orm(
+        db=db,
+        obj_in={"status": TransactionImportStatus.PREVIEWING, "preview": None, "failure": None},
+        id=import_id,
+        status=TransactionImportStatus.REVIEW,
+    )
+    if started_import is None:
+        raise ImportInProgress(logger=logger)
+
+    result: TransactionImport = await _serialize_import(db=db, import_db=started_import)
+    return result
+
+
+async def run_preview(*, import_id: UUID) -> None:
+    try:
+        async with session_maker.begin() as db:
+            import_db: ImportModel = await transaction_import_crud.get(
+                db=db, id=import_id, status=TransactionImportStatus.PREVIEWING
+            )
+            user_id: UUID = import_db.user_id
+            base_currency: CurrencyCode = await user_service.get_user_base_currency(db=db, user_id=user_id)
+            review: _ImportReview = await _review_import(db=db, import_db=import_db)
+            await account_crud.lock_money_accounts(db=db, user_id=user_id)
+            savepoint: AsyncSessionTransaction = await db.begin_nested()
+            run: _ImportRun = await _write_import(db=db, user_id=user_id, review=review, base_currency=base_currency)
+            await savepoint.rollback()
+
+        base_currency_rates: dict[CurrencyCode, Decimal] = {}
+        if any(balance.unvalued_amount is not None for balance in run.balances):
+            async with session_maker() as db:
+                base_currency_rates = await exchange_rate_service.get_base_currency_rates(db=db, user_id=user_id)
+
+        preview: StoredImportPreview = _build_preview(
+            run=run,
+            skipped_count=sum(row.is_kept is False for row in review.rows),
+            base_currency_rates=base_currency_rates,
+        )
+        finished: dict[str, Any] = {
+            "status": TransactionImportStatus.REVIEW,
+            "preview": preview.model_dump(mode="json"),
+        }
+
+    except Exception:
+        logger.exception(f"Preview of transaction import `{import_id}` failed")
+        finished: dict[str, Any] = {"status": TransactionImportStatus.REVIEW, "failure": PREVIEW_FAILURE}
+
+    async with session_maker.begin() as db:
+        await transaction_import_crud.update_orm(
+            db=db, obj_in=finished, id=import_id, status=TransactionImportStatus.PREVIEWING
+        )
+
+
+async def recover_interrupted() -> None:
+    async with session_maker.begin() as db:
+        await transaction_import_crud.return_running_to_review(db=db, failure=PREVIEW_INTERRUPTED)
+
+
+async def _write_import(
+    *, db: AsyncSession, user_id: UUID, review: _ImportReview, base_currency: CurrencyCode
+) -> _ImportRun:
+    money_accounts_db: list[AccountModel] = [
+        account_db
+        for account_db in await account_crud.get_user_accounts(db=db, user_id=user_id)
+        if account_db.kind == AccountKind.ASSET
+    ]
+    balances_before: dict[UUID, tuple[Decimal, Decimal]] = {
+        account_db.id: (account_db.balance, account_db.base_balance) for account_db in money_accounts_db
+    }
+    account_names: dict[UUID, str] = {account_db.id: account_db.name for account_db in money_accounts_db}
+
+    created_ids: dict[EntityIdentity, UUID] = {}
+    entity_failures: dict[EntityIdentity, AppBaseException] = {}
+    for identity, new_entity in review.matches.planned.items():
+        entity_kind: ImportEntityKind = identity[0]
+        try:
+            async with db.begin_nested():
+                if entity_kind == ImportEntityKind.LOCATION:
+                    location_data = LocationCreateRequest(name=new_entity.name)
+                    created: Location | Account = await location_service.create_location(
+                        db=db, create_data=location_data, user_id=user_id
+                    )
+                else:
+                    account_data = AccountCreateRequest(
+                        kind=transaction_import_matching.ACCOUNT_KINDS[entity_kind],
+                        **new_entity.model_dump(exclude_none=True),
+                    )
+                    created: Location | Account = await account_service.create_account(
+                        db=db, create_data=account_data, user_id=user_id
+                    )
+
+        except AppBaseException as exc:
+            entity_failures[identity] = exc
+            continue
+
+        created_ids[identity] = created.id
+        if entity_kind == ImportEntityKind.MONEY_ACCOUNT:
+            account_names[created.id] = new_entity.name
+
+    kept_rows: list[TransactionImportRow] = sorted(
+        (row for row in review.rows if row.is_kept is not False),
+        key=lambda row: (row.transaction_date, row.row_number),
+    )
+    row_errors: dict[int, list[ImportRowError]] = {}
+    added_ids: dict[int, UUID] = {}
+    derived_transfers: dict[int, TransactionImportRow] = {}
+    account_dates: list[dict[UUID, date]] = []
+    for row in kept_rows:
+        entity_ids: dict[ImportColumn, UUID] = {}
+        for column in _ENTITY_COLUMNS:
+            identity: EntityIdentity | None = review.matches.assignments.get((row.row_number, column))
+            if identity in entity_failures:
+                row_errors.setdefault(row.row_number, []).append(
+                    _get_run_error(column=column, exception=entity_failures[identity])
+                )
+            elif identity is not None:
+                entity_ids[column] = identity if isinstance(identity, UUID) else created_ids[identity]
+
+        if row.row_number in row_errors:
+            continue
+
+        try:
+            request: MovementRequest | AdjustmentCreate = _build_request(
+                row=row, entity_ids=entity_ids, base_currency=base_currency
+            )
+        except ValidationError:
+            row_errors[row.row_number] = [
+                ImportRowError(
+                    column=ImportColumn.COMMENT,
+                    code=ImportRowErrorCode.INVALID_COMMENT,
+                    message=f"{IMPORT_COLUMN_HEADERS[ImportColumn.COMMENT]} must be 3 to 256 characters",
+                    correction=None,
+                )
+            ]
+            continue
+
+        processor: TransactionProcessor = factory.get_processor(
+            db=db, user_id=user_id, transaction_type=row.transaction_type
+        )
+        try:
+            async with db.begin_nested():
+                transaction_id, transaction_dates = await processor.add(data=request)
+
+        except AppBaseException as exc:
+            row_errors[row.row_number] = [_get_run_error(column=None, exception=exc)]
+            continue
+
+        added_ids[row.row_number] = transaction_id
+        account_dates.append(transaction_dates)
+        is_derived_transfer: bool = (
+            isinstance(request, MovementRequest)
+            and row.transaction_type == TransactionType.TRANSFER
+            and request.destination_amount is None
+            and row.to_amount is not None
+        )
+        if is_derived_transfer:
+            derived_transfers[transaction_id] = row
+
+    import_errors: list[ImportProblem] = []
+    earliest_dates: dict[UUID, date] = ledger_service.get_earliest_account_dates(account_dates=account_dates)
+    try:
+        async with db.begin_nested():
+            await ledger_service.recalculate_accounts(db=db, account_dates=earliest_dates, base_currency=base_currency)
+
+    except DeletedAccountTransactionForbidden as exc:
+        import_errors.append(
+            ImportProblem(
+                code=exc.error_code,
+                message=f"The import changes the balance of the deleted account {account_names[exc.account_id]}. "
+                "Restore it to import these rows.",
+                account_id=exc.account_id,
+            )
+        )
+
+    credit_amounts: dict[UUID, Decimal] = await posting_crud.get_credit_amounts(
+        db=db, transaction_ids=list(derived_transfers)
+    )
+    for transaction_id, row in derived_transfers.items():
+        derived_amount: Decimal = credit_amounts[transaction_id]
+        if derived_amount != row.to_amount:
+            header: str = IMPORT_COLUMN_HEADERS[ImportColumn.TO_AMOUNT]
+            row_errors[row.row_number] = [
+                ImportRowError(
+                    column=ImportColumn.TO_AMOUNT,
+                    code=ImportRowErrorCode.TO_AMOUNT_MISMATCH,
+                    message=f"{header} {row.to_amount} differs from the amount the ledger derives, {derived_amount}",
+                    correction=str(derived_amount),
+                )
+            ]
+
+    new_account_ids: list[UUID] = [account_id for account_id in account_names if account_id not in balances_before]
+    accounts_after_db: dict[UUID, AccountModel] = await account_crud.get_locked_by_ids(
+        db=db, ids=list(account_names), user_id=user_id
+    )
+    unvalued_sums: list[Row] = await posting_crud.get_unvalued_sums(db=db, account_ids=list(account_names))
+    unvalued_amounts: dict[UUID, Decimal] = {unvalued.account_id: unvalued.amount for unvalued in unvalued_sums}
+    balances: list[_AccountBalance] = []
+    for account_id, account_db in accounts_after_db.items():
+        balance_before, base_balance_before = balances_before.get(account_id, (Decimal("0"), Decimal("0")))
+        is_affected: bool = (
+            account_id in earliest_dates
+            or account_id in new_account_ids
+            or (balance_before, base_balance_before) != (account_db.balance, account_db.base_balance)
+        )
+        if is_affected:
+            balances.append(
+                _AccountBalance(
+                    account_id=account_id if account_id in balances_before else None,
+                    name=account_db.name,
+                    currency=account_db.currency,
+                    balance_before=balance_before,
+                    base_balance_before=base_balance_before,
+                    balance_after=account_db.balance,
+                    base_balance_after=account_db.base_balance,
+                    unvalued_amount=unvalued_amounts.get(account_id),
+                )
+            )
+
+    result = _ImportRun(
+        added_count=sum(row_number not in row_errors for row_number in added_ids),
+        created_entity_count=len(created_ids),
+        row_errors=[
+            ImportRowErrors(row_number=row_number, errors=errors) for row_number, errors in sorted(row_errors.items())
+        ],
+        import_errors=import_errors,
+        balances=sorted(balances, key=lambda balance: (balance.name.lower(), balance.currency)),
+    )
+    return result
+
+
+def _get_run_error(*, column: ImportColumn | None, exception: AppBaseException) -> ImportRowError:
+    code: ErrorCodeType | ImportRowErrorCode = exception.error_code or ImportRowErrorCode.TRANSACTION_REFUSED
+    run_error = ImportRowError(column=column, code=code, message=exception.message, correction=None)
+    return run_error
+
+
+def _build_request(
+    *, row: TransactionImportRow, entity_ids: dict[ImportColumn, UUID], base_currency: CurrencyCode
+) -> MovementRequest | AdjustmentCreate:
+    if row.transaction_type == TransactionType.ADJUSTMENT:
+        adjustment = AdjustmentCreate(
+            account_id=entity_ids[ImportColumn.FROM],
+            transaction_date=row.transaction_date,
+            comment=row.comment,
+            amount=row.amount,
+            base_currency_amount=row.base_currency_amount,
+        )
+        return adjustment
+
+    is_derived_amount: bool = (
+        row.transaction_type == TransactionType.TRANSFER
+        and row.to_currency == base_currency
+        and row.currency != base_currency
+    )
+    movement = MovementRequest(
+        transaction_date=row.transaction_date,
+        comment=row.comment,
+        from_account_id=entity_ids[ImportColumn.FROM],
+        to_account_id=entity_ids[ImportColumn.TO],
+        source_amount=row.amount,
+        source_currency=row.currency,
+        destination_amount=None if is_derived_amount else row.to_amount,
+        destination_currency=row.to_currency,
+        base_currency_amount=row.base_currency_amount,
+        location_id=entity_ids.get(ImportColumn.LOCATION),
+        income_period=row.income_period,
+    )
+    return movement
+
+
+def _build_preview(
+    *, run: _ImportRun, skipped_count: int, base_currency_rates: dict[CurrencyCode, Decimal]
+) -> StoredImportPreview:
+    balances: list[ImportBalanceChange] = []
+    for balance in run.balances:
+        base_currency_balance_after: Decimal = utils.round_to_cents(amount=balance.base_balance_after)
+        estimated_base_balance_after: Decimal | None = None
+        if balance.unvalued_amount is not None:
+            estimate: Decimal | None = exchange_rate_service.get_estimate(
+                amount=balance.unvalued_amount, currency=balance.currency, base_currency_rates=base_currency_rates
+            )
+            if estimate is not None:
+                estimated_base_balance_after = base_currency_balance_after + estimate
+
+        balances.append(
+            ImportBalanceChange(
+                account_id=balance.account_id,
+                name=balance.name,
+                currency=balance.currency,
+                is_new=balance.account_id is None,
+                balance_before=balance.balance_before,
+                balance_change=balance.balance_after - balance.balance_before,
+                balance_after=balance.balance_after,
+                base_currency_balance_before=utils.round_to_cents(amount=balance.base_balance_before),
+                base_currency_balance_after=base_currency_balance_after,
+                estimated_base_balance_after=estimated_base_balance_after,
+            )
+        )
+
+    preview = StoredImportPreview(
+        added_count=run.added_count,
+        skipped_count=skipped_count,
+        error_row_count=len(run.row_errors),
+        created_entity_count=run.created_entity_count,
+        import_errors=run.import_errors,
+        balances=balances,
+        computed_at=datetime.now(UTC),
+        row_errors=run.row_errors,
+    )
+    return preview
+
+
+def _is_ready_for_preview(*, import_db: ImportModel, review: _ImportReview) -> bool:
+    is_ready: bool = (
+        import_db.status == TransactionImportStatus.REVIEW
+        and review.review_error_row_count == 0
+        and all(row.is_kept is not None for row in review.rows if _is_duplicate(row=row))
+        and all(group.issue is None for group in review.matches.groups)
+    )
+    return is_ready
+
+
 async def _get_owned_import(
     *, db: AsyncSession, user_id: UUID, import_id: UUID, with_for_update: bool = False
 ) -> ImportModel:
@@ -291,12 +650,11 @@ async def _serialize_import(
     error_row_count: int = sum(len(row.errors) > 0 for row in review.rows)
     duplicates: list[TransactionImportRow] = [row for row in review.rows if _is_duplicate(row=row)]
     undecided_duplicate_count: int = sum(row.is_kept is None for row in duplicates)
-    is_ready_for_preview: bool = (
-        import_db.status == TransactionImportStatus.REVIEW
-        and error_row_count == 0
-        and undecided_duplicate_count == 0
-        and all(group.issue is None for group in review.entities)
-    )
+    is_ready_for_preview: bool = _is_ready_for_preview(import_db=import_db, review=review)
+    preview: ImportPreview | None = None
+    if import_db.preview is not None:
+        preview = ImportPreview.model_validate(import_db.preview)
+
     applied_at: datetime | None = await transaction_import_crud.get_last_applied_at(
         db=db, user_id=import_db.user_id, file_hash=import_db.file_hash
     )
@@ -306,13 +664,14 @@ async def _serialize_import(
         file_name=import_db.file_name,
         file_format=import_db.file_format,
         row_count=len(review.rows),
-        entities=review.entities,
+        entities=review.matches.groups,
         duplicate_row_count=len(duplicates),
         undecided_duplicate_count=undecided_duplicate_count,
         is_ready_for_preview=is_ready_for_preview,
         error_row_count=error_row_count,
         ignored_columns=import_db.ignored_columns,
         already_imported_on=applied_at.astimezone(UTC).date() if applied_at is not None else None,
+        preview=preview,
         failure=import_db.failure,
         created_at=import_db.created_at,
         updated_at=import_db.updated_at,
@@ -323,7 +682,29 @@ async def _serialize_import(
 @dataclass(frozen=True)
 class _ImportReview:
     rows: list[TransactionImportRow]
-    entities: list[ImportEntityGroup]
+    matches: EntityMatches
+    review_error_row_count: int
+
+
+@dataclass(frozen=True)
+class _AccountBalance:
+    account_id: UUID | None
+    name: str
+    currency: CurrencyCode
+    balance_before: Decimal
+    base_balance_before: Decimal
+    balance_after: Decimal
+    base_balance_after: Decimal
+    unvalued_amount: Decimal | None
+
+
+@dataclass(frozen=True)
+class _ImportRun:
+    added_count: int
+    created_entity_count: int
+    row_errors: list[ImportRowErrors]
+    import_errors: list[ImportProblem]
+    balances: list[_AccountBalance]
 
 
 DuplicateKey: TypeAlias = tuple[TransactionType, date, EntityIdentity, EntityIdentity | None, Decimal]
@@ -421,7 +802,14 @@ async def _review_import(
     if request is not None and not duplicate_decisions.keys() <= decision_rows:
         raise ImportDecisionsInvalid(reason="Duplicate decision refers to a row without a duplicate", logger=logger)
 
-    result = _ImportReview(rows=rows, entities=matches.groups)
+    review_error_row_count: int = sum(len(row.errors) > 0 for row in rows)
+    if request is None and import_db.preview is not None:
+        stored_preview: StoredImportPreview = StoredImportPreview.model_validate(import_db.preview)
+        rows_by_number: dict[int, TransactionImportRow] = {row.row_number: row for row in rows}
+        for row_errors in stored_preview.row_errors:
+            rows_by_number[row_errors.row_number].errors.extend(row_errors.errors)
+
+    result = _ImportReview(rows=rows, matches=matches, review_error_row_count=review_error_row_count)
     return result
 
 

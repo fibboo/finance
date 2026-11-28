@@ -21,7 +21,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base
 from app.schemas.accounting.transaction_import import TransactionImportStatus
 
-OPEN_IMPORT_STATUSES: tuple[TransactionImportStatus, ...] = (TransactionImportStatus.REVIEW,)
+OPEN_IMPORT_STATUSES: tuple[TransactionImportStatus, ...] = (
+    TransactionImportStatus.REVIEW,
+    TransactionImportStatus.PREVIEWING,
+)
+RUNNING_IMPORT_STATUSES: tuple[TransactionImportStatus, ...] = (TransactionImportStatus.PREVIEWING,)
 
 
 class TransactionImport(Base):

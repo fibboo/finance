@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from app.schemas.accounting.account import AccountName, CategoryPurpose
 from app.schemas.accounting.transaction import TransactionType
 from app.schemas.base import CurrencyCode
+from app.schemas.error_response import ErrorCodeType
 
 TRANSACTIONS_SHEET: str = "Transactions"
 
@@ -54,6 +55,7 @@ IMPORT_COLUMN_HEADERS: frozendict[ImportColumn, str] = frozendict(
 
 class TransactionImportStatus(StrEnum):
     REVIEW = "REVIEW"
+    PREVIEWING = "PREVIEWING"
     CANCELLED = "CANCELLED"
 
 
@@ -127,13 +129,54 @@ class ImportRowErrorCode(StrEnum):
     UNKNOWN_CURRENCY = "UNKNOWN_CURRENCY"
     FORMULA_NOT_ALLOWED = "FORMULA_NOT_ALLOWED"
     SAME_ACCOUNT = "SAME_ACCOUNT"
+    INVALID_COMMENT = "INVALID_COMMENT"
+    TO_AMOUNT_MISMATCH = "TO_AMOUNT_MISMATCH"
+    TRANSACTION_REFUSED = "TRANSACTION_REFUSED"
 
 
 class ImportRowError(BaseModel):
     column: ImportColumn | None
-    code: ImportRowErrorCode | ImportMatchIssue
+    code: ImportRowErrorCode | ImportMatchIssue | ErrorCodeType
     message: str
     correction: str | None
+
+
+class ImportRowErrors(BaseModel):
+    row_number: int
+    errors: list[ImportRowError]
+
+
+class ImportBalanceChange(BaseModel):
+    account_id: UUID | None
+    name: str
+    currency: CurrencyCode
+    is_new: bool
+    balance_before: Decimal
+    balance_change: Decimal
+    balance_after: Decimal
+    base_currency_balance_before: Decimal
+    base_currency_balance_after: Decimal
+    estimated_base_balance_after: Decimal | None
+
+
+class ImportProblem(BaseModel):
+    code: ErrorCodeType
+    message: str
+    account_id: UUID | None
+
+
+class ImportPreview(BaseModel):
+    added_count: int
+    skipped_count: int
+    error_row_count: int
+    created_entity_count: int
+    import_errors: list[ImportProblem]
+    balances: list[ImportBalanceChange]
+    computed_at: datetime
+
+
+class StoredImportPreview(ImportPreview):
+    row_errors: list[ImportRowErrors]
 
 
 class TransactionImportRow(BaseModel):
@@ -178,6 +221,7 @@ class TransactionImport(BaseModel):
     is_ready_for_preview: bool
     ignored_columns: list[str]
     already_imported_on: date | None
+    preview: ImportPreview | None
     failure: str | None
     created_at: datetime
     updated_at: datetime

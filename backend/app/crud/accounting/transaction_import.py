@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Any, NamedTuple
 from uuid import UUID
 
-from sqlalchemy import case, column, Date, func, insert, literal, Numeric, select, Select, String, update, Uuid
+from sqlalchemy import case, column, Date, func, insert, literal, Numeric, select, Select, String, update, Update, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -11,11 +11,17 @@ from sqlalchemy.orm import aliased
 from app.crud.base import CRUDBase
 from app.models.accounting.posting import Posting
 from app.models.accounting.transaction import Transaction
-from app.models.accounting.transaction_import import OPEN_IMPORT_STATUSES, TransactionImport, TransactionImportRow
+from app.models.accounting.transaction_import import (
+    OPEN_IMPORT_STATUSES,
+    RUNNING_IMPORT_STATUSES,
+    TransactionImport,
+    TransactionImportRow,
+)
 from app.schemas.accounting.transaction import TransactionType
 from app.schemas.accounting.transaction_import import (
     TransactionImport as ImportSchema,
     TransactionImportRow as ImportRowSchema,
+    TransactionImportStatus,
 )
 from app.schemas.base import EntityStatusType
 
@@ -40,6 +46,24 @@ class CRUDTransactionImport(CRUDBase[TransactionImport, ImportSchema, ImportSche
 
         result: TransactionImport | None = await db.scalar(query)
         return result
+
+    async def has_running(self, *, db: AsyncSession, user_ids: list[UUID]) -> bool:
+        query: Select = select(
+            select(self.model.id)
+            .where(self.model.user_id.in_(user_ids), self.model.status.in_(RUNNING_IMPORT_STATUSES))
+            .exists()
+        )
+        has_running: bool = await db.scalar(query)
+        return has_running
+
+    async def return_running_to_review(self, *, db: AsyncSession, failure: str) -> None:
+        query: Update = (
+            update(self.model)
+            .where(self.model.status.in_(RUNNING_IMPORT_STATUSES))
+            .values(status=TransactionImportStatus.REVIEW, failure=failure)
+        )
+        await db.execute(query)
+        await db.flush()
 
     async def get_last_applied_at(self, *, db: AsyncSession, user_id: UUID, file_hash: str) -> datetime | None:
         query: Select = select(func.max(self.model.updated_at)).where(

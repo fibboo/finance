@@ -158,3 +158,14 @@ class ImportInProgress(ConflictException):
             logger=logger,
             log_level=LogLevelType.INFO,
         )
+
+
+class ImportNotReady(ConflictException):
+    def __init__(self, *, import_id: UUID, logger: logging.Logger):
+        super().__init__(
+            message="The transaction import is not ready for preview",
+            log_message=f"Transaction import `{import_id}` has errors, issues or undecided duplicates",
+            error_code=ErrorCodeType.IMPORT_NOT_READY,
+            logger=logger,
+            log_level=LogLevelType.INFO,
+        )

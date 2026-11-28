@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, UploadFile
 from fastapi_pagination import Page
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
@@ -96,6 +96,26 @@ async def save_transaction_import_decisions(
     transaction_import: TransactionImport = await transaction_import_service.save_decisions(
         db=db, user_id=user_id, import_id=import_id, request=request
     )
+    return transaction_import
+
+
+@router.post("/{import_id}/preview", status_code=status.HTTP_202_ACCEPTED)
+async def preview_transaction_import(
+    *,
+    db: DbTransaction,
+    import_id: UUID,
+    background_tasks: BackgroundTasks,
+    user_id: UUID = Depends(get_user_id),
+) -> TransactionImport:
+    """Start computing the import's effect on the ledger in the background.
+
+    The import is `PREVIEWING` until the run stores its preview and returns it to `REVIEW`.
+    Ledger writes of the user answer 409 `IMPORT_IN_PROGRESS` while it runs.
+    """
+    transaction_import: TransactionImport = await transaction_import_service.start_preview(
+        db=db, user_id=user_id, import_id=import_id
+    )
+    background_tasks.add_task(transaction_import_service.run_preview, import_id=import_id)
     return transaction_import
 
 
