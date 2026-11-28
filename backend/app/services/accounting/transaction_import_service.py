@@ -14,6 +14,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi_pagination import Page
 from pydantic import ValidationError
 from sqlalchemy import Row
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 
 from app.configs.logging_settings import get_logger
@@ -369,8 +370,8 @@ async def recover_interrupted() -> None:
         async with session_maker.begin() as db:
             await transaction_import_crud.return_running_to_review(db=db, failure=PREVIEW_INTERRUPTED)
 
-    except Exception:
-        logger.exception("Interrupted transaction imports were not returned to review")
+    except OSError, OperationalError:
+        logger.exception("Interrupted transaction imports were not returned to review: the database is unreachable")
 
 
 async def _write_import(
@@ -832,7 +833,7 @@ def _file_errors(*, row: TransactionImportRow) -> list[ImportRowError]:
         if isinstance(error.code, ImportMatchIssue) or error.code == ImportRowErrorCode.SAME_ACCOUNT:
             continue
 
-        is_entity_column: bool = error.column in (ImportColumn.FROM, ImportColumn.TO)
+        is_entity_column: bool = error.column in _ENTITY_COLUMNS
         if error.code == ImportRowErrorCode.FIELD_REQUIRED and is_entity_column and error.column not in required:
             continue
 

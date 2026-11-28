@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import UploadFile
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.crud.accounting.account import account_crud
 from app.crud.accounting.location import location_crud
@@ -1444,3 +1445,29 @@ async def test_recover_interrupted_returns_running_imports_to_review(
     await db.refresh(reviewed)
     assert (running.status, running.failure) == (TransactionImportStatus.REVIEW, PREVIEW_INTERRUPTED)
     assert (reviewed.status, reviewed.failure) == (TransactionImportStatus.REVIEW, None)
+
+
+async def test_recover_interrupted_skips_an_unreachable_database(db, import_user_id, monkeypatch):
+    # arrange
+    unreachable = create_async_engine("postgresql+asyncpg://finance:finance@127.0.0.1:1/finance")
+    monkeypatch.setattr(transaction_import_service, "session_maker", async_sessionmaker(unreachable))
+    running = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.PREVIEWING,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+        },
+    )
+
+    # act
+    await recover_interrupted()
+
+    # assert
+    await db.refresh(running)
+    assert (running.status, running.failure) == (TransactionImportStatus.PREVIEWING, None)
+    await unreachable.dispose()
