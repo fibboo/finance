@@ -717,3 +717,89 @@ async def test_get_rows_filters_duplicates(db, import_user_id, is_duplicate, exp
 
     # assert
     assert [row.row_number for row in page.items] == expected_rows
+
+
+@pytest.mark.parametrize("assign_destination", [True, False])
+async def test_save_decisions_assigns_same_currency_transfer_sides_independently(
+    db, db_transaction, import_user_id, assign_destination
+):
+    # arrange
+    card, cash = await account_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "EUR"},
+            {"user_id": import_user_id, "name": "Cash", "kind": AccountKind.ASSET, "currency": "EUR"},
+        ],
+    )
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.REVIEW,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+        },
+    )
+    await transaction_import_row_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "import_id": imported.id,
+            "row_number": 14,
+            "transaction_type": TransactionType.TRANSFER,
+            "transaction_date": date(2025, 3, 1),
+            "currency": "EUR",
+            "to_currency": "EUR",
+            "amount": Decimal(50),
+            "errors": [],
+        },
+    )
+    entities = [
+        ImportEntityDecision(
+            kind=ImportEntityKind.MONEY_ACCOUNT,
+            name=None,
+            currency="EUR",
+            row_numbers=[14],
+            column=ImportColumn.FROM,
+            action=ImportEntityAction.USE_EXISTING,
+            entity_id=card.id,
+        ),
+    ]
+    if assign_destination:
+        entities.append(
+            ImportEntityDecision(
+                kind=ImportEntityKind.MONEY_ACCOUNT,
+                name=None,
+                currency="EUR",
+                row_numbers=[14],
+                column=ImportColumn.TO,
+                action=ImportEntityAction.USE_EXISTING,
+                entity_id=cash.id,
+            )
+        )
+
+    # act
+    saved = await save_decisions(
+        db=db_transaction,
+        user_id=import_user_id,
+        import_id=imported.id,
+        request=ImportDecisionsRequest(entities=entities, duplicates=[]),
+    )
+    await db_transaction.commit()
+
+    # assert
+    (group,) = saved.entities
+    assert (group.currency, group.row_count, group.decisions) == ("EUR", 1, entities)
+    assert group.issue == (None if assign_destination else ImportMatchIssue.UNASSIGNED)
+    assert saved.is_ready_for_preview == assign_destination
+    assert saved.error_row_count == int(not assign_destination)
+    await db.refresh(imported)
+    assert imported.decisions["entities"] == [decision.model_dump(mode="json") for decision in entities]
+    row = await transaction_import_row_crud.get(db=db, import_id=imported.id, row_number=14)
+    assert [(error["column"], error["code"]) for error in row.errors] == (
+        [] if assign_destination else [(ImportColumn.TO, ImportMatchIssue.UNASSIGNED)]
+    )

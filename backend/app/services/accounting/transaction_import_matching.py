@@ -143,27 +143,23 @@ def match_entities(
             )
 
         group_decisions: list[ImportEntityDecision] = submitted.get(key, group.decisions)
-        unassigned: set[int] = set(roles_by_row)
+        unassigned: set[tuple[int, ImportColumn]] = {
+            (row_number, role.column) for row_number, row_roles in roles_by_row.items() for role in row_roles
+        }
+        is_blank_money_group: bool = kind == _MONEY and name is None
         group.decisions = []
         for decision in group_decisions:
-            row_numbers: set[int] = set(roles_by_row if decision.row_numbers is None else decision.row_numbers)
+            cells: set[tuple[int, ImportColumn]] = _decision_cells(decision=decision, roles_by_row=roles_by_row)
             if (
                 len(currencies) > 1
                 or decision.currency != currency
-                or (
-                    decision.row_numbers is not None
-                    and (
-                        kind != _MONEY
-                        or name is not None
-                        or len(row_numbers) == 0
-                        or len(row_numbers) != len(decision.row_numbers)
-                    )
-                )
-                or not row_numbers <= unassigned
+                or ((decision.row_numbers is not None or decision.column is not None) and not is_blank_money_group)
+                or len(cells) == 0
+                or not cells <= unassigned
             ):
                 if validate_decisions:
                     raise ImportDecisionsInvalid(
-                        reason="Entity decision has invalid or overlapping rows or currency", logger=logger
+                        reason="Entity decision has an invalid currency or invalid or overlapping cells", logger=logger
                     )
 
                 continue
@@ -184,10 +180,9 @@ def match_entities(
                 continue
 
             group.decisions.append(decision.model_copy(update={"name": name}))
-            unassigned.difference_update(row_numbers)
-            for row_number in row_numbers:
-                for role in roles_by_row[row_number]:
-                    assignments[row_number, role.column] = identity
+            unassigned.difference_update(cells)
+            for cell in cells:
+                assignments[cell] = identity
 
         if len(unassigned) == 0:
             group.issue = None
@@ -195,14 +190,35 @@ def match_entities(
             group.issue = ImportMatchIssue.UNASSIGNED
 
         if group.issue is not None:
-            for row_number in sorted(unassigned):
-                for role in roles_by_row[row_number]:
-                    rows_by_number[row_number].errors.append(_match_error(column=role.column, issue=group.issue))
+            for row_number, column in sorted(unassigned):
+                rows_by_number[row_number].errors.append(_match_error(column=column, issue=group.issue))
 
         groups.append(group)
 
     result = EntityMatches(groups=groups, assignments=assignments)
     return result
+
+
+def _decision_cells(
+    *, decision: ImportEntityDecision, roles_by_row: dict[int, list[_Role]]
+) -> set[tuple[int, ImportColumn]]:
+    row_numbers: list[int] | None = decision.row_numbers
+    if row_numbers is not None and len(set(row_numbers)) != len(row_numbers):
+        return set()
+
+    cells: set[tuple[int, ImportColumn]] = set()
+    for row_number in roles_by_row if row_numbers is None else row_numbers:
+        columns: list[ImportColumn] = [
+            role.column
+            for role in roles_by_row.get(row_number, [])
+            if decision.column is None or role.column == decision.column
+        ]
+        if row_numbers is not None and len(columns) == 0:
+            return set()
+
+        cells.update((row_number, column) for column in columns)
+
+    return cells
 
 
 def _group_key(*, kind: ImportEntityKind, name: str | None, currency: CurrencyCode | None) -> GroupKey:

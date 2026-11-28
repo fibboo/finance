@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
 from fastapi_pagination import Params
@@ -88,6 +89,7 @@ class ImportEntityDecision(BaseModel):
     name: str | None
     currency: CurrencyCode | None
     row_numbers: list[int] | None = None
+    column: Literal[ImportColumn.FROM, ImportColumn.TO] | None = None
     action: ImportEntityAction
     entity_id: UUID | None = None
     new_entity: ImportNewEntity | None = None

@@ -155,8 +155,18 @@ def test_new_money_account_and_blank_location_proposals():
     assert rows[0].errors == []
 
 
-@pytest.mark.parametrize("row_numbers", [[], [2, 2], [7], None])
-def test_invalid_or_overlapping_blank_account_selections_are_rejected(row_numbers):
+@pytest.mark.parametrize(
+    ("row_numbers", "column"),
+    [
+        ([], None),
+        ([2, 2], None),
+        ([7], None),
+        (None, None),
+        ([2], ImportColumn.FROM),
+        ([3], ImportColumn.TO),
+    ],
+)
+def test_invalid_or_overlapping_blank_account_selections_are_rejected(row_numbers, column):
     # arrange
     rows = [
         TransactionImportRow.model_construct(
@@ -185,6 +195,6 @@ def test_invalid_or_overlapping_blank_account_selections_are_rejected(row_number
             accounts=[card],
             locations=[],
             classifications=[],
-            decisions=[first, first.model_copy(update={"row_numbers": row_numbers})],
+            decisions=[first, first.model_copy(update={"row_numbers": row_numbers, "column": column})],
             validate_decisions=True,
         )
