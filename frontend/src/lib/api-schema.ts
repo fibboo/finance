@@ -354,7 +354,10 @@ export interface paths {
         get?: never;
         /**
          * Save Transaction Import Decisions
-         * @description Replace the entity and duplicate decisions for a transaction import in review.
+         * @description Replace the decisions for an import in review.
+         *
+         *     Supply exactly one target for each duplicate decision, using a transaction ID or a file row number.
+         *     If matching finds a different target, the duplicate remains undecided.
          */
         put: operations["save_transaction_import_decisions_accounting_transaction_imports__import_id__decisions_put"];
         post?: never;
@@ -1009,6 +1012,10 @@ export interface components {
             row_number: number;
             /** Is Kept */
             is_kept: boolean;
+            /** Duplicate Transaction Id */
+            duplicate_transaction_id?: string | null;
+            /** Duplicate Row Number */
+            duplicate_row_number?: number | null;
         };
         /**
          * ImportEntityAction

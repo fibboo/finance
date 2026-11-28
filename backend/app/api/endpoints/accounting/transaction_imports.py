@@ -88,7 +88,11 @@ async def get_transaction_import_rows(
 async def save_transaction_import_decisions(
     *, db: DbTransaction, import_id: UUID, request: ImportDecisionsRequest, user_id: UUID = Depends(get_user_id)
 ) -> TransactionImport:
-    """Replace the entity and duplicate decisions for a transaction import in review."""
+    """Replace the decisions for an import in review.
+
+    Supply exactly one target for each duplicate decision, using a transaction ID or a file row number.
+    If matching finds a different target, the duplicate remains undecided.
+    """
     transaction_import: TransactionImport = await transaction_import_service.save_decisions(
         db=db, user_id=user_id, import_id=import_id, request=request
     )

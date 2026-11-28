@@ -400,7 +400,7 @@ async def test_save_decisions_resolves_rows_recomputes_duplicates_and_clears_pre
     duplicates = []
     if last_account == "second":
         entities.append(selection.model_copy(update={"entity_id": second.id, "row_numbers": [4]}))
-        duplicates.append(ImportDuplicateDecision(row_number=3, is_kept=False))
+        duplicates.append(ImportDuplicateDecision(row_number=3, is_kept=False, duplicate_row_number=2))
 
     # act
     saved = await save_decisions(
@@ -426,6 +426,84 @@ async def test_save_decisions_resolves_rows_recomputes_duplicates_and_clears_pre
     assert stored_duplicate.is_kept is (False if last_account is not None else None)
     stored_transfer = await transaction_import_row_crud.get(db=db, import_id=imported.id, row_number=4)
     assert [error["code"] for error in stored_transfer.errors] == ([expected_error] if expected_error else [])
+
+
+@pytest.mark.parametrize(("expected_duplicate_row", "is_kept"), [(2, None), (3, False)])
+async def test_save_decisions_applies_a_duplicate_choice_only_to_its_target(
+    db, db_transaction, import_user_id, expected_duplicate_row, is_kept
+):
+    # arrange
+    first, second = await account_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {"user_id": import_user_id, "name": name, "kind": AccountKind.ASSET, "currency": "EUR"}
+            for name in ("First card", "Second card")
+        ],
+    )
+    selection = ImportEntityDecision(
+        kind=ImportEntityKind.MONEY_ACCOUNT,
+        name=None,
+        currency="EUR",
+        row_numbers=[4],
+        action=ImportEntityAction.USE_EXISTING,
+        entity_id=first.id,
+    )
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.REVIEW,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+            "decisions": {
+                "entities": [selection.model_dump(mode="json")],
+                "duplicates": [{"row_number": 4, "is_kept": False}],
+            },
+        },
+    )
+    row = {
+        "import_id": imported.id,
+        "transaction_type": TransactionType.ADJUSTMENT,
+        "transaction_date": date(2025, 3, 1),
+        "currency": "EUR",
+        "amount": Decimal(-5),
+        "errors": [],
+    }
+    await transaction_import_row_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {**row, "row_number": 2, "from_name": first.name},
+            {**row, "row_number": 3, "from_name": second.name},
+            {**row, "row_number": 4, "duplicate_row_number": 2, "is_kept": False},
+        ],
+    )
+    decision = ImportDuplicateDecision(row_number=4, duplicate_row_number=expected_duplicate_row, is_kept=False)
+
+    # act
+    saved = await save_decisions(
+        db=db_transaction,
+        user_id=import_user_id,
+        import_id=imported.id,
+        request=ImportDecisionsRequest(
+            entities=[selection.model_copy(update={"entity_id": second.id})],
+            duplicates=[decision],
+        ),
+    )
+    await db_transaction.commit()
+
+    # assert
+    assert saved.duplicate_row_count == 1
+    assert saved.undecided_duplicate_count == int(is_kept is None)
+    assert saved.is_ready_for_preview == (is_kept is not None)
+    stored_row = await transaction_import_row_crud.get(db=db, import_id=imported.id, row_number=4)
+    assert (stored_row.duplicate_row_number, stored_row.is_kept) == (3, is_kept)
+    await db.refresh(imported)
+    assert imported.decisions["duplicates"] == ([] if is_kept is None else [decision.model_dump(mode="json")])
 
 
 async def test_revised_upload_matches_newest_active_owned_transaction_and_preserves_adjustment_sign(

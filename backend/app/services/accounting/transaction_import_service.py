@@ -206,7 +206,12 @@ async def save_decisions(
     saved = ImportDecisionsRequest(
         entities=request.entities,
         duplicates=[
-            ImportDuplicateDecision(row_number=row.row_number, is_kept=row.is_kept)
+            ImportDuplicateDecision(
+                row_number=row.row_number,
+                is_kept=row.is_kept,
+                duplicate_transaction_id=row.duplicate_transaction_id,
+                duplicate_row_number=row.duplicate_row_number,
+            )
             for row in review.rows
             if row.is_kept is not None
         ],
@@ -368,9 +373,18 @@ async def _review_import(
         keys=transaction_keys,
         equity_ids=[account.id for account in accounts if account.kind == AccountKind.EQUITY],
     )
-    duplicate_decisions: dict[int, bool] = {decision.row_number: decision.is_kept for decision in decisions.duplicates}
-    if request is not None and len(duplicate_decisions) != len(decisions.duplicates):
-        raise ImportDecisionsInvalid(reason="A duplicate row can only be decided once", logger=logger)
+    duplicate_decisions: dict[int, ImportDuplicateDecision] = {}
+    for decision in decisions.duplicates:
+        if request is not None:
+            if decision.row_number in duplicate_decisions:
+                raise ImportDecisionsInvalid(reason="A duplicate row can only be decided once", logger=logger)
+
+            if (decision.duplicate_transaction_id is None) == (decision.duplicate_row_number is None):
+                raise ImportDecisionsInvalid(
+                    reason="A duplicate decision must identify exactly one target", logger=logger
+                )
+
+        duplicate_decisions[decision.row_number] = decision
 
     first_rows: dict[DuplicateKey, int] = {}
     decision_rows: set[int] = set()
@@ -388,9 +402,18 @@ async def _review_import(
 
         if _is_duplicate(row=row):
             decision_rows.add(row.row_number)
+            decision: ImportDuplicateDecision | None = duplicate_decisions.get(row.row_number)
             reference: tuple[UUID | None, int | None] = (row.duplicate_transaction_id, row.duplicate_row_number)
-            if request is not None or reference == old_reference:
-                row.is_kept = duplicate_decisions.get(row.row_number)
+            if decision is not None:
+                expected_reference: tuple[UUID | None, int | None] = (
+                    decision.duplicate_transaction_id,
+                    decision.duplicate_row_number,
+                )
+                if request is None and expected_reference == (None, None):
+                    expected_reference = old_reference
+
+                if reference == expected_reference:
+                    row.is_kept = decision.is_kept
 
         if old_reference != (None, None):
             decision_rows.add(row.row_number)
