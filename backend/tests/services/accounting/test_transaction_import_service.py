@@ -42,20 +42,36 @@ from app.schemas.user.external_user import ProviderType
 from app.schemas.user.user import UserCreate
 from app.services.accounting import transaction_import_service
 from app.services.accounting.transaction_import_service import (
+    APPLY_FAILURE,
+    APPLY_INTERRUPTED,
     discard,
     get_current,
     get_import,
     get_report,
     get_rows,
+    LEDGER_CHANGED,
     PREVIEW_FAILURE,
     PREVIEW_INTERRUPTED,
     recover_interrupted,
+    run_apply,
     run_preview,
     save_decisions,
+    start_apply,
     start_preview,
     upload,
 )
 from app.services.accounting.transaction_processor.factory import get_processor
+
+PREVIEW_OK: dict = {
+    "added_count": 1,
+    "skipped_count": 0,
+    "error_row_count": 0,
+    "created_entity_count": 0,
+    "import_errors": [],
+    "balances": [],
+    "computed_at": "2026-11-28T10:00:00Z",
+    "row_errors": [],
+}
 
 
 async def test_upload_validates_rows_and_preserves_entered_names(db, db_transaction, import_user_id):
@@ -341,7 +357,7 @@ async def test_discard_clears_current_and_keeps_the_import_by_id(db, db_transact
         await get_current(db=db, user_id=import_user_id)
 
 
-@pytest.mark.parametrize("operation", [get_import, get_rows, get_report, discard, start_preview])
+@pytest.mark.parametrize("operation", [get_import, get_rows, get_report, discard, start_preview, start_apply])
 async def test_import_endpoints_scope_access_to_owner(db, db_transaction, import_user_id, operation):
     # arrange
     import_db = await transaction_import_crud.create(
@@ -1427,13 +1443,17 @@ async def test_recover_interrupted_returns_running_imports_to_review(
     other_user = await user_crud.create(
         db=db, commit=True, obj_in=UserCreate(username="other-importer", registration_provider=ProviderType.TELEGRAM)
     )
+    applying_user = await user_crud.create(
+        db=db, commit=True, obj_in=UserCreate(username="applying-user", registration_provider=ProviderType.TELEGRAM)
+    )
     imports = {"user_id": import_user_id, "file_name": "bank.csv", "file_format": "CSV", "ignored_columns": []}
-    running, reviewed = await transaction_import_crud.create_batch(
+    running, reviewed, applying = await transaction_import_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
             {**imports, "status": TransactionImportStatus.PREVIEWING, "file_hash": "a" * 64},
             {**imports, "user_id": other_user.id, "status": TransactionImportStatus.REVIEW, "file_hash": "b" * 64},
+            {**imports, "user_id": applying_user.id, "status": TransactionImportStatus.APPLYING, "file_hash": "c" * 64},
         ],
     )
 
@@ -1443,8 +1463,10 @@ async def test_recover_interrupted_returns_running_imports_to_review(
     # assert
     await db.refresh(running)
     await db.refresh(reviewed)
+    await db.refresh(applying)
     assert (running.status, running.failure) == (TransactionImportStatus.REVIEW, PREVIEW_INTERRUPTED)
     assert (reviewed.status, reviewed.failure) == (TransactionImportStatus.REVIEW, None)
+    assert (applying.status, applying.failure) == (TransactionImportStatus.REVIEW, APPLY_INTERRUPTED)
 
 
 async def test_recover_interrupted_skips_an_unreachable_database(db, import_user_id, monkeypatch):
@@ -1471,3 +1493,267 @@ async def test_recover_interrupted_skips_an_unreachable_database(db, import_user
     await db.refresh(running)
     assert (running.status, running.failure) == (TransactionImportStatus.PREVIEWING, None)
     await unreachable.dispose()
+
+
+@pytest.mark.parametrize(
+    ("status", "preview", "expected_status"),
+    [
+        (TransactionImportStatus.REVIEW, PREVIEW_OK, TransactionImportStatus.APPLYING),
+        (TransactionImportStatus.APPLYING, PREVIEW_OK, TransactionImportStatus.APPLYING),
+        (TransactionImportStatus.APPLIED, PREVIEW_OK, TransactionImportStatus.APPLIED),
+    ],
+)
+async def test_start_apply_starts_once_and_answers_a_started_import_as_it_is(
+    db, db_transaction, import_user_id, status, preview, expected_status
+):
+    # arrange
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": status,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+            "preview": preview,
+            "failure": LEDGER_CHANGED,
+        },
+    )
+
+    # act
+    started = await start_apply(db=db_transaction, user_id=import_user_id, import_id=imported.id)
+    await db_transaction.commit()
+
+    # assert
+    assert started.status == expected_status
+    await db.refresh(imported)
+    assert imported.status == expected_status
+    assert imported.failure == (None if status == TransactionImportStatus.REVIEW else LEDGER_CHANGED)
+
+
+@pytest.mark.parametrize(
+    ("status", "preview", "expected_exception"),
+    [
+        (TransactionImportStatus.REVIEW, None, ImportNotReady),
+        (TransactionImportStatus.REVIEW, {**PREVIEW_OK, "added_count": 0}, ImportNotReady),
+        (TransactionImportStatus.REVIEW, {**PREVIEW_OK, "error_row_count": 1}, ImportNotReady),
+        (
+            TransactionImportStatus.REVIEW,
+            {**PREVIEW_OK, "import_errors": [{"code": "ENTITY_NOT_FOUND", "message": "Not found", "account_id": None}]},
+            ImportNotReady,
+        ),
+        (TransactionImportStatus.PREVIEWING, PREVIEW_OK, ImportInProgress),
+        (TransactionImportStatus.CANCELLED, PREVIEW_OK, ImportInProgress),
+    ],
+)
+async def test_start_apply_refuses_an_import_without_a_clean_preview(
+    db, db_transaction, import_user_id, status, preview, expected_exception
+):
+    # arrange
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": status,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+            "preview": preview,
+        },
+    )
+
+    # act / assert
+    with pytest.raises(expected_exception):
+        await start_apply(db=db_transaction, user_id=import_user_id, import_id=imported.id)
+
+    await db.refresh(imported)
+    assert imported.status == status
+
+
+@pytest.mark.parametrize("is_ledger_changed", [False, True])
+async def test_run_apply_commits_the_confirmed_preview_or_returns_a_new_one(
+    db, db_transaction_factory, import_user_id, monkeypatch, is_ledger_changed
+):
+    # arrange
+    monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
+    wallet = await account_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "name": "Wallet",
+            "kind": AccountKind.ASSET,
+            "currency": "USD",
+            "balance": Decimal(100),
+            "base_balance": Decimal(100),
+        },
+    )
+    await account_crud.create(
+        db=db, commit=True, obj_in={"user_id": import_user_id, "name": "Adjustments", "kind": AccountKind.EQUITY}
+    )
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.PREVIEWING,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+        },
+    )
+    await transaction_import_row_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {
+                "import_id": imported.id,
+                "row_number": 2,
+                "transaction_type": TransactionType.ADJUSTMENT,
+                "transaction_date": date(2025, 3, 1),
+                "from_name": "Wallet",
+                "amount": Decimal(50),
+                "currency": "USD",
+                "errors": [],
+            },
+            {
+                "import_id": imported.id,
+                "row_number": 3,
+                "transaction_type": TransactionType.EXPENSE,
+                "transaction_date": date(2025, 3, 2),
+                "from_name": "Wallet",
+                "to_name": "Food",
+                "amount": Decimal(20),
+                "currency": "USD",
+                "to_amount": Decimal(20),
+                "to_currency": "USD",
+                "errors": [],
+            },
+        ],
+    )
+    await run_preview(import_id=imported.id)
+    if is_ledger_changed:
+        # an adjustment of the user after the preview changes Wallet's balance before the import
+        async with db_transaction_factory.begin() as session:
+            await get_processor(db=session, user_id=import_user_id, transaction_type=TransactionType.ADJUSTMENT).create(
+                data=AdjustmentCreate(account_id=wallet.id, transaction_date=date(2025, 2, 1), amount=Decimal(10))
+            )
+
+    await transaction_import_crud.update_orm(
+        db=db, commit=True, obj_in={"status": TransactionImportStatus.APPLYING}, id=imported.id
+    )
+
+    # act
+    await run_apply(import_id=imported.id)
+
+    # assert
+    await db.refresh(imported)
+    applied = await get_import(db=db, user_id=import_user_id, import_id=imported.id)
+    imported_transactions = await transaction_crud.get_batch(db=db, import_id=imported.id)
+    await db.refresh(wallet)
+    if is_ledger_changed:
+        assert (applied.status, applied.failure, applied.result) == (
+            TransactionImportStatus.REVIEW,
+            LEDGER_CHANGED,
+            None,
+        )
+        assert [(balance.name, balance.balance_before) for balance in applied.preview.balances] == [
+            ("Wallet", Decimal(110))
+        ]
+        assert imported_transactions == []
+        assert (wallet.balance, wallet.base_balance) == (Decimal(110), Decimal(110))
+        return
+
+    assert (applied.status, applied.failure) == (TransactionImportStatus.APPLIED, None)
+    assert (
+        applied.result.transaction_count,
+        applied.result.created_entity_count,
+        applied.result.date_from,
+        applied.result.date_to,
+    ) == (2, 2, date(2025, 3, 1), date(2025, 3, 2))
+    assert sorted(transaction.transaction_type for transaction in imported_transactions) == [
+        TransactionType.ADJUSTMENT,
+        TransactionType.EXPENSE,
+    ]
+    assert (wallet.balance, wallet.base_balance) == (Decimal(130), Decimal(130))
+    assert [location.name for location in await location_crud.get_user_locations(db=db, user_id=import_user_id)] == [
+        "No location"
+    ]
+
+
+async def test_run_apply_leaves_an_applied_import_alone(db, db_transaction_factory, import_user_id, monkeypatch):
+    # arrange
+    monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.APPLIED,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+            "preview": PREVIEW_OK,
+        },
+    )
+    await transaction_import_row_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "import_id": imported.id,
+            "row_number": 2,
+            "transaction_type": TransactionType.ADJUSTMENT,
+            "transaction_date": date(2025, 3, 1),
+            "from_name": "Wallet",
+            "amount": Decimal(50),
+            "currency": "USD",
+            "errors": [],
+        },
+    )
+
+    # act
+    await run_apply(import_id=imported.id)
+
+    # assert
+    await db.refresh(imported)
+    assert (imported.status, imported.failure) == (TransactionImportStatus.APPLIED, None)
+    assert await transaction_crud.get_batch(db=db, user_id=import_user_id) == []
+
+
+async def test_run_apply_stores_failure_when_the_run_fails(db, db_transaction_factory, monkeypatch):
+    # arrange
+    monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
+    user = await user_crud.create(
+        db=db, commit=True, obj_in=UserCreate(username="no-currency", registration_provider=ProviderType.TELEGRAM)
+    )
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": user.id,
+            "status": TransactionImportStatus.APPLYING,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+            "preview": PREVIEW_OK,
+        },
+    )
+
+    # act
+    await run_apply(import_id=imported.id)
+
+    # assert
+    await db.refresh(imported)
+    assert (imported.status, imported.failure, imported.result) == (
+        TransactionImportStatus.REVIEW,
+        APPLY_FAILURE,
+        None,
+    )
+    assert imported.preview == PREVIEW_OK

@@ -54,6 +54,7 @@ from app.schemas.accounting.transaction_import import (
     ImportMatchIssue,
     ImportPreview,
     ImportProblem,
+    ImportResult,
     ImportRowError,
     ImportRowErrorCode,
     ImportRowErrors,
@@ -138,6 +139,9 @@ _COMMA_DECIMAL_TEXT = re.compile(r"-?[0-9]+,[0-9]{1,2}")
 _ENTITY_COLUMNS: tuple[ImportColumn, ...] = (ImportColumn.FROM, ImportColumn.TO, ImportColumn.LOCATION)
 PREVIEW_FAILURE: str = "The preview failed. Run it again."
 PREVIEW_INTERRUPTED: str = "The preview was interrupted. Run it again."
+APPLY_FAILURE: str = "The import failed and nothing was imported. Confirm it again."
+APPLY_INTERRUPTED: str = "The import was interrupted and nothing was imported. Confirm it again."
+LEDGER_CHANGED: str = "The ledger changed since the preview. Check the new preview and confirm again."
 
 
 async def upload(*, db: AsyncSession, user_id: UUID, file: UploadFile) -> TransactionImport:
@@ -333,7 +337,9 @@ async def run_preview(*, import_id: UUID) -> None:
             review: _ImportReview = await _review_import(db=db, import_db=import_db)
             await account_crud.lock_money_accounts(db=db, user_id=user_id)
             savepoint: AsyncSessionTransaction = await db.begin_nested()
-            run: _ImportRun = await _write_import(db=db, user_id=user_id, review=review, base_currency=base_currency)
+            run: _ImportRun = await _write_import(
+                db=db, user_id=user_id, review=review, base_currency=base_currency, import_id=None
+            )
             await savepoint.rollback()
 
         base_currency_rates: dict[CurrencyCode, Decimal] = {}
@@ -365,17 +371,135 @@ async def run_preview(*, import_id: UUID) -> None:
         logger.exception(f"Transaction import `{import_id}` stays in preview until the next start")
 
 
+async def start_apply(*, db: AsyncSession, user_id: UUID, import_id: UUID) -> TransactionImport:
+    import_db: ImportModel = await _get_owned_import(db=db, user_id=user_id, import_id=import_id)
+    if import_db.status in (TransactionImportStatus.APPLYING, TransactionImportStatus.APPLIED):
+        current: TransactionImport = await _serialize_import(db=db, import_db=import_db)
+        return current
+
+    if import_db.status != TransactionImportStatus.REVIEW:
+        raise ImportInProgress(logger=logger)
+
+    preview: StoredImportPreview | None = None
+    if import_db.preview is not None:
+        preview = StoredImportPreview.model_validate(import_db.preview)
+
+    is_ready_to_apply: bool = (
+        preview is not None
+        and preview.added_count > 0
+        and preview.error_row_count == 0
+        and len(preview.import_errors) == 0
+    )
+    if not is_ready_to_apply:
+        raise ImportNotReady(import_id=import_id, logger=logger)
+
+    started_import: ImportModel | None = await transaction_import_crud.update_orm(
+        db=db,
+        obj_in={"status": TransactionImportStatus.APPLYING, "failure": None},
+        id=import_id,
+        status=TransactionImportStatus.REVIEW,
+    )
+    if started_import is None:
+        raise ImportInProgress(logger=logger)
+
+    result: TransactionImport = await _serialize_import(db=db, import_db=started_import)
+    return result
+
+
+async def run_apply(*, import_id: UUID) -> None:
+    try:
+        async with session_maker.begin() as db:
+            import_db: ImportModel | None = await transaction_import_crud.get_or_none(
+                db=db, id=import_id, status=TransactionImportStatus.APPLYING
+            )
+            if import_db is None:
+                return
+
+            user_id: UUID = import_db.user_id
+            await account_crud.lock_money_accounts(db=db, user_id=user_id)
+            import_db: ImportModel | None = await transaction_import_crud.get_or_none(
+                db=db, id=import_id, status=TransactionImportStatus.APPLYING
+            )
+            if import_db is None:
+                return
+
+            confirmed: StoredImportPreview = StoredImportPreview.model_validate(import_db.preview)
+            base_currency: CurrencyCode = await user_service.get_user_base_currency(db=db, user_id=user_id)
+            review: _ImportReview = await _review_import(db=db, import_db=import_db)
+            skipped_count: int = sum(row.is_kept is False for row in review.rows)
+            savepoint: AsyncSessionTransaction = await db.begin_nested()
+            run: _ImportRun = await _write_import(
+                db=db, user_id=user_id, review=review, base_currency=base_currency, import_id=import_id
+            )
+            ledger_preview: StoredImportPreview = _build_preview(
+                run=run, skipped_count=skipped_count, base_currency_rates={}
+            )
+            is_confirmed: bool = _is_confirmed(preview=ledger_preview, confirmed=confirmed)
+            if is_confirmed:
+                await savepoint.commit()
+                result = ImportResult(
+                    transaction_count=run.added_count,
+                    created_entity_count=run.created_entity_count,
+                    date_from=min(run.transaction_dates),
+                    date_to=max(run.transaction_dates),
+                    applied_at=datetime.now(UTC),
+                )
+                await transaction_import_crud.update_orm(
+                    db=db,
+                    obj_in={"status": TransactionImportStatus.APPLIED, "result": result.model_dump(mode="json")},
+                    id=import_id,
+                    status=TransactionImportStatus.APPLYING,
+                )
+            else:
+                await savepoint.rollback()
+
+        if is_confirmed:
+            return
+
+        base_currency_rates: dict[CurrencyCode, Decimal] = {}
+        if any(balance.unvalued_amount is not None for balance in run.balances):
+            async with session_maker() as db:
+                base_currency_rates = await exchange_rate_service.get_base_currency_rates(db=db, user_id=user_id)
+
+        preview: StoredImportPreview = _build_preview(
+            run=run, skipped_count=skipped_count, base_currency_rates=base_currency_rates
+        )
+        finished: dict[str, Any] = {
+            "status": TransactionImportStatus.REVIEW,
+            "preview": preview.model_dump(mode="json"),
+            "failure": LEDGER_CHANGED,
+        }
+
+    except Exception:
+        logger.exception(f"Apply of transaction import `{import_id}` failed")
+        finished: dict[str, Any] = {"status": TransactionImportStatus.REVIEW, "failure": APPLY_FAILURE}
+
+    try:
+        async with session_maker.begin() as db:
+            await transaction_import_crud.update_orm(
+                db=db, obj_in=finished, id=import_id, status=TransactionImportStatus.APPLYING
+            )
+
+    except Exception:
+        logger.exception(f"Transaction import `{import_id}` stays applying until the next start")
+
+
 async def recover_interrupted() -> None:
     try:
         async with session_maker.begin() as db:
-            await transaction_import_crud.return_running_to_review(db=db, failure=PREVIEW_INTERRUPTED)
+            await transaction_import_crud.return_to_review(
+                db=db, status=TransactionImportStatus.PREVIEWING, failure=PREVIEW_INTERRUPTED
+            )
+            await transaction_import_crud.return_to_review(
+                db=db, status=TransactionImportStatus.APPLYING, failure=APPLY_INTERRUPTED
+            )
 
     except OSError, OperationalError:
         logger.exception("Interrupted transaction imports were not returned to review: the database is unreachable")
 
 
 async def _write_import(
-    *, db: AsyncSession, user_id: UUID, review: _ImportReview, base_currency: CurrencyCode
+    *, db: AsyncSession, user_id: UUID, review: _ImportReview, base_currency: CurrencyCode, import_id: UUID | None
 ) -> _ImportRun:
     money_accounts_db: list[AccountModel] = [
         account_db
@@ -457,7 +581,7 @@ async def _write_import(
         )
         try:
             async with db.begin_nested():
-                transaction_id, transaction_dates = await processor.add(data=request)
+                transaction_id, transaction_dates = await processor.add(data=request, import_id=import_id)
 
         except AppBaseException as exc:
             row_errors[row.row_number] = [_get_run_error(column=None, exception=exc)]
@@ -540,6 +664,7 @@ async def _write_import(
 
     result = _ImportRun(
         added_count=sum(row_number not in row_errors for row_number in added_ids),
+        transaction_dates=[row.transaction_date for row in kept_rows if row.row_number in added_ids],
         created_entity_count=len(created_ids),
         row_errors=[
             ImportRowErrors(row_number=row_number, errors=errors) for row_number, errors in sorted(row_errors.items())
@@ -632,6 +757,16 @@ def _build_preview(
     return preview
 
 
+def _is_confirmed(*, preview: StoredImportPreview, confirmed: StoredImportPreview) -> bool:
+    compared: dict[str, Any] = {"computed_at": True, "balances": {"__all__": {"estimated_base_balance_after"}}}
+    is_confirmed: bool = (
+        len(preview.row_errors) == 0
+        and len(preview.import_errors) == 0
+        and preview.model_dump(exclude=compared) == confirmed.model_dump(exclude=compared)
+    )
+    return is_confirmed
+
+
 def _is_ready_for_preview(*, import_db: ImportModel, review: _ImportReview) -> bool:
     is_ready: bool = (
         import_db.status == TransactionImportStatus.REVIEW
@@ -668,10 +803,14 @@ async def _serialize_import(
     if import_db.preview is not None:
         preview = ImportPreview.model_validate(import_db.preview)
 
+    result: ImportResult | None = None
+    if import_db.result is not None:
+        result = ImportResult.model_validate(import_db.result)
+
     applied_at: datetime | None = await transaction_import_crud.get_last_applied_at(
         db=db, user_id=import_db.user_id, file_hash=import_db.file_hash
     )
-    result = TransactionImport(
+    serialized = TransactionImport(
         id=import_db.id,
         status=import_db.status,
         file_name=import_db.file_name,
@@ -685,11 +824,12 @@ async def _serialize_import(
         ignored_columns=import_db.ignored_columns,
         already_imported_on=applied_at.astimezone(UTC).date() if applied_at is not None else None,
         preview=preview,
+        result=result,
         failure=import_db.failure,
         created_at=import_db.created_at,
         updated_at=import_db.updated_at,
     )
-    return result
+    return serialized
 
 
 @dataclass(frozen=True)
@@ -714,6 +854,7 @@ class _AccountBalance:
 @dataclass(frozen=True)
 class _ImportRun:
     added_count: int
+    transaction_dates: list[date]
     created_entity_count: int
     row_errors: list[ImportRowErrors]
     import_errors: list[ImportProblem]

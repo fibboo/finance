@@ -173,7 +173,7 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
                     base_amount=sign * ledger_service.get_valued_amount(base_amount=posting_db.base_amount),
                 )
 
-    async def __add_transaction(self, *, data: T) -> tuple[UUID, dict[UUID, date]]:
+    async def __add_transaction(self, *, data: T, import_id: UUID | None = None) -> tuple[UUID, dict[UUID, date]]:
         self.base_currency = await user_service.get_user_base_currency(db=self.db, user_id=self.user_id)
         await account_crud.lock_money_accounts(db=self.db, user_id=self.user_id)
 
@@ -182,6 +182,7 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
             await currency_service.get_currency(db=self.db, code=currency)
 
         transaction_data, postings_data = await self._prepare_transaction(data=data)
+        transaction_data.import_id = import_id
         try:
             transaction_db: TransactionModel = await transaction_crud.create_with_postings(
                 db=self.db, obj_in=transaction_data, postings=postings_data
@@ -195,8 +196,8 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
         added_transaction: tuple[UUID, dict[UUID, date]] = (transaction_db.id, account_dates)
         return added_transaction
 
-    async def add(self, *, data: T) -> tuple[UUID, dict[UUID, date]]:
-        added_transaction: tuple[UUID, dict[UUID, date]] = await self.__add_transaction(data=data)
+    async def add(self, *, data: T, import_id: UUID | None) -> tuple[UUID, dict[UUID, date]]:
+        added_transaction: tuple[UUID, dict[UUID, date]] = await self.__add_transaction(data=data, import_id=import_id)
         return added_transaction
 
     async def create(self, *, data: T) -> Transaction:

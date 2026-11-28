@@ -56,6 +56,8 @@ IMPORT_COLUMN_HEADERS: frozendict[ImportColumn, str] = frozendict(
 class TransactionImportStatus(StrEnum):
     REVIEW = "REVIEW"
     PREVIEWING = "PREVIEWING"
+    APPLYING = "APPLYING"
+    APPLIED = "APPLIED"
     CANCELLED = "CANCELLED"
 
 
@@ -175,6 +177,14 @@ class ImportPreview(BaseModel):
     computed_at: datetime
 
 
+class ImportResult(BaseModel):
+    transaction_count: int
+    created_entity_count: int
+    date_from: date
+    date_to: date
+    applied_at: datetime
+
+
 class StoredImportPreview(ImportPreview):
     row_errors: list[ImportRowErrors]
 
@@ -222,6 +232,7 @@ class TransactionImport(BaseModel):
     ignored_columns: list[str]
     already_imported_on: date | None
     preview: ImportPreview | None
+    result: ImportResult | None
     failure: str | None
     created_at: datetime
     updated_at: datetime

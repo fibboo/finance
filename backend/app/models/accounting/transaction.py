@@ -60,6 +60,9 @@ class Transaction(Base):
 
     location_id: Mapped[UUID | None] = mapped_column(DB_UUID, ForeignKey(Location.id), nullable=True, index=True)
     income_period: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    import_id: Mapped[UUID | None] = mapped_column(
+        DB_UUID, ForeignKey("transaction_imports.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     status: Mapped[EntityStatusType] = mapped_column(
         Enum(

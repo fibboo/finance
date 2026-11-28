@@ -155,7 +155,7 @@ async def test_batch_matches_creating_transactions_in_date_order(
             processor: TransactionProcessor = get_processor(
                 db=transaction_session, user_id=batch_user_id, transaction_type=transaction_type
             )
-            _, request_account_dates = await processor.add(data=request)
+            _, request_account_dates = await processor.add(data=request, import_id=None)
             account_dates.append(request_account_dates)
 
         first_expense_query: Select = select(Transaction.base_currency_amount).where(
@@ -294,8 +294,8 @@ async def test_batch_rolls_back_when_recalculation_changes_deleted_account(
             processor: TransactionProcessor = get_processor(
                 db=transaction_session, user_id=user_id, transaction_type=TransactionType.INCOME
             )
-            _, back_dated_account_dates = await processor.add(data=back_dated_income)
-            _, next_account_dates = await processor.add(data=next_income)
+            _, back_dated_account_dates = await processor.add(data=back_dated_income, import_id=None)
+            _, next_account_dates = await processor.add(data=next_income, import_id=None)
             account_dates: list[dict[UUID, date]] = [back_dated_account_dates, next_account_dates]
             await recalculate_accounts(
                 db=transaction_session,

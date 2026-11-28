@@ -24,8 +24,12 @@ from app.schemas.accounting.transaction_import import TransactionImportStatus
 OPEN_IMPORT_STATUSES: tuple[TransactionImportStatus, ...] = (
     TransactionImportStatus.REVIEW,
     TransactionImportStatus.PREVIEWING,
+    TransactionImportStatus.APPLYING,
 )
-RUNNING_IMPORT_STATUSES: tuple[TransactionImportStatus, ...] = (TransactionImportStatus.PREVIEWING,)
+RUNNING_IMPORT_STATUSES: tuple[TransactionImportStatus, ...] = (
+    TransactionImportStatus.PREVIEWING,
+    TransactionImportStatus.APPLYING,
+)
 
 
 class TransactionImport(Base):
@@ -40,6 +44,7 @@ class TransactionImport(Base):
     ignored_columns: Mapped[list[str]] = mapped_column(JSONB)
     decisions: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     preview: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    result: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     failure: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
