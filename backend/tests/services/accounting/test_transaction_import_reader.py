@@ -1,8 +1,10 @@
 from datetime import date, datetime
 from io import BytesIO
+from zipfile import ZipFile
 
 import pytest
 from openpyxl import Workbook
+from openpyxl.chart import BarChart
 
 from app.exceptions.unprocessable_422 import ImportFileInvalid
 from app.schemas.accounting.transaction_import import IMPORT_COLUMN_HEADERS, ImportColumn, ImportFileFormat
@@ -68,9 +70,14 @@ def test_unreadable_files_are_refused(file_format, content):
     assert "unreadable, damaged, or password-protected" in invalid.value.message
 
 
-def test_xlsx_requires_transactions_sheet():
+@pytest.mark.parametrize("has_chart_sheet", [False, True])
+def test_xlsx_requires_transactions_worksheet(has_chart_sheet):
     # arrange
     workbook = Workbook()
+    if has_chart_sheet:
+        chart_sheet = workbook.create_chartsheet("Transactions")
+        chart_sheet.add_chart(BarChart())
+
     content = BytesIO()
     workbook.save(content)
 
@@ -79,6 +86,34 @@ def test_xlsx_requires_transactions_sheet():
         read_rows(file_format=ImportFileFormat.XLSX, content=content.getvalue())
 
     assert "Missing sheet: Transactions" in invalid.value.message
+
+
+def test_xlsx_rejects_damaged_shared_string_reference():
+    # arrange
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = "Transactions"
+    worksheet.append(list(IMPORT_COLUMN_HEADERS.values()))
+    worksheet["A2"] = "Expense"
+    original = BytesIO()
+    workbook.save(original)
+    damaged = BytesIO()
+    with ZipFile(original) as source, ZipFile(damaged, "w") as target:
+        for member in source.namelist():
+            contents = source.read(member)
+            if member == "xl/worksheets/sheet1.xml":
+                contents = contents.replace(
+                    b'<c r="A2" t="inlineStr"><is><t>Expense</t></is></c>',
+                    b'<c r="A2" t="s"><v>0</v></c>',
+                )
+
+            target.writestr(member, contents)
+
+    # act / assert
+    with pytest.raises(ImportFileInvalid) as invalid:
+        read_rows(file_format=ImportFileFormat.XLSX, content=damaged.getvalue())
+
+    assert "unreadable, damaged, or password-protected" in invalid.value.message
 
 
 @pytest.mark.parametrize("row_count", [MAX_IMPORT_ROWS, MAX_IMPORT_ROWS + 1])

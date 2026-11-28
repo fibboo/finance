@@ -240,7 +240,7 @@ def _validate_row(*, row: RawRow, currencies: set[CurrencyCode]) -> TransactionI
 
     required: frozenset[ImportColumn] = _REQUIRED_COLUMNS | _REQUIRED_BY_TYPE.get(transaction_type, frozenset())
     values: dict[str, Any] = {}
-    errors: list[ImportRowError] = []
+    errors_by_column: dict[ImportColumn, ImportRowError] = {}
     blank_columns: set[ImportColumn] = set()
     for column, field in _COLUMN_FIELDS.items():
         cell = row.cells.get(column)
@@ -307,19 +307,30 @@ def _validate_row(*, row: RawRow, currencies: set[CurrencyCode]) -> TransactionI
 
         values[field] = parsed
         if error is not None:
-            errors.append(error)
+            errors_by_column[column] = error
 
     if transaction_type == TransactionType.EXPENSE and ImportColumn.TO_CURRENCY in blank_columns:
         values["to_currency"] = values["currency"]
 
     if ImportColumn.TO_AMOUNT in blank_columns:
-        if transaction_type == TransactionType.EXPENSE or (
+        if transaction_type == TransactionType.EXPENSE:
+            values["to_amount"] = values["amount"]
+        elif (
             transaction_type == TransactionType.INCOME
             and values["currency"] is not None
-            and values["currency"] == values["to_currency"]
+            and values["to_currency"] is not None
         ):
-            values["to_amount"] = values["amount"]
+            if values["currency"] == values["to_currency"]:
+                values["to_amount"] = values["amount"]
+            else:
+                errors_by_column[ImportColumn.TO_AMOUNT] = ImportRowError(
+                    column=ImportColumn.TO_AMOUNT,
+                    code=ImportRowErrorCode.FIELD_REQUIRED,
+                    message=f"{IMPORT_COLUMN_HEADERS[ImportColumn.TO_AMOUNT]} is required",
+                    correction=None,
+                )
 
+    errors: list[ImportRowError] = [errors_by_column[column] for column in _COLUMN_FIELDS if column in errors_by_column]
     result = TransactionImportRow(row_number=row.row_number, errors=errors, **values)
     return result
 

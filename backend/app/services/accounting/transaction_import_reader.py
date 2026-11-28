@@ -101,6 +101,7 @@ def read_rows(*, file_format: ImportFileFormat, content: bytes) -> ImportFileRow
         BadZipFile,
         CompressionError,
         csv.Error,
+        IndexError,
         InvalidFileException,
         KeyError,
         OSError,
@@ -157,10 +158,10 @@ def _xlsx_records(*, content: bytes) -> Iterator[tuple[int, tuple[RawCell, ...]]
     with BytesIO(content) as stream:
         workbook = load_workbook(stream, read_only=True, data_only=False, keep_links=False)
         try:
-            if TRANSACTIONS_SHEET not in workbook.sheetnames:
+            sheet = next((sheet for sheet in workbook.worksheets if sheet.title == TRANSACTIONS_SHEET), None)
+            if sheet is None:
                 raise ImportFileInvalid(problems=[f"Missing sheet: {TRANSACTIONS_SHEET}"], logger=logger)
 
-            sheet = workbook[TRANSACTIONS_SHEET]
             sheet.reset_dimensions()
             for row_number, row in enumerate(sheet.iter_rows(), start=1):
                 if row_number > 1_048_576:
