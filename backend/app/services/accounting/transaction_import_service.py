@@ -354,10 +354,14 @@ async def run_preview(*, import_id: UUID) -> None:
         logger.exception(f"Preview of transaction import `{import_id}` failed")
         finished: dict[str, Any] = {"status": TransactionImportStatus.REVIEW, "failure": PREVIEW_FAILURE}
 
-    async with session_maker.begin() as db:
-        await transaction_import_crud.update_orm(
-            db=db, obj_in=finished, id=import_id, status=TransactionImportStatus.PREVIEWING
-        )
+    try:
+        async with session_maker.begin() as db:
+            await transaction_import_crud.update_orm(
+                db=db, obj_in=finished, id=import_id, status=TransactionImportStatus.PREVIEWING
+            )
+
+    except Exception:
+        logger.exception(f"Transaction import `{import_id}` stays in preview until the next start")
 
 
 async def recover_interrupted() -> None:
@@ -481,11 +485,15 @@ async def _write_import(
             )
         )
 
+    except AppBaseException as exc:
+        import_errors.append(ImportProblem(code=exc.error_code, message=exc.message, account_id=None))
+
+    checked_transfer_ids: list[UUID] = list(derived_transfers) if len(import_errors) == 0 else []
     credit_amounts: dict[UUID, Decimal] = await posting_crud.get_credit_amounts(
-        db=db, transaction_ids=list(derived_transfers)
+        db=db, transaction_ids=checked_transfer_ids
     )
-    for transaction_id, row in derived_transfers.items():
-        derived_amount: Decimal = credit_amounts[transaction_id]
+    for transaction_id, derived_amount in credit_amounts.items():
+        row: TransactionImportRow = derived_transfers[transaction_id]
         if derived_amount != row.to_amount:
             header: str = IMPORT_COLUMN_HEADERS[ImportColumn.TO_AMOUNT]
             row_errors[row.row_number] = [

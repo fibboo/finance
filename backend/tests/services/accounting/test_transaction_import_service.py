@@ -18,7 +18,7 @@ from app.crud.user.user import user_crud
 from app.exceptions.conflict_409 import ImportInProgress, ImportNotReady
 from app.exceptions.not_fount_404 import EntityNotFound
 from app.exceptions.unprocessable_422 import ImportDecisionsInvalid, ImportFileInvalid
-from app.schemas.accounting.account import AccountKind
+from app.schemas.accounting.account import AccountKind, AdjustmentCreate
 from app.schemas.accounting.transaction import MovementRequest, TransactionType
 from app.schemas.accounting.transaction_import import (
     IMPORT_COLUMN_HEADERS,
@@ -1304,6 +1304,87 @@ async def test_run_preview_reports_a_change_to_a_deleted_account(
     ]
     assert (previewed.preview.added_count, previewed.preview.error_row_count) == (1, 0)
     assert len(await transaction_crud.get_batch(db=db, user_id=import_user_id)) == 3
+
+
+async def test_run_preview_reports_a_recalculation_that_needs_a_missing_equity_account(
+    db, db_transaction_factory, import_user_id, monkeypatch
+):
+    # arrange
+    monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
+    wallet = await account_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "name": "Wallet",
+            "kind": AccountKind.ASSET,
+            "currency": "USD",
+            "balance": Decimal(1000),
+            "base_balance": Decimal(1000),
+        },
+    )
+    card = await account_crud.create(
+        db=db,
+        commit=True,
+        obj_in={"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "EUR"},
+    )
+    equity = await account_crud.create(
+        db=db, commit=True, obj_in={"user_id": import_user_id, "name": "Adjustments", "kind": AccountKind.EQUITY}
+    )
+    async with db_transaction_factory.begin() as session:
+        await get_processor(db=session, user_id=import_user_id, transaction_type=TransactionType.ADJUSTMENT).create(
+            data=AdjustmentCreate(
+                account_id=card.id,
+                transaction_date=date(2025, 1, 1),
+                amount=Decimal(-600),
+                base_currency_amount=Decimal(660),
+            )
+        )
+
+    await account_crud.update_api(db=db, db_obj=equity, obj_in={"status": EntityStatusType.DELETED}, commit=True)
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.PREVIEWING,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+        },
+    )
+    # repaying a debt valued at 660 USD with 650 USD leaves an exchange difference for the EQUITY account
+    await transaction_import_row_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "import_id": imported.id,
+            "row_number": 2,
+            "transaction_type": TransactionType.TRANSFER,
+            "transaction_date": date(2025, 1, 5),
+            "from_name": "Wallet",
+            "to_name": "Card",
+            "amount": Decimal(650),
+            "currency": "USD",
+            "to_amount": Decimal(600),
+            "to_currency": "EUR",
+            "errors": [],
+        },
+    )
+
+    # act
+    await run_preview(import_id=imported.id)
+
+    # assert
+    await db.refresh(imported)
+    previewed = await get_import(db=db, user_id=import_user_id, import_id=imported.id)
+    assert (previewed.status, previewed.failure) == (TransactionImportStatus.REVIEW, None)
+    assert [(problem.code, problem.account_id) for problem in previewed.preview.import_errors] == [
+        (ErrorCodeType.ENTITY_NOT_FOUND, None)
+    ]
+    await db.refresh(wallet)
+    assert (wallet.balance, wallet.base_balance) == (Decimal(1000), Decimal(1000))
 
 
 async def test_run_preview_stores_failure_when_the_run_fails(db, db_transaction_factory, monkeypatch):
