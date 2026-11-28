@@ -13,6 +13,16 @@ from app.schemas.base import EntityStatusType
 
 
 class CRUDPosting(CRUDBase[Posting, PostingCreate, PostingCreate]):
+    async def get_credit_amounts(self, *, db: AsyncSession, transaction_ids: list[UUID]) -> dict[UUID, Decimal]:
+        if len(transaction_ids) == 0:
+            return {}
+
+        query: Select = select(self.model.transaction_id, self.model.amount).where(
+            self.model.transaction_id.in_(transaction_ids), self.model.amount > 0
+        )
+        amounts: dict[UUID, Decimal] = {transaction_id: amount for transaction_id, amount in await db.execute(query)}
+        return amounts
+
     async def get_sums_at_date(
         self, *, db: AsyncSession, account_id: UUID, transaction_date: date, excluded_transaction_id: UUID | None = None
     ) -> Row:

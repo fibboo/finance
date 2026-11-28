@@ -367,6 +367,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounting/transaction-imports/{import_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Transaction Import
+         * @description Start computing the import's effect on the ledger in the background.
+         *
+         *     The import is `PREVIEWING` until the run stores its preview and returns it to `REVIEW`.
+         *     Ledger writes of the user answer 409 `IMPORT_IN_PROGRESS` while it runs.
+         */
+        post: operations["preview_transaction_import_accounting_transaction_imports__import_id__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounting/transaction-imports/{import_id}/report": {
         parameters: {
             query?: never;
@@ -954,7 +977,7 @@ export interface components {
          * ErrorCodeType
          * @enum {string}
          */
-        ErrorCodeType: "ENTITY_NOT_FOUND" | "INTEGRITY_ERROR" | "NAME_ALREADY_EXISTS" | "CLASSIFICATION_REPLACEMENT_REQUIRED" | "INVALID_CLASSIFICATION_REPLACEMENT" | "IMPORT_FILE_INVALID" | "IMPORT_IN_PROGRESS" | "NOT_IMPLEMENTED" | "INVALID_TOKEN" | "TOKEN_EXPIRED" | "INVALID_AUTH_DATA" | "ACCOUNT_UPDATE_FORBIDDEN" | "ACCOUNT_DELETION_FORBIDDEN" | "LAST_ACCOUNT_DELETION_FORBIDDEN" | "DELETED_ACCOUNT_TRANSACTION_FORBIDDEN" | "NO_ACCOUNT_BASE_CURRENCY_RATE" | "CURRENCY_MISMATCH" | "ACCOUNT_KIND_MISMATCH" | "MOVEMENT_NOT_ALLOWED" | "TRANSACTION_TYPE_CHANGE_NOT_ALLOWED" | "FIELD_REQUIRED" | "FIELD_NOT_ALLOWED" | "BASE_CURRENCY_AMOUNT_NOT_ALLOWED" | "BASE_CURRENCY_AMOUNT_REQUIRED" | "TRANSFER_AMOUNT_MISMATCH" | "DESTINATION_AMOUNT_NOT_ALLOWED" | "BASE_CURRENCY_NOT_SET" | "BASE_CURRENCY_ALREADY_SET" | "BASE_CURRENCY_MISMATCH" | "USERNAME_ALREADY_TAKEN" | "REDIRECT_URI_NOT_ALLOWED" | "ORIGIN_NOT_ALLOWED" | "PROVIDER_UNAVAILABLE" | "PROVIDER_ALREADY_LINKED" | "IDENTITY_LINKED_TO_ANOTHER_USER" | "LAST_IDENTITY_UNLINK_FORBIDDEN";
+        ErrorCodeType: "ENTITY_NOT_FOUND" | "INTEGRITY_ERROR" | "NAME_ALREADY_EXISTS" | "CLASSIFICATION_REPLACEMENT_REQUIRED" | "INVALID_CLASSIFICATION_REPLACEMENT" | "IMPORT_FILE_INVALID" | "IMPORT_IN_PROGRESS" | "IMPORT_NOT_READY" | "NOT_IMPLEMENTED" | "INVALID_TOKEN" | "TOKEN_EXPIRED" | "INVALID_AUTH_DATA" | "ACCOUNT_UPDATE_FORBIDDEN" | "ACCOUNT_DELETION_FORBIDDEN" | "LAST_ACCOUNT_DELETION_FORBIDDEN" | "DELETED_ACCOUNT_TRANSACTION_FORBIDDEN" | "NO_ACCOUNT_BASE_CURRENCY_RATE" | "CURRENCY_MISMATCH" | "ACCOUNT_KIND_MISMATCH" | "MOVEMENT_NOT_ALLOWED" | "TRANSACTION_TYPE_CHANGE_NOT_ALLOWED" | "FIELD_REQUIRED" | "FIELD_NOT_ALLOWED" | "BASE_CURRENCY_AMOUNT_NOT_ALLOWED" | "BASE_CURRENCY_AMOUNT_REQUIRED" | "TRANSFER_AMOUNT_MISMATCH" | "DESTINATION_AMOUNT_NOT_ALLOWED" | "BASE_CURRENCY_NOT_SET" | "BASE_CURRENCY_ALREADY_SET" | "BASE_CURRENCY_MISMATCH" | "USERNAME_ALREADY_TAKEN" | "REDIRECT_URI_NOT_ALLOWED" | "ORIGIN_NOT_ALLOWED" | "PROVIDER_UNAVAILABLE" | "PROVIDER_ALREADY_LINKED" | "IDENTITY_LINKED_TO_ANOTHER_USER" | "LAST_IDENTITY_UNLINK_FORBIDDEN";
         /** ErrorResponse */
         ErrorResponse: {
             /** Message */
@@ -993,6 +1016,29 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** ImportBalanceChange */
+        ImportBalanceChange: {
+            /** Account Id */
+            account_id: string | null;
+            /** Name */
+            name: string;
+            /** Currency */
+            currency: string;
+            /** Is New */
+            is_new: boolean;
+            /** Balance Before */
+            balance_before: string;
+            /** Balance Change */
+            balance_change: string;
+            /** Balance After */
+            balance_after: string;
+            /** Base Currency Balance Before */
+            base_currency_balance_before: string;
+            /** Base Currency Balance After */
+            base_currency_balance_after: string;
+            /** Estimated Base Balance After */
+            estimated_base_balance_after: string | null;
         };
         /**
          * ImportColumn
@@ -1078,11 +1124,39 @@ export interface components {
             classification_id?: string | null;
             category_purpose?: components["schemas"]["CategoryPurpose"] | null;
         };
+        /** ImportPreview */
+        ImportPreview: {
+            /** Added Count */
+            added_count: number;
+            /** Skipped Count */
+            skipped_count: number;
+            /** Error Row Count */
+            error_row_count: number;
+            /** Created Entity Count */
+            created_entity_count: number;
+            /** Import Errors */
+            import_errors: components["schemas"]["ImportProblem"][];
+            /** Balances */
+            balances: components["schemas"]["ImportBalanceChange"][];
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+        };
+        /** ImportProblem */
+        ImportProblem: {
+            code: components["schemas"]["ErrorCodeType"];
+            /** Message */
+            message: string;
+            /** Account Id */
+            account_id: string | null;
+        };
         /** ImportRowError */
         ImportRowError: {
             column: components["schemas"]["ImportColumn"] | null;
             /** Code */
-            code: components["schemas"]["ImportRowErrorCode"] | components["schemas"]["ImportMatchIssue"];
+            code: components["schemas"]["ImportRowErrorCode"] | components["schemas"]["ImportMatchIssue"] | components["schemas"]["ErrorCodeType"];
             /** Message */
             message: string;
             /** Correction */
@@ -1092,7 +1166,7 @@ export interface components {
          * ImportRowErrorCode
          * @enum {string}
          */
-        ImportRowErrorCode: "FIELD_REQUIRED" | "FIELD_NOT_ALLOWED" | "INVALID_TYPE" | "INVALID_DATE" | "INVALID_AMOUNT" | "AMOUNT_PRECISION" | "UNKNOWN_CURRENCY" | "FORMULA_NOT_ALLOWED" | "SAME_ACCOUNT";
+        ImportRowErrorCode: "FIELD_REQUIRED" | "FIELD_NOT_ALLOWED" | "INVALID_TYPE" | "INVALID_DATE" | "INVALID_AMOUNT" | "AMOUNT_PRECISION" | "UNKNOWN_CURRENCY" | "FORMULA_NOT_ALLOWED" | "SAME_ACCOUNT" | "INVALID_COMMENT" | "TO_AMOUNT_MISMATCH" | "TRANSACTION_REFUSED";
         /** LinkCompleteRequest */
         LinkCompleteRequest: {
             /** Code */
@@ -1433,6 +1507,7 @@ export interface components {
             ignored_columns: string[];
             /** Already Imported On */
             already_imported_on: string | null;
+            preview: components["schemas"]["ImportPreview"] | null;
             /** Failure */
             failure: string | null;
             /**
@@ -1486,7 +1561,7 @@ export interface components {
          * TransactionImportStatus
          * @enum {string}
          */
-        TransactionImportStatus: "REVIEW" | "CANCELLED";
+        TransactionImportStatus: "REVIEW" | "PREVIEWING" | "CANCELLED";
         /**
          * TransactionType
          * @enum {string}
@@ -2630,6 +2705,46 @@ export interface operations {
             };
         };
     };
+    preview_transaction_import_accounting_transaction_imports__import_id__preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionImport"];
+                };
+            };
+            /** @description Custom errors with possible codes: 400, 401, 403, 404, 409, 501, 502 */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_transaction_import_report_accounting_transaction_imports__import_id__report_get: {
         parameters: {
             query?: never;
@@ -3480,19 +3595,19 @@ export const accountKindValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const categoryPurposeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CategoryPurpose"]> = ["PERSONAL", "INCOME_COST"];
 export const classificationKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ClassificationKind"]> = ["MONEY_ACCOUNT", "EXPENSE_CATEGORY"];
 export const entityStatusTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EntityStatusType"]> = ["ACTIVE", "DELETED"];
-export const errorCodeTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCodeType"]> = ["ENTITY_NOT_FOUND", "INTEGRITY_ERROR", "NAME_ALREADY_EXISTS", "CLASSIFICATION_REPLACEMENT_REQUIRED", "INVALID_CLASSIFICATION_REPLACEMENT", "IMPORT_FILE_INVALID", "IMPORT_IN_PROGRESS", "NOT_IMPLEMENTED", "INVALID_TOKEN", "TOKEN_EXPIRED", "INVALID_AUTH_DATA", "ACCOUNT_UPDATE_FORBIDDEN", "ACCOUNT_DELETION_FORBIDDEN", "LAST_ACCOUNT_DELETION_FORBIDDEN", "DELETED_ACCOUNT_TRANSACTION_FORBIDDEN", "NO_ACCOUNT_BASE_CURRENCY_RATE", "CURRENCY_MISMATCH", "ACCOUNT_KIND_MISMATCH", "MOVEMENT_NOT_ALLOWED", "TRANSACTION_TYPE_CHANGE_NOT_ALLOWED", "FIELD_REQUIRED", "FIELD_NOT_ALLOWED", "BASE_CURRENCY_AMOUNT_NOT_ALLOWED", "BASE_CURRENCY_AMOUNT_REQUIRED", "TRANSFER_AMOUNT_MISMATCH", "DESTINATION_AMOUNT_NOT_ALLOWED", "BASE_CURRENCY_NOT_SET", "BASE_CURRENCY_ALREADY_SET", "BASE_CURRENCY_MISMATCH", "USERNAME_ALREADY_TAKEN", "REDIRECT_URI_NOT_ALLOWED", "ORIGIN_NOT_ALLOWED", "PROVIDER_UNAVAILABLE", "PROVIDER_ALREADY_LINKED", "IDENTITY_LINKED_TO_ANOTHER_USER", "LAST_IDENTITY_UNLINK_FORBIDDEN"];
+export const errorCodeTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCodeType"]> = ["ENTITY_NOT_FOUND", "INTEGRITY_ERROR", "NAME_ALREADY_EXISTS", "CLASSIFICATION_REPLACEMENT_REQUIRED", "INVALID_CLASSIFICATION_REPLACEMENT", "IMPORT_FILE_INVALID", "IMPORT_IN_PROGRESS", "IMPORT_NOT_READY", "NOT_IMPLEMENTED", "INVALID_TOKEN", "TOKEN_EXPIRED", "INVALID_AUTH_DATA", "ACCOUNT_UPDATE_FORBIDDEN", "ACCOUNT_DELETION_FORBIDDEN", "LAST_ACCOUNT_DELETION_FORBIDDEN", "DELETED_ACCOUNT_TRANSACTION_FORBIDDEN", "NO_ACCOUNT_BASE_CURRENCY_RATE", "CURRENCY_MISMATCH", "ACCOUNT_KIND_MISMATCH", "MOVEMENT_NOT_ALLOWED", "TRANSACTION_TYPE_CHANGE_NOT_ALLOWED", "FIELD_REQUIRED", "FIELD_NOT_ALLOWED", "BASE_CURRENCY_AMOUNT_NOT_ALLOWED", "BASE_CURRENCY_AMOUNT_REQUIRED", "TRANSFER_AMOUNT_MISMATCH", "DESTINATION_AMOUNT_NOT_ALLOWED", "BASE_CURRENCY_NOT_SET", "BASE_CURRENCY_ALREADY_SET", "BASE_CURRENCY_MISMATCH", "USERNAME_ALREADY_TAKEN", "REDIRECT_URI_NOT_ALLOWED", "ORIGIN_NOT_ALLOWED", "PROVIDER_UNAVAILABLE", "PROVIDER_ALREADY_LINKED", "IDENTITY_LINKED_TO_ANOTHER_USER", "LAST_IDENTITY_UNLINK_FORBIDDEN"];
 export const importColumnValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ImportColumn"]> = ["TYPE", "DATE", "FROM", "TO", "AMOUNT", "CURRENCY", "TO_AMOUNT", "TO_CURRENCY", "BASE_AMOUNT", "INCOME_MONTH", "LOCATION", "COMMENT"];
 export const importEntityActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ImportEntityAction"]> = ["USE_EXISTING", "CREATE"];
 export const importEntityDecisionColumnAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ImportEntityDecision"]["column"]> = ["FROM", "TO"];
 export const importEntityKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ImportEntityKind"]> = ["MONEY_ACCOUNT", "CATEGORY", "INCOME_SOURCE", "LOCATION"];
 export const importFileFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ImportFileFormat"]> = ["XLSX", "CSV"];
 export const importMatchIssueValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ImportMatchIssue"]> = ["AMBIGUOUS", "CURRENCY_MISMATCH", "DELETED", "CURRENCY_CONFLICT", "UNASSIGNED"];
-export const importRowErrorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ImportRowErrorCode"]> = ["FIELD_REQUIRED", "FIELD_NOT_ALLOWED", "INVALID_TYPE", "INVALID_DATE", "INVALID_AMOUNT", "AMOUNT_PRECISION", "UNKNOWN_CURRENCY", "FORMULA_NOT_ALLOWED", "SAME_ACCOUNT"];
+export const importRowErrorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ImportRowErrorCode"]> = ["FIELD_REQUIRED", "FIELD_NOT_ALLOWED", "INVALID_TYPE", "INVALID_DATE", "INVALID_AMOUNT", "AMOUNT_PRECISION", "UNKNOWN_CURRENCY", "FORMULA_NOT_ALLOWED", "SAME_ACCOUNT", "INVALID_COMMENT", "TO_AMOUNT_MISMATCH", "TRANSACTION_REFUSED"];
 export const linkStatusTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LinkStatusType"]> = ["linked", "merge_required"];
 export const listOrderTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ListOrderType"]> = ["name", "recent_use"];
 export const orderDirectionTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderDirectionType"]> = ["asc", "desc"];
 export const orderFieldTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderFieldType"]> = ["created_at", "transaction_date", "base_currency_amount"];
 export const providerTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ProviderType"]> = ["TELEGRAM", "GOOGLE"];
 export const tokenRequestGrant_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TokenRequest"]["grant_type"]> = ["authorization_code", "refresh_token"];
-export const transactionImportStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TransactionImportStatus"]> = ["REVIEW", "CANCELLED"];
+export const transactionImportStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TransactionImportStatus"]> = ["REVIEW", "PREVIEWING", "CANCELLED"];
 export const transactionTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TransactionType"]> = ["EXPENSE", "INCOME", "TRANSFER", "ADJUSTMENT"];

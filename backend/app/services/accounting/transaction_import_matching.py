@@ -30,12 +30,12 @@ from app.services.accounting import classification_service
 
 logger = get_logger(logger_name=__name__)
 
-_ACCOUNT_KINDS: dict[ImportEntityKind, AccountKind] = {
+ACCOUNT_KINDS: dict[ImportEntityKind, AccountKind] = {
     ImportEntityKind.MONEY_ACCOUNT: AccountKind.ASSET,
     ImportEntityKind.CATEGORY: AccountKind.EXPENSE,
     ImportEntityKind.INCOME_SOURCE: AccountKind.INCOME,
 }
-_ENTITY_KINDS: dict[AccountKind, ImportEntityKind] = {kind: entity_kind for entity_kind, kind in _ACCOUNT_KINDS.items()}
+_ENTITY_KINDS: dict[AccountKind, ImportEntityKind] = {kind: entity_kind for entity_kind, kind in ACCOUNT_KINDS.items()}
 _MONEY: ImportEntityKind = ImportEntityKind.MONEY_ACCOUNT
 _LOCATION: ImportEntityKind = ImportEntityKind.LOCATION
 _NO_LOCATION: str = "No location"
@@ -48,6 +48,7 @@ EntityIdentity: TypeAlias = UUID | tuple[ImportEntityKind, str, UUID | None]
 class EntityMatches:
     groups: list[ImportEntityGroup]
     assignments: dict[tuple[int, ImportColumn], EntityIdentity]
+    planned: dict[EntityIdentity, ImportNewEntity]
 
 
 @dataclass(frozen=True)
@@ -106,6 +107,7 @@ def match_entities(
 
     groups: list[ImportEntityGroup] = []
     assignments: dict[tuple[int, ImportColumn], EntityIdentity] = {}
+    planned: dict[EntityIdentity, ImportNewEntity] = {}
     for key, roles_by_row in grouped_roles.items():
         kind, normalized_name, _ = key
         roles: list[_Role] = [role for row_roles in roles_by_row.values() for role in row_roles]
@@ -113,8 +115,8 @@ def match_entities(
         currency: CurrencyCode | None = next(iter(currencies)) if len(currencies) == 1 else None
         name: str | None = roles[0].name
         classification_kind: ClassificationKind | None = None
-        if kind in _ACCOUNT_KINDS:
-            classification_kind = classification_service.get_classification_kind(account_kind=_ACCOUNT_KINDS[kind])
+        if kind in ACCOUNT_KINDS:
+            classification_kind = classification_service.get_classification_kind(account_kind=ACCOUNT_KINDS[kind])
 
         default_classification: UUID | None = defaults.get(classification_kind)
         group = ImportEntityGroup(
@@ -180,6 +182,9 @@ def match_entities(
                 continue
 
             group.decisions.append(decision.model_copy(update={"name": name}))
+            if decision.action == ImportEntityAction.CREATE:
+                planned.setdefault(identity, decision.new_entity)
+
             unassigned.difference_update(cells)
             for cell in cells:
                 assignments[cell] = identity
@@ -195,7 +200,7 @@ def match_entities(
 
         groups.append(group)
 
-    result = EntityMatches(groups=groups, assignments=assignments)
+    result = EntityMatches(groups=groups, assignments=assignments, planned=planned)
     return result
 
 
@@ -346,7 +351,7 @@ def _resolve_decision(
     else:
         fields: dict = new_entity.model_dump(exclude_none=True)
         try:
-            AccountCreateRequest(kind=_ACCOUNT_KINDS[decision.kind], **fields)
+            AccountCreateRequest(kind=ACCOUNT_KINDS[decision.kind], **fields)
         except ValidationError:
             return None
 

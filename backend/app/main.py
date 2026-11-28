@@ -1,4 +1,6 @@
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from starlette.requests import Request
@@ -12,9 +14,18 @@ from app.exceptions.base import AppBaseException
 from app.exceptions.temporary_redirect_307 import ClientRedirect
 from app.exceptions.unauthorized_401 import RefreshTokenRejectedException
 from app.schemas.error_response import ErrorResponse
+from app.services.accounting import transaction_import_service
 
 logger = get_logger(logger_name=__name__)
-app = FastAPI(title=settings.app_title)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    await transaction_import_service.recover_interrupted()
+    yield
+
+
+app = FastAPI(title=settings.app_title, lifespan=lifespan)
 
 log_level = logging.INFO if settings.environment == EnvironmentType.PROD else logging.DEBUG
 logging.getLogger("uvicorn.access").setLevel(log_level)

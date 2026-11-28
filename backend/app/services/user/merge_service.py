@@ -23,7 +23,7 @@ from app.schemas.accounting.account import AccountKind
 from app.schemas.base import EntityStatusType
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.user import User
-from app.services.accounting import classification_service
+from app.services.accounting import classification_service, import_guard_service
 from app.utils import utils
 
 logger = get_logger(logger_name=__name__)
@@ -165,6 +165,7 @@ async def merge(*, db: AsyncSession, user_id: UUID, merge_code: str) -> User:
     if len(shared_providers) > 0:
         raise ProviderAlreadyLinked(user_id=user_id, provider=shared_providers[0], logger=logger)
 
+    await import_guard_service.validate_no_running_import(db=db, user_ids=[user_id, merge_user_id])
     await account_crud.lock_money_accounts(db=db, user_id=user_id)
     await account_crud.lock_money_accounts(db=db, user_id=merge_user_id)
 

@@ -53,6 +53,7 @@ class LastAccountDeletionForbidden(ForbiddenException):
 
 class DeletedAccountTransactionForbidden(ForbiddenException):
     def __init__(self, *, account_id: UUID, logger: logging.Logger):
+        self.account_id: UUID = account_id
         super().__init__(
             message="Transactions of a deleted account are forbidden",
             log_message=f"Account `{account_id}` is deleted. Restore it to create or delete its transactions",
