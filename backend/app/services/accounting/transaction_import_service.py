@@ -313,12 +313,24 @@ def _validate_row(*, row: RawRow, currencies: set[CurrencyCode]) -> TransactionI
         values["to_currency"] = values["currency"]
 
     if ImportColumn.TO_AMOUNT in blank_columns:
-        if transaction_type == TransactionType.EXPENSE or (
+        if transaction_type == TransactionType.EXPENSE:
+            values["to_amount"] = values["amount"]
+        elif (
             transaction_type == TransactionType.INCOME
             and values["currency"] is not None
-            and values["currency"] == values["to_currency"]
+            and values["to_currency"] is not None
         ):
-            values["to_amount"] = values["amount"]
+            if values["currency"] == values["to_currency"]:
+                values["to_amount"] = values["amount"]
+            else:
+                errors.append(
+                    ImportRowError(
+                        column=ImportColumn.TO_AMOUNT,
+                        code=ImportRowErrorCode.FIELD_REQUIRED,
+                        message=f"{IMPORT_COLUMN_HEADERS[ImportColumn.TO_AMOUNT]} is required",
+                        correction=None,
+                    )
+                )
 
     result = TransactionImportRow(row_number=row.row_number, errors=errors, **values)
     return result
