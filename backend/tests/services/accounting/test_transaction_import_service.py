@@ -118,6 +118,7 @@ async def test_income_requires_to_amount_only_for_known_different_currencies(db,
         ",".join(IMPORT_COLUMN_HEADERS.values()) + "\n"
         "Income,2025-03-01,Employer,Card,200,USD,,USD,,2025-02,,\n"
         "Income,2025-03-01,Employer,Card,200,USD,,EUR,,2025-02,,\n"
+        "Income,2025-03-01,Employer,Card,200,USD,,EUR,,,,\n"
         "Income,2025-03-01,Employer,Card,200,USD,185,EUR,,2025-02,,\n"
         "Income,2025-03-01,Employer,Card,200,USD,,QQQ,,2025-02,,\n"
     ).encode()
@@ -128,14 +129,18 @@ async def test_income_requires_to_amount_only_for_known_different_currencies(db,
     await db_transaction.commit()
 
     # assert
-    assert (result.row_count, result.error_row_count) == (4, 2)
+    assert (result.row_count, result.error_row_count) == (5, 3)
     page = await get_rows(db=db, user_id=import_user_id, import_id=result.id, request=TransactionImportRowsRequest())
-    same_currency, missing_amount, converted, unknown_currency = page.items
+    same_currency, missing_amount, missing_amount_and_month, converted, unknown_currency = page.items
     assert same_currency.to_amount == Decimal(200)
     assert same_currency.errors == []
     assert missing_amount.to_amount is None
     assert [(error.column, error.code) for error in missing_amount.errors] == [
         (ImportColumn.TO_AMOUNT, ImportRowErrorCode.FIELD_REQUIRED)
+    ]
+    assert [(error.column, error.code) for error in missing_amount_and_month.errors] == [
+        (ImportColumn.TO_AMOUNT, ImportRowErrorCode.FIELD_REQUIRED),
+        (ImportColumn.INCOME_MONTH, ImportRowErrorCode.FIELD_REQUIRED),
     ]
     assert converted.to_amount == Decimal(185)
     assert converted.errors == []
@@ -191,6 +196,7 @@ async def test_report_returns_each_error_in_file_order(db, db_transaction, impor
         ",".join(IMPORT_COLUMN_HEADERS.values()) + "\n"
         'Expense,2025-03-01,Card,Food,"12,50",EUR,,,,,,\n'
         "Adjustment,2025-03-02,Card,Extra,-5,EUR,,,,,,\n"
+        "Income,2025-03-03,Employer,Card,200,USD,,EUR,,,,\n"
     ).encode()
     imported = await upload(
         db=db_transaction, user_id=import_user_id, file=UploadFile(file=BytesIO(content), filename="bank.csv")
@@ -205,6 +211,8 @@ async def test_report_returns_each_error_in_file_order(db, db_transaction, impor
         ["Row", "Column", "Problem", "Correction"],
         ["2", "Amount", "Amount uses a comma as the decimal separator", "12.50"],
         ["3", "To", "To is not allowed for Adjustment", ""],
+        ["4", "To amount", "To amount is required", ""],
+        ["4", "Income month", "Income month is required", ""],
     ]
 
 
