@@ -73,6 +73,7 @@ class TransactionCreate(BaseModel):
     base_currency_amount: PositiveAmount | None
     location_id: UUID | None = None
     income_period: date | None = None
+    import_id: UUID | None = None
 
 
 class Transaction(BaseModel):
@@ -162,6 +163,7 @@ class TransactionRequest(Params):
     account_ids: Annotated[list[UUID], Field(max_length=100)] = []
     is_deleted_accounts_only: bool = False
     location_ids: Annotated[list[UUID], Field(max_length=100)] = []
+    import_ids: Annotated[list[UUID], Field(max_length=100)] = []
 
     search_term: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=256)] | None = None
 

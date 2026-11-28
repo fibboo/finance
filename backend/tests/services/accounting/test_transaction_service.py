@@ -14,6 +14,7 @@ from app.configs.logging_settings import LogLevelType
 from app.crud.accounting.account import account_crud
 from app.crud.accounting.location import location_crud
 from app.crud.accounting.transaction import transaction_crud
+from app.crud.accounting.transaction_import import transaction_import_crud
 from app.crud.user.user import user_crud
 from app.exceptions.not_fount_404 import EntityNotFound
 from app.exceptions.unprocessable_422 import MovementNotAllowed, TransactionTypeChangeNotAllowed
@@ -37,6 +38,7 @@ from app.schemas.accounting.transaction import (
     TransactionRequest,
     TransactionType,
 )
+from app.schemas.accounting.transaction_import import TransactionImportStatus
 from app.schemas.base import EntityStatusType
 from app.schemas.error_response import ErrorCodeType
 from app.schemas.user.external_user import ProviderType
@@ -1980,3 +1982,65 @@ async def test_update_adjustment_of_other_account_not_found(
     other_account_db_after: AccountModel = await account_crud.get(db=db, id=other_account_db.id)
     await db.refresh(other_account_db_after)
     assert other_account_db_after.balance == Decimal("0")
+
+
+@pytest.mark.parametrize(
+    ("import_names", "expected_comments"),
+    [(["first"], ["first import"]), (["first", "second"], ["first import", "second import"]), ([], None)],
+)
+async def test_get_transactions_by_imports(db: AsyncSession, import_names: list[str], expected_comments):
+    # Arrange
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="importer", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    account_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in={"kind": AccountKind.ASSET, "user_id": user_db.id, "name": "Wallet", "currency": "USD"},
+        commit=True,
+    )
+    equity_db: AccountModel = await account_crud.create(
+        db=db, obj_in={"kind": AccountKind.EQUITY, "user_id": user_db.id, "name": "Adjustments"}, commit=True
+    )
+    imports = {"user_id": user_db.id, "status": TransactionImportStatus.APPLIED, "file_format": "CSV"}
+    first_import, second_import = await transaction_import_crud.create_batch(
+        db=db,
+        objs_in=[
+            {**imports, "file_name": "first.csv", "file_hash": "a" * 64, "ignored_columns": []},
+            {**imports, "file_name": "second.csv", "file_hash": "b" * 64, "ignored_columns": []},
+        ],
+        commit=True,
+    )
+    import_ids: dict[str, UUID] = {"first": first_import.id, "second": second_import.id}
+    for comment, import_id in [
+        ("first import", first_import.id),
+        ("second import", second_import.id),
+        ("manual", None),
+    ]:
+        await transaction_crud.create_with_postings(
+            db=db,
+            obj_in=TransactionCreate(
+                user_id=user_db.id,
+                transaction_type=TransactionType.ADJUSTMENT,
+                transaction_date=date(2025, 3, 1),
+                comment=comment,
+                base_currency_amount=Decimal("5"),
+                import_id=import_id,
+            ),
+            postings=[
+                PostingCreate(account_id=equity_db.id, amount=Decimal("-5"), currency="USD", base_amount=Decimal("-5")),
+                PostingCreate(account_id=account_db.id, amount=Decimal("5"), currency="USD", base_amount=Decimal("5")),
+            ],
+        )
+    await db.commit()
+    request: TransactionRequest = TransactionRequest(import_ids=[import_ids[name] for name in import_names])
+
+    # Act
+    transactions: Page[Transaction] = await transaction_service.get_transactions(
+        db=db, request=request, user_id=user_db.id
+    )
+
+    # Assert
+    comments: list[str] = sorted(transaction.comment for transaction in transactions.items)
+    assert comments == (expected_comments or ["first import", "manual", "second import"])

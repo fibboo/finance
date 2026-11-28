@@ -119,6 +119,26 @@ async def preview_transaction_import(
     return transaction_import
 
 
+@router.post("/{import_id}/apply", status_code=status.HTTP_202_ACCEPTED)
+async def apply_transaction_import(
+    *,
+    db: DbTransaction,
+    import_id: UUID,
+    background_tasks: BackgroundTasks,
+    user_id: UUID = Depends(get_user_id),
+) -> TransactionImport:
+    """Start writing a previewed import to the ledger in the background, in one database transaction.
+
+    The import is `APPLYING` until the run commits it as `APPLIED` or returns it to `REVIEW` with a new preview.
+    An `APPLYING` or `APPLIED` import is answered as it is, so a repeated call never applies twice.
+    """
+    transaction_import: TransactionImport = await transaction_import_service.start_apply(
+        db=db, user_id=user_id, import_id=import_id
+    )
+    background_tasks.add_task(transaction_import_service.run_apply, import_id=import_id)
+    return transaction_import
+
+
 @router.get(
     "/{import_id}/report",
     response_class=Response,

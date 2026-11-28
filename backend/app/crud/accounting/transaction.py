@@ -48,7 +48,7 @@ class CRUDTransaction(CRUDBase[Transaction, TransactionCreate, TransactionCreate
     async def update_with_postings(
         self, *, db: AsyncSession, db_obj: Transaction, obj_in: TransactionCreate, postings: list[PostingCreate]
     ) -> Transaction:
-        for field, value in obj_in.model_dump().items():
+        for field, value in obj_in.model_dump(exclude={"import_id"}).items():
             setattr(db_obj, field, value)
 
         db_obj.entry_order = ENTRY_ORDER_SEQUENCE.next_value()
@@ -151,6 +151,9 @@ class CRUDTransaction(CRUDBase[Transaction, TransactionCreate, TransactionCreate
 
         if len(request.location_ids) > 0:
             query = query.where(Transaction.location_id.in_(request.location_ids))
+
+        if len(request.import_ids) > 0:
+            query = query.where(Transaction.import_id.in_(request.import_ids))
 
         if request.search_term is not None:
             found_account_ids: Select = select(Account.id).where(

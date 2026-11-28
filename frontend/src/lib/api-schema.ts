@@ -390,6 +390,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounting/transaction-imports/{import_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Transaction Import
+         * @description Start writing a previewed import to the ledger in the background, in one database transaction.
+         *
+         *     The import is `APPLYING` until the run commits it as `APPLIED` or returns it to `REVIEW` with a new preview.
+         *     An `APPLYING` or `APPLIED` import is answered as it is, so a repeated call never applies twice.
+         */
+        post: operations["apply_transaction_import_accounting_transaction_imports__import_id__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounting/transaction-imports/{import_id}/report": {
         parameters: {
             query?: never;
@@ -1152,6 +1175,28 @@ export interface components {
             /** Account Id */
             account_id: string | null;
         };
+        /** ImportResult */
+        ImportResult: {
+            /** Transaction Count */
+            transaction_count: number;
+            /** Created Entity Count */
+            created_entity_count: number;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+        };
         /** ImportRowError */
         ImportRowError: {
             column: components["schemas"]["ImportColumn"] | null;
@@ -1508,6 +1553,7 @@ export interface components {
             /** Already Imported On */
             already_imported_on: string | null;
             preview: components["schemas"]["ImportPreview"] | null;
+            result: components["schemas"]["ImportResult"] | null;
             /** Failure */
             failure: string | null;
             /**
@@ -1561,7 +1607,7 @@ export interface components {
          * TransactionImportStatus
          * @enum {string}
          */
-        TransactionImportStatus: "REVIEW" | "PREVIEWING" | "CANCELLED";
+        TransactionImportStatus: "REVIEW" | "PREVIEWING" | "APPLYING" | "APPLIED" | "CANCELLED";
         /**
          * TransactionType
          * @enum {string}
@@ -2745,6 +2791,46 @@ export interface operations {
             };
         };
     };
+    apply_transaction_import_accounting_transaction_imports__import_id__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionImport"];
+                };
+            };
+            /** @description Custom errors with possible codes: 400, 401, 403, 404, 409, 501, 502 */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_transaction_import_report_accounting_transaction_imports__import_id__report_get: {
         parameters: {
             query?: never;
@@ -2802,6 +2888,7 @@ export interface operations {
                 account_ids?: string[];
                 is_deleted_accounts_only?: boolean;
                 location_ids?: string[];
+                import_ids?: string[];
                 search_term?: string | null;
             };
             header?: never;
@@ -3609,5 +3696,5 @@ export const orderDirectionTypeValues: ReadonlyArray<FlattenedDeepRequired<compo
 export const orderFieldTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OrderFieldType"]> = ["created_at", "transaction_date", "base_currency_amount"];
 export const providerTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ProviderType"]> = ["TELEGRAM", "GOOGLE"];
 export const tokenRequestGrant_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TokenRequest"]["grant_type"]> = ["authorization_code", "refresh_token"];
-export const transactionImportStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TransactionImportStatus"]> = ["REVIEW", "PREVIEWING", "CANCELLED"];
+export const transactionImportStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TransactionImportStatus"]> = ["REVIEW", "PREVIEWING", "APPLYING", "APPLIED", "CANCELLED"];
 export const transactionTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TransactionType"]> = ["EXPENSE", "INCOME", "TRANSFER", "ADJUSTMENT"];

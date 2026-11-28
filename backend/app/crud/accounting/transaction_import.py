@@ -56,10 +56,10 @@ class CRUDTransactionImport(CRUDBase[TransactionImport, ImportSchema, ImportSche
         has_running: bool = await db.scalar(query)
         return has_running
 
-    async def return_running_to_review(self, *, db: AsyncSession, failure: str) -> None:
+    async def return_to_review(self, *, db: AsyncSession, status: TransactionImportStatus, failure: str) -> None:
         query: Update = (
             update(self.model)
-            .where(self.model.status.in_(RUNNING_IMPORT_STATUSES))
+            .where(self.model.status == status)
             .values(status=TransactionImportStatus.REVIEW, failure=failure)
         )
         await db.execute(query)
@@ -67,7 +67,9 @@ class CRUDTransactionImport(CRUDBase[TransactionImport, ImportSchema, ImportSche
 
     async def get_last_applied_at(self, *, db: AsyncSession, user_id: UUID, file_hash: str) -> datetime | None:
         query: Select = select(func.max(self.model.updated_at)).where(
-            self.model.user_id == user_id, self.model.file_hash == file_hash, self.model.status == "APPLIED"
+            self.model.user_id == user_id,
+            self.model.file_hash == file_hash,
+            self.model.status == TransactionImportStatus.APPLIED,
         )
         applied_at: datetime | None = await db.scalar(query)
         return applied_at
