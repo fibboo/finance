@@ -6,6 +6,8 @@ import { render } from '@/test/render';
 
 import { TransactionRow } from './transaction-row';
 
+const currencyMinorUnits = { EUR: 2, GBP: 2, JPY: 0, KWD: 3, RSD: 2, USD: 2 };
+
 const wallet = {
   name: 'Wallet',
   id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a03',
@@ -127,6 +129,30 @@ test.each([
       ],
     },
     cells: ['Groceries', '-€42.80, not valued yet', 'Wallet'],
+  },
+  {
+    kind: 'an expense in yen not valued yet',
+    row: {
+      ...transaction,
+      base_currency_amount: null,
+      postings: [
+        { ...posting, amount: '-1500', currency: 'JPY', base_amount: null, account: wallet },
+        { ...posting, amount: '1500', currency: 'JPY', base_amount: null, account: category },
+      ],
+    },
+    cells: ['Groceries', '-¥1,500, not valued yet', 'Wallet'],
+  },
+  {
+    kind: 'an expense in dinars not valued yet',
+    row: {
+      ...transaction,
+      base_currency_amount: null,
+      postings: [
+        { ...posting, amount: '-12.345', currency: 'KWD', base_amount: null, account: wallet },
+        { ...posting, amount: '12.345', currency: 'KWD', base_amount: null, account: category },
+      ],
+    },
+    cells: ['Groceries', '-KWD 12.345, not valued yet', 'Wallet'],
   },
   {
     kind: 'an expense not valued yet without a rate for its estimate',
@@ -441,6 +467,7 @@ test.each([
     <TransactionRow
       transaction={row}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       transactionTypes={transactionTypes}
       isTop={false}
       arrowKeySelection={{
@@ -484,6 +511,7 @@ test.each([
         ],
       }}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       transactionTypes={transactionTypes}
       isTop={false}
       arrowKeySelection={{
@@ -524,6 +552,7 @@ test('names the money account instead of the entry every row of the feed has', a
         ],
       }}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       transactionTypes={transactionTypes}
       isTop={false}
       arrowKeySelection={undefined}
@@ -644,6 +673,7 @@ test.each([
       <TransactionRow
         transaction={row}
         baseCurrency="USD"
+        currencyMinorUnits={currencyMinorUnits}
         transactionTypes={transactionTypes}
         isTop={false}
         arrowKeySelection={undefined}
@@ -708,6 +738,7 @@ test.each([
         ],
       }}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       transactionTypes={transactionTypes}
       isTop={false}
       arrowKeySelection={undefined}

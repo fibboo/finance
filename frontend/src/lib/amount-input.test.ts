@@ -2,9 +2,12 @@ import { expect, test } from 'vitest';
 
 import {
   editAmountText,
+  formatAmountExample,
   formatAmountText,
+  readAmountNumber,
   readPlainAmount,
   readSubmittedAmount,
+  reformatAmountText,
 } from './amount-input';
 
 test.each([
@@ -38,6 +41,7 @@ test.each([
     caret,
     isForwardDelete: false,
     isNegativeAllowed,
+    minorUnits: 2,
   });
 
   // assert
@@ -181,6 +185,7 @@ test.each([
       caret,
       isForwardDelete,
       isNegativeAllowed,
+      minorUnits: 2,
     });
 
     // assert
@@ -189,19 +194,30 @@ test.each([
 );
 
 test.each([
-  { plainAmount: '', text: '' },
-  { plainAmount: '-', text: '-' },
-  { plainAmount: '1234567', text: '1,234,567.00' },
-  { plainAmount: '1234.5', text: '1,234.50' },
-  { plainAmount: '.5', text: '0.50' },
-  { plainAmount: '-1234.', text: '-1,234.00' },
-])('formats $plainAmount as $text', ({ plainAmount, text }) => {
-  // act
-  const amountText = formatAmountText(plainAmount);
+  { plainAmount: '', minorUnits: 2, text: '' },
+  { plainAmount: '-', minorUnits: 2, text: '-' },
+  { plainAmount: '1234567', minorUnits: 2, text: '1,234,567.00' },
+  { plainAmount: '1234.5', minorUnits: 2, text: '1,234.50' },
+  { plainAmount: '.5', minorUnits: 2, text: '0.50' },
+  { plainAmount: '-1234.', minorUnits: 2, text: '-1,234.00' },
+  { plainAmount: '1234.500', minorUnits: 2, text: '1,234.50' },
+  { plainAmount: '1234.505', minorUnits: 2, text: '1,234.505' },
+  { plainAmount: '1234567', minorUnits: 0, text: '1,234,567' },
+  { plainAmount: '1234.', minorUnits: 0, text: '1,234' },
+  { plainAmount: '1234.00', minorUnits: 0, text: '1,234' },
+  { plainAmount: '1234.5', minorUnits: 0, text: '1,234.5' },
+  { plainAmount: '1234.5', minorUnits: 3, text: '1,234.500' },
+  { plainAmount: '.125', minorUnits: 3, text: '0.125' },
+])(
+  'formats $plainAmount with $minorUnits decimals as $text',
+  ({ plainAmount, minorUnits, text }) => {
+    // act
+    const amountText = formatAmountText({ plainAmount, minorUnits });
 
-  // assert
-  expect(amountText).toBe(text);
-});
+    // assert
+    expect(amountText).toBe(text);
+  },
+);
 
 test.each([
   { text: ' 1,234,567.89 ', plainAmount: '1234567.89' },
@@ -221,6 +237,7 @@ test.each([
     text: '123,456,789,0123',
     caret: 16,
     isNegativeAllowed: false,
+    minorUnits: 2,
     edited: { text: '1,234,567,890,123', caret: 17 },
   },
   {
@@ -229,6 +246,7 @@ test.each([
     text: '1,234,567,890,1234',
     caret: 18,
     isNegativeAllowed: false,
+    minorUnits: 2,
     edited: undefined,
   },
   {
@@ -237,6 +255,7 @@ test.each([
     text: '-123,456,789,0123',
     caret: 17,
     isNegativeAllowed: true,
+    minorUnits: 2,
     edited: { text: '-1,234,567,890,123', caret: 18 },
   },
   {
@@ -245,27 +264,102 @@ test.each([
     text: '-1,234,567,890,1234',
     caret: 19,
     isNegativeAllowed: true,
+    minorUnits: 2,
     edited: undefined,
   },
   {
-    digits: '2 decimals',
+    digits: '15 integer digits of a 0-digit currency',
+    previousText: '12,345,678,901,234',
+    text: '12,345,678,901,2345',
+    caret: 19,
+    isNegativeAllowed: false,
+    minorUnits: 0,
+    edited: { text: '123,456,789,012,345', caret: 19 },
+  },
+  {
+    digits: '16 integer digits of a 0-digit currency',
+    previousText: '123,456,789,012,345',
+    text: '123,456,789,012,3456',
+    caret: 20,
+    isNegativeAllowed: false,
+    minorUnits: 0,
+    edited: undefined,
+  },
+  {
+    digits: '12 integer digits of a 3-digit currency',
+    previousText: '12,345,678,901',
+    text: '12,345,678,9012',
+    caret: 15,
+    isNegativeAllowed: false,
+    minorUnits: 3,
+    edited: { text: '123,456,789,012', caret: 15 },
+  },
+  {
+    digits: '13 integer digits of a 3-digit currency',
+    previousText: '123,456,789,012',
+    text: '123,456,789,0123',
+    caret: 16,
+    isNegativeAllowed: false,
+    minorUnits: 3,
+    edited: undefined,
+  },
+  {
+    digits: '2 decimals of a 2-digit currency',
     previousText: '1.2',
     text: '1.25',
     caret: 4,
     isNegativeAllowed: false,
+    minorUnits: 2,
     edited: { text: '1.25', caret: 4 },
   },
   {
-    digits: '3 decimals',
+    digits: '3 decimals of a 2-digit currency',
     previousText: '1.25',
     text: '1.255',
     caret: 5,
     isNegativeAllowed: false,
+    minorUnits: 2,
+    edited: undefined,
+  },
+  {
+    digits: '3 decimals of a 3-digit currency',
+    previousText: '1.25',
+    text: '1.255',
+    caret: 5,
+    isNegativeAllowed: false,
+    minorUnits: 3,
+    edited: { text: '1.255', caret: 5 },
+  },
+  {
+    digits: '4 decimals of a 3-digit currency',
+    previousText: '1.255',
+    text: '1.2555',
+    caret: 6,
+    isNegativeAllowed: false,
+    minorUnits: 3,
+    edited: undefined,
+  },
+  {
+    digits: 'a fourth integer digit of a 0-digit currency',
+    previousText: '123',
+    text: '1234',
+    caret: 4,
+    isNegativeAllowed: false,
+    minorUnits: 0,
+    edited: { text: '1,234', caret: 5 },
+  },
+  {
+    digits: 'a point of a 0-digit currency',
+    previousText: '1,234',
+    text: '1,234.',
+    caret: 6,
+    isNegativeAllowed: false,
+    minorUnits: 0,
     edited: undefined,
   },
 ])(
   'gives $digits the result $edited',
-  ({ previousText, text, caret, isNegativeAllowed, edited }) => {
+  ({ previousText, text, caret, isNegativeAllowed, minorUnits, edited }) => {
     // act
     const editedText = editAmountText({
       previousText,
@@ -273,6 +367,7 @@ test.each([
       caret,
       isForwardDelete: false,
       isNegativeAllowed,
+      minorUnits,
     });
 
     // assert
@@ -281,16 +376,108 @@ test.each([
 );
 
 test.each([
-  { text: '', submittedAmount: '' },
-  { text: '250.', submittedAmount: '250.00' },
-  { text: '.5', submittedAmount: '0.50' },
-  { text: '-12.', submittedAmount: '-12.00' },
-  { text: '1,234.5', submittedAmount: '1234.50' },
-  { text: '1.2.3', submittedAmount: '1.2.3' },
-])('submits $text as $submittedAmount', ({ text, submittedAmount }) => {
+  { text: '', minorUnits: 2, submittedAmount: '' },
+  { text: '250.', minorUnits: 2, submittedAmount: '250.00' },
+  { text: '.5', minorUnits: 2, submittedAmount: '0.50' },
+  { text: '-12.', minorUnits: 2, submittedAmount: '-12.00' },
+  { text: '1,234.5', minorUnits: 2, submittedAmount: '1234.50' },
+  { text: '1.2.3', minorUnits: 2, submittedAmount: '1.2.3' },
+  { text: '1,500.00', minorUnits: 0, submittedAmount: '1500' },
+  { text: '1,500.50', minorUnits: 0, submittedAmount: '1500.50' },
+  { text: '1.5', minorUnits: 3, submittedAmount: '1.500' },
+  { text: '1.2345', minorUnits: 3, submittedAmount: '1.2345' },
+])(
+  'submits $text with $minorUnits decimals as $submittedAmount',
+  ({ text, minorUnits, submittedAmount }) => {
+    // act
+    const amount = readSubmittedAmount({ amountText: text, minorUnits });
+
+    // assert
+    expect(amount).toBe(submittedAmount);
+  },
+);
+
+test.each([
+  { text: '1,234.567', amountNumber: 1234.567 },
+  { text: '-12.', amountNumber: -12 },
+  { text: '.5', amountNumber: 0.5 },
+  { text: '', amountNumber: undefined },
+  { text: '-', amountNumber: undefined },
+  { text: '.', amountNumber: undefined },
+  { text: '1.2.3', amountNumber: undefined },
+])('reads $text as the number $amountNumber', ({ text, amountNumber }) => {
   // act
-  const amount = readSubmittedAmount(text);
+  const amount = readAmountNumber(text);
 
   // assert
-  expect(amount).toBe(submittedAmount);
+  expect(amount).toBe(amountNumber);
 });
+
+test.each([
+  {
+    change: 'a deleted decimal beyond the minor units',
+    previousText: '1,500.25',
+    text: '1,500.2',
+    caret: 7,
+    isNegativeAllowed: false,
+    edited: { text: '1,500.2', caret: 7 },
+  },
+  {
+    change: 'a deleted digit before decimals beyond the minor units',
+    previousText: '-1,500.25',
+    text: '-500.25',
+    caret: 1,
+    isNegativeAllowed: true,
+    edited: { text: '-500.25', caret: 1 },
+  },
+])(
+  'accepts $change of a 0-digit currency',
+  ({ previousText, text, caret, isNegativeAllowed, edited }) => {
+    // act
+    const editedText = editAmountText({
+      previousText,
+      text,
+      caret,
+      isForwardDelete: false,
+      isNegativeAllowed,
+      minorUnits: 0,
+    });
+
+    // assert
+    expect(editedText).toEqual(edited);
+  },
+);
+
+test.each([
+  { amountText: '1,500.00', minorUnits: 0, reformattedText: '1,500' },
+  { amountText: '1,500.25', minorUnits: 0, reformattedText: '1,500.25' },
+  { amountText: '1,500', minorUnits: 2, reformattedText: '1,500.00' },
+  { amountText: '1,500.25', minorUnits: 3, reformattedText: '1,500.250' },
+  { amountText: '', minorUnits: 2, reformattedText: '' },
+])(
+  'reformats $amountText to $minorUnits decimals as $reformattedText',
+  ({ amountText, minorUnits, reformattedText }) => {
+    // act
+    const text = reformatAmountText({ amountText, minorUnits });
+
+    // assert
+    expect(text).toBe(reformattedText);
+  },
+);
+
+test.each([
+  { amount: '42.80', minorUnits: 0, example: '42' },
+  { amount: '42.80', minorUnits: 2, example: '42.80' },
+  { amount: '42.80', minorUnits: 3, example: '42.800' },
+  { amount: '-150.00', minorUnits: 0, example: '-150' },
+  { amount: '100', minorUnits: 2, example: '100.00' },
+])(
+  'gives $amount with $minorUnits decimals as the example $example',
+  ({ amount, minorUnits, example }) => {
+    // act
+    const amountExample = formatAmountExample({ amount, minorUnits });
+
+    // assert
+    expect(amountExample).toBe(example);
+  },
+);

@@ -2,6 +2,7 @@ import { type ReactNode, useRef } from 'react';
 
 import { LoadError } from '@/components/load-error/load-error';
 import type { components } from '@/lib/api-schema';
+import { CURRENCIES_LOAD_ERROR, type CurrencyMinorUnitsLoad } from '@/lib/format-money';
 
 import { useAnchorScroll } from '../hooks/use-anchor-scroll';
 import type { TransactionFeedQuery } from '../hooks/use-transaction-feed';
@@ -44,6 +45,7 @@ function observeEdge({
 type TransactionFeedProps = Readonly<{
   feed: TransactionFeedQuery;
   baseCurrency: string;
+  currencyMinorUnitsLoad: CurrencyMinorUnitsLoad;
   transactionTypes: readonly DictionaryItem[] | undefined;
   topTransactionId: string | undefined;
   label: string;
@@ -59,6 +61,7 @@ type TransactionFeedProps = Readonly<{
 export function TransactionFeed({
   feed,
   baseCurrency,
+  currencyMinorUnitsLoad,
   transactionTypes,
   topTransactionId,
   label,
@@ -89,6 +92,10 @@ export function TransactionFeed({
     newerTransactionCount: newerTransactions.length,
     transactionCount: transactions.length,
   });
+  const currencyMinorUnits =
+    currencyMinorUnitsLoad.status === 'success'
+      ? currencyMinorUnitsLoad.currencyMinorUnits
+      : undefined;
   const isNewerFailed = newerQuery?.isError === true;
   const canLoadNewer =
     newerQuery !== undefined &&
@@ -98,7 +105,12 @@ export function TransactionFeed({
   return (
     <section
       aria-label={label}
-      aria-busy={isPending || isFetchingNextPage || transactionTypes === undefined}
+      aria-busy={
+        isPending ||
+        isFetchingNextPage ||
+        transactionTypes === undefined ||
+        currencyMinorUnitsLoad.status === 'pending'
+      }
       className={styles['transactions']}
     >
       {header}
@@ -109,7 +121,11 @@ export function TransactionFeed({
           setIsScrolledDown(event.currentTarget.scrollTop > 0);
         }}
       >
-        {data === undefined || transactionTypes === undefined ? (
+        {currencyMinorUnitsLoad.status === 'error' ? (
+          <LoadError message={CURRENCIES_LOAD_ERROR} onRetry={currencyMinorUnitsLoad.retry} />
+        ) : data === undefined ||
+          transactionTypes === undefined ||
+          currencyMinorUnits === undefined ? (
           <TransactionSkeletonRows count={pageSize} />
         ) : transactions.length > 0 ? (
           <>
@@ -139,6 +155,7 @@ export function TransactionFeed({
             <TransactionDayList
               transactions={transactions}
               baseCurrency={baseCurrency}
+              currencyMinorUnits={currencyMinorUnits}
               transactionTypes={transactionTypes}
               topTransactionId={topTransactionId}
               isGroupedByDay={isGroupedByDay}

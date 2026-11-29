@@ -116,7 +116,10 @@ test.each([
     ),
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [
           { key: 'EXPENSE', label: 'Expense' },
           { key: 'ADJUSTMENT', label: 'Adjustment' },

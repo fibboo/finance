@@ -1,5 +1,5 @@
 import type { components } from '@/lib/api-schema';
-import { formatMoney } from '@/lib/format-money';
+import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import { TRANSACTION_ARROW_KEY_LIST } from './transaction-arrow-keys';
 import styles from './transaction-day-list.module.css';
@@ -66,6 +66,7 @@ export type RowSelection = 'none' | 'keysInList' | 'keysOnPage';
 type TransactionDayListProps = Readonly<{
   transactions: readonly Transaction[];
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
   transactionTypes: readonly DictionaryItem[];
   topTransactionId: string | undefined;
   isGroupedByDay: boolean;
@@ -77,6 +78,7 @@ type TransactionDayListProps = Readonly<{
 export function TransactionDayList({
   transactions,
   baseCurrency,
+  currencyMinorUnits,
   transactionTypes,
   topTransactionId,
   isGroupedByDay,
@@ -111,6 +113,7 @@ export function TransactionDayList({
                   {formatMoney({
                     amount: readDayTotal({ transactions: day.transactions, transactionTypes }),
                     currency: baseCurrency,
+                    minorUnits: readMinorUnits({ currencyMinorUnits, currency: baseCurrency }),
                     signDisplay: 'exceptZero',
                   })}
                 </span>
@@ -122,6 +125,7 @@ export function TransactionDayList({
                   key={transaction.id}
                   transaction={transaction}
                   baseCurrency={baseCurrency}
+                  currencyMinorUnits={currencyMinorUnits}
                   transactionTypes={transactionTypes}
                   isTop={transaction.id === topTransactionId}
                   arrowKeySelection={rowSelection}
@@ -139,6 +143,7 @@ export function TransactionDayList({
               key={transaction.id}
               transaction={transaction}
               baseCurrency={baseCurrency}
+              currencyMinorUnits={currencyMinorUnits}
               transactionTypes={transactionTypes}
               isTop={transaction.id === topTransactionId}
               arrowKeySelection={rowSelection}

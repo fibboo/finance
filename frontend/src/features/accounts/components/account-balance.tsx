@@ -1,6 +1,6 @@
 import { EstimatedAmount } from '@/components/estimated-amount/estimated-amount';
 import type { components } from '@/lib/api-schema';
-import { formatMoney } from '@/lib/format-money';
+import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import styles from './account-balance.module.css';
 import { readEstimatedBaseBalance } from './account-estimate';
@@ -11,10 +11,18 @@ type Account = components['schemas']['Account'];
 type AccountBalanceProps = Readonly<{
   account: Readonly<Account>;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
   isInline: boolean;
 }>;
 
-export function AccountBalance({ account, baseCurrency, isInline }: AccountBalanceProps) {
+export function AccountBalance({
+  account,
+  baseCurrency,
+  currencyMinorUnits,
+  isInline,
+}: AccountBalanceProps) {
+  const currency = account.currency ?? baseCurrency;
+  const baseMinorUnits = readMinorUnits({ currencyMinorUnits, currency: baseCurrency });
   const estimatedBaseBalance = readEstimatedBaseBalance(account);
   const rateText = readAccountRateText({ account, baseCurrency });
   return (
@@ -24,14 +32,23 @@ export function AccountBalance({ account, baseCurrency, isInline }: AccountBalan
       >
         {formatMoney({
           amount: Number(account.balance),
-          currency: account.currency ?? baseCurrency,
+          currency,
+          minorUnits: readMinorUnits({ currencyMinorUnits, currency }),
         })}
       </span>
       <span className={styles['baseBalance']}>
         {estimatedBaseBalance === null ? (
-          formatMoney({ amount: Number(account.base_currency_balance), currency: baseCurrency })
+          formatMoney({
+            amount: Number(account.base_currency_balance),
+            currency: baseCurrency,
+            minorUnits: baseMinorUnits,
+          })
         ) : (
-          <EstimatedAmount amount={estimatedBaseBalance} currency={baseCurrency} />
+          <EstimatedAmount
+            amount={estimatedBaseBalance}
+            currency={baseCurrency}
+            minorUnits={baseMinorUnits}
+          />
         )}
         {rateText !== undefined && ` · rate ${rateText}`}
       </span>

@@ -5,6 +5,7 @@ import { DetailDescription } from '@/components/details-panel/detail-description
 import { isMoneyAccountKind } from '@/lib/account-kinds';
 import { type AccountOptionChoices, readAccountMetaText } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
+import type { CurrencyMinorUnits } from '@/lib/format-money';
 
 import { AccountActions } from './account-actions';
 import { AccountBalance } from './account-balance';
@@ -18,6 +19,7 @@ type AccountOverviewProps = Readonly<{
   isCompact: boolean;
   account: Readonly<Account>;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
   accountOptionChoices: AccountOptionChoices;
   adjustBalanceLink: To;
   transactionsLink: To;
@@ -31,6 +33,7 @@ export function AccountOverview({
   isCompact,
   account,
   baseCurrency,
+  currencyMinorUnits,
   accountOptionChoices,
   adjustBalanceLink,
   transactionsLink,
@@ -70,7 +73,12 @@ export function AccountOverview({
         {closeButton}
       </div>
       {isMoneyAccount && (
-        <AccountBalance account={account} baseCurrency={baseCurrency} isInline={false} />
+        <AccountBalance
+          account={account}
+          baseCurrency={baseCurrency}
+          currencyMinorUnits={currencyMinorUnits}
+          isInline={false}
+        />
       )}
       {account.description !== undefined &&
         account.description !== null &&

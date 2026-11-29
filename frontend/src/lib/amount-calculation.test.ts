@@ -28,14 +28,31 @@ test.each([
   [' '.repeat(255) + '1', '1.00'],
   ['9999999999999.99 * 9999999999999.99 / 9999999999999.99', '9999999999999.99'],
 ])('calculates %s and rounds only the result', (expression, amount) => {
-  const calculation = calculateAmount({ expression, isNegativeAllowed: true });
+  const calculation = calculateAmount({ expression, isNegativeAllowed: true, minorUnits: 2 });
   expect(calculation).toEqual({ status: 'success', amount });
 });
+
+test.each([
+  { expression: '4 / 3', minorUnits: 0, amount: '1' },
+  { expression: '2.5', minorUnits: 0, amount: '3' },
+  { expression: '1000 / 3', minorUnits: 0, amount: '333' },
+  { expression: '999999999999999.4', minorUnits: 0, amount: '999999999999999' },
+  { expression: '1 / 3', minorUnits: 3, amount: '0.333' },
+  { expression: '1.0005', minorUnits: 3, amount: '1.001' },
+  { expression: '2', minorUnits: 3, amount: '2.000' },
+  { expression: '999999999999.9994', minorUnits: 3, amount: '999999999999.999' },
+])(
+  'rounds $expression to $minorUnits decimals as $amount',
+  ({ expression, minorUnits, amount }) => {
+    const calculation = calculateAmount({ expression, isNegativeAllowed: true, minorUnits });
+    expect(calculation).toEqual({ status: 'success', amount });
+  },
+);
 
 test.each(['', ' ', '1 +', '(', '(1 + 2', '-', '1 /', '.', '1 + ,'])(
   'keeps %s unfinished',
   (expression) => {
-    const calculation = calculateAmount({ expression, isNegativeAllowed: false });
+    const calculation = calculateAmount({ expression, isNegativeAllowed: false, minorUnits: 2 });
     expect(calculation).toEqual({ status: 'incomplete' });
   },
 );
@@ -53,9 +70,22 @@ test.each([
   '10%',
   'alert(1)',
 ])('refuses %s', (expression) => {
-  const calculation = calculateAmount({ expression, isNegativeAllowed: true });
+  const calculation = calculateAmount({ expression, isNegativeAllowed: true, minorUnits: 2 });
   expect(calculation).toEqual({ status: 'error', message: 'Check the calculation' });
 });
+
+test.each([
+  { expression: '999999999999999.5', minorUnits: 0, message: 'The result is too large' },
+  { expression: '999999999999.9995', minorUnits: 3, message: 'The result is too large' },
+  { expression: '0.4', minorUnits: 0, message: 'Enter an amount other than zero' },
+  { expression: '0.0004', minorUnits: 3, message: 'Enter an amount other than zero' },
+])(
+  'reports $message for $expression with $minorUnits decimals',
+  ({ expression, minorUnits, message }) => {
+    const calculation = calculateAmount({ expression, isNegativeAllowed: true, minorUnits });
+    expect(calculation).toEqual({ status: 'error', message });
+  },
+);
 
 test.each([
   { expression: '1 / (2 - 2)', isNegativeAllowed: true, message: 'Cannot divide by zero' },
@@ -66,6 +96,6 @@ test.each([
   { expression: '-0.004', isNegativeAllowed: true, message: 'Enter an amount other than zero' },
   { expression: '1'.repeat(257), isNegativeAllowed: true, message: 'Use at most 256 characters' },
 ])('reports $message for $expression', ({ expression, isNegativeAllowed, message }) => {
-  const calculation = calculateAmount({ expression, isNegativeAllowed });
+  const calculation = calculateAmount({ expression, isNegativeAllowed, minorUnits: 2 });
   expect(calculation).toEqual({ status: 'error', message });
 });

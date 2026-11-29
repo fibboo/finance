@@ -6,6 +6,7 @@ import { DetailsColumn, TRANSACTION_FULL_MENU_MIN_WIDTH } from '@/app/details-co
 import { writeSelectedEntry } from '@/app/selected-entry';
 import { useAccountOptionChoices } from '@/app/use-account-option-choices';
 import { useBaseCurrency } from '@/app/use-base-currency';
+import { useCurrencyMinorUnits } from '@/app/use-currency-minor-units';
 import { useOpenNewTransaction } from '@/app/use-open-new-transaction';
 import { NewButton } from '@/components/new-button/new-button';
 import { Page } from '@/components/page/page';
@@ -43,6 +44,7 @@ import { TYPED_SEARCH_STATE, useSearchField } from '@/hooks/use-search-field';
 import { useToday } from '@/hooks/use-today';
 import { MONEY_ACCOUNT_KINDS } from '@/lib/account-kinds';
 import type { components } from '@/lib/api-schema';
+import { readMinorUnits } from '@/lib/format-money';
 import { isThrownWithoutData } from '@/lib/query-meta';
 
 import styles from './transactions.module.css';
@@ -83,6 +85,15 @@ export function Component() {
   const [filterResetVersion, setFilterResetVersion] = useState(0);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const baseCurrency = useBaseCurrency();
+  const currencyMinorUnitsLoad = useCurrencyMinorUnits();
+  const currencyMinorUnits =
+    currencyMinorUnitsLoad.status === 'success'
+      ? currencyMinorUnitsLoad.currencyMinorUnits
+      : undefined;
+  const baseMinorUnits =
+    baseCurrency === undefined || currencyMinorUnits === undefined
+      ? undefined
+      : readMinorUnits({ currencyMinorUnits, currency: baseCurrency });
   const today = useToday();
   const [searchParams, setSearchParams] = useSearchParams();
   const listSearchParams = writeSelectedEntry({
@@ -120,12 +131,15 @@ export function Component() {
           income_source_ids: incomeSources.items,
         };
   const filters =
-    dictionaries === undefined || (accounts === undefined && hasAccountIdParams(searchParams))
+    dictionaries === undefined ||
+    baseMinorUnits === undefined ||
+    (accounts === undefined && hasAccountIdParams(searchParams))
       ? undefined
       : readTransactionFilters({
           searchParams,
           orders: dictionaries.transaction_orders,
           accounts,
+          baseMinorUnits,
           today,
         });
   const feed = useTransactionFeed({
@@ -141,12 +155,14 @@ export function Component() {
       : { ...accounts, location_ids: locations.items };
   const filterSummary =
     baseCurrency !== undefined &&
+    baseMinorUnits !== undefined &&
     dictionaries !== undefined &&
     filters !== undefined &&
     filterItems !== undefined
       ? readFilterSummary({
           filters,
           baseCurrency,
+          baseMinorUnits,
           transactionTypes: dictionaries.transaction_types,
           transactionOrders: dictionaries.transaction_orders,
           items: filterItems,
@@ -211,6 +227,7 @@ export function Component() {
           >
             {(close) =>
               baseCurrency !== undefined &&
+              baseMinorUnits !== undefined &&
               dictionaries !== undefined &&
               filters !== undefined &&
               filterItems !== undefined && (
@@ -221,6 +238,7 @@ export function Component() {
                   today={today}
                   anchorDate={anchorDate}
                   baseCurrency={baseCurrency}
+                  baseMinorUnits={baseMinorUnits}
                   dictionaries={dictionaries}
                   optionChoices={optionChoices}
                   items={filterItems}
@@ -256,6 +274,7 @@ export function Component() {
               key={`${listKey}#${feed.anchorDate ?? ''}`}
               feed={feed}
               baseCurrency={baseCurrency}
+              currencyMinorUnitsLoad={currencyMinorUnitsLoad}
               transactionTypes={dictionaries?.transaction_types}
               topTransactionId={topTransactionId}
               label="Transactions"

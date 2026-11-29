@@ -23,6 +23,7 @@ import type { components } from '@/lib/api-schema';
 
 import { TransactionFormSkeleton } from './transaction-form-skeleton';
 import { useAccountOptionChoices } from './use-account-option-choices';
+import { useCurrencyMinorUnits } from './use-currency-minor-units';
 import { useMovementChoices } from './use-movement-choices';
 
 type AccountingDictionaries = components['schemas']['AccountingDictionaries'];
@@ -68,6 +69,11 @@ function SelectedTransaction({
     enabled: transactionId !== undefined,
   });
   const choices = useMovementChoices(isEditing ? transaction?.transaction_type : undefined);
+  const currencyMinorUnitsLoad = useCurrencyMinorUnits();
+  const currencyMinorUnits =
+    currencyMinorUnitsLoad.status === 'success'
+      ? currencyMinorUnitsLoad.currencyMinorUnits
+      : undefined;
   const accountOptionChoices = useAccountOptionChoices({
     dictionaries,
     isEnabled: transactionId !== undefined,
@@ -103,6 +109,7 @@ function SelectedTransaction({
         transactionId={transactionId}
         isTransactionPending={isTransactionPending}
         baseCurrency={baseCurrency}
+        currencyMinorUnitsLoad={currencyMinorUnitsLoad}
         dictionaries={dictionaries}
         accountOptionChoices={accountOptionChoices}
         readAccountLink={readAccountLink}
@@ -140,6 +147,7 @@ function SelectedTransaction({
           {choices.dictionaries === undefined ||
           choices.currencies === undefined ||
           choices.baseCurrency === undefined ||
+          currencyMinorUnits === undefined ||
           !choices.isEveryListLoaded ? (
             <TransactionFormSkeleton />
           ) : transaction.transaction_type === 'ADJUSTMENT' ? (
@@ -149,6 +157,7 @@ function SelectedTransaction({
               optionChoices={choices.optionChoices}
               moneyAccounts={choices.moneyAccounts}
               baseCurrency={choices.baseCurrency}
+              currencyMinorUnits={currencyMinorUnits}
               relatedQueryKeys={relatedQueryKeys}
               onClose={closeEditForm}
             />
@@ -163,6 +172,7 @@ function SelectedTransaction({
               incomeSources={choices.incomeSources}
               locations={choices.locations}
               baseCurrency={choices.baseCurrency}
+              currencyMinorUnits={currencyMinorUnits}
               relatedQueryKeys={[...relatedQueryKeys, locationQueries.all().queryKey]}
               {...choices.createForms}
               onClose={closeEditForm}

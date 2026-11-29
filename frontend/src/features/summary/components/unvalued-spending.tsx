@@ -1,6 +1,6 @@
 import { EstimatedAmount } from '@/components/estimated-amount/estimated-amount';
 import type { components } from '@/lib/api-schema';
-import { formatMoney } from '@/lib/format-money';
+import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import styles from './unvalued-spending.module.css';
 
@@ -12,16 +12,22 @@ type UnvaluedSpendingProps = Readonly<{
   unvaluedSpent: readonly CurrencyAmount[];
   estimatedUnvaluedSpent: string | null;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
 }>;
 
 export function UnvaluedSpending({
   unvaluedSpent,
   estimatedUnvaluedSpent,
   baseCurrency,
+  currencyMinorUnits,
 }: UnvaluedSpendingProps) {
   const currencyAmounts = unvaluedSpent
     .map((currencyAmount) =>
-      formatMoney({ amount: Number(currencyAmount.amount), currency: currencyAmount.currency }),
+      formatMoney({
+        amount: Number(currencyAmount.amount),
+        currency: currencyAmount.currency,
+        minorUnits: readMinorUnits({ currencyMinorUnits, currency: currencyAmount.currency }),
+      }),
     )
     .join(CURRENCY_AMOUNT_SEPARATOR);
   return (
@@ -34,6 +40,7 @@ export function UnvaluedSpending({
           <EstimatedAmount
             amount={-Number(estimatedUnvaluedSpent)}
             currency={baseCurrency}
+            minorUnits={readMinorUnits({ currencyMinorUnits, currency: baseCurrency })}
             signDisplay="exceptZero"
           />
         )}

@@ -1,6 +1,6 @@
-import { AMOUNT_DECIMAL_DIGITS, LOCALE } from './format-money';
+import { LOCALE } from './format-money';
 
-const AMOUNT_INTEGER_DIGITS = 13;
+const AMOUNT_MAX_DIGITS = 15;
 const GROUP_SIZE = 3;
 const PLAIN_DECIMAL_SEPARATOR = '.';
 const SEPARATOR_PARTS = new Intl.NumberFormat(LOCALE).formatToParts(1000.5);
@@ -23,29 +23,30 @@ function escapeForPattern(text: string): string {
   return escapedText;
 }
 
-function createAmountPattern({
+export function createAmountPattern({
   isSigned,
   isDraft,
-}: Readonly<{ isSigned: boolean; isDraft: boolean }>): RegExp {
+  minorUnits,
+}: Readonly<{ isSigned: boolean; isDraft: boolean; minorUnits: number }>): RegExp {
   const sign = isSigned ? '-?' : '';
   const minimumDigits = isDraft ? 0 : 1;
-  const integerDigits = `\\d{${String(minimumDigits)},${String(AMOUNT_INTEGER_DIGITS)}}`;
-  const decimalDigits = `\\d{${String(minimumDigits)},${String(AMOUNT_DECIMAL_DIGITS)}}`;
-  const amountPattern = new RegExp(`^${sign}${integerDigits}(\\.${decimalDigits})?$`);
+  const integerDigits = `\\d{${String(minimumDigits)},${String(AMOUNT_MAX_DIGITS - minorUnits)}}`;
+  const decimalDigits = `\\d{${String(minimumDigits)},${String(minorUnits)}}`;
+  const fraction = minorUnits > 0 ? `(\\.${decimalDigits})?` : '';
+  const amountPattern = new RegExp(`^${sign}${integerDigits}${fraction}$`);
   return amountPattern;
 }
 
 const GROUP_SEPARATOR = readSeparator('group');
 const DECIMAL_SEPARATOR = readSeparator('decimal');
 
-const UNSIGNED_DRAFT_PATTERN = createAmountPattern({ isSigned: false, isDraft: true });
-const SIGNED_DRAFT_PATTERN = createAmountPattern({ isSigned: true, isDraft: true });
+const PADDED_DRAFT_PATTERN = new RegExp(`^-?\\d{0,${String(AMOUNT_MAX_DIGITS)}}(\\.\\d*)?$`);
+const SHORTENED_DRAFT_PATTERN = new RegExp(`^\\d{0,${String(AMOUNT_MAX_DIGITS)}}(\\.\\d*)?$`);
+const EXTRA_ZEROS_PATTERN = /^0*$/;
+const AMOUNT_NUMBER_PATTERN = /^-?(?=\.?\d)\d*(\.\d*)?$/;
 const GROUPED_PASTE_PATTERN = new RegExp(
   `^-?\\d{1,3}(${escapeForPattern(GROUP_SEPARATOR)}\\d{3})+(${escapeForPattern(DECIMAL_SEPARATOR)}\\d*)?$`,
 );
-
-export const PLAIN_AMOUNT_PATTERN = createAmountPattern({ isSigned: false, isDraft: false });
-export const PLAIN_BALANCE_PATTERN = createAmountPattern({ isSigned: true, isDraft: false });
 
 export type EditedAmountText = Readonly<{ text: string; caret: number }>;
 
@@ -55,6 +56,12 @@ export function readPlainAmount(amountText: string): string {
     .replaceAll(GROUP_SEPARATOR, '')
     .replaceAll(DECIMAL_SEPARATOR, PLAIN_DECIMAL_SEPARATOR);
   return plainAmount;
+}
+
+export function readAmountNumber(amountText: string): number | undefined {
+  const plainAmount = readPlainAmount(amountText);
+  const amountNumber = AMOUNT_NUMBER_PATTERN.test(plainAmount) ? Number(plainAmount) : undefined;
+  return amountNumber;
 }
 
 export function readPlainInsertedText(insertedText: string): string {
@@ -153,12 +160,14 @@ export function editAmountText({
   caret,
   isForwardDelete,
   isNegativeAllowed,
+  minorUnits,
 }: Readonly<{
   previousText: string;
   text: string;
   caret: number;
   isForwardDelete: boolean;
   isNegativeAllowed: boolean;
+  minorUnits: number;
 }>): EditedAmountText | undefined {
   const prefixLength = readCommonPrefixLength({ previousText, text, caret });
   const plainPrefix = readPlainAmount(text.slice(0, prefixLength));
@@ -174,8 +183,15 @@ export function editAmountText({
     : typedText;
   const { plainText, plainCaret } =
     plainInserted === '' ? editedText : dropLeadingZeros(editedText);
-  const draftPattern = isNegativeAllowed ? SIGNED_DRAFT_PATTERN : UNSIGNED_DRAFT_PATTERN;
-  if (!draftPattern.test(plainText)) {
+  const isShortened = text.length < previousText.length;
+  const unsignedText =
+    isNegativeAllowed && plainText.startsWith('-') ? plainText.slice(1) : plainText;
+  const isDraft = isShortened
+    ? SHORTENED_DRAFT_PATTERN.test(unsignedText)
+    : createAmountPattern({ isSigned: isNegativeAllowed, isDraft: true, minorUnits }).test(
+        plainText,
+      );
+  if (!isDraft) {
     return undefined;
   }
 
@@ -187,24 +203,62 @@ export function editAmountText({
   return editedAmountText;
 }
 
-function padPlainAmount(plainAmount: string): string {
+function padPlainAmount({
+  plainAmount,
+  minorUnits,
+}: Readonly<{ plainAmount: string; minorUnits: number }>): string {
   const sign = plainAmount.startsWith('-') ? '-' : '';
   const [integerDigits = '', fractionDigits = ''] = plainAmount.slice(sign.length).split('.');
-  if (!SIGNED_DRAFT_PATTERN.test(plainAmount) || (integerDigits === '' && fractionDigits === '')) {
+  if (
+    !PADDED_DRAFT_PATTERN.test(plainAmount) ||
+    (integerDigits === '' && fractionDigits === '') ||
+    !EXTRA_ZEROS_PATTERN.test(fractionDigits.slice(minorUnits))
+  ) {
     return plainAmount;
   }
 
   const integerPart = integerDigits === '' ? '0' : integerDigits;
-  const paddedAmount = `${sign}${integerPart}.${fractionDigits.padEnd(AMOUNT_DECIMAL_DIGITS, '0')}`;
+  const fraction =
+    minorUnits > 0 ? `.${fractionDigits.slice(0, minorUnits).padEnd(minorUnits, '0')}` : '';
+  const paddedAmount = `${sign}${integerPart}${fraction}`;
   return paddedAmount;
 }
 
-export function formatAmountText(plainAmount: string): string {
-  const amountText = groupPlainAmount(padPlainAmount(plainAmount));
+export function formatAmountText({
+  plainAmount,
+  minorUnits,
+}: Readonly<{ plainAmount: string; minorUnits: number }>): string {
+  const amountText = groupPlainAmount(padPlainAmount({ plainAmount, minorUnits }));
   return amountText;
 }
 
-export function readSubmittedAmount(amountText: string): string {
-  const submittedAmount = padPlainAmount(readPlainAmount(amountText));
+export function reformatAmountText({
+  amountText,
+  minorUnits,
+}: Readonly<{ amountText: string; minorUnits: number }>): string {
+  const reformattedText = formatAmountText({
+    plainAmount: readPlainAmount(amountText),
+    minorUnits,
+  });
+  return reformattedText;
+}
+
+export function formatAmountExample({
+  amount,
+  minorUnits,
+}: Readonly<{ amount: string; minorUnits: number }>): string {
+  const sign = amount.startsWith('-') ? '-' : '';
+  const [integerDigits = '', fractionDigits = ''] = amount.slice(sign.length).split('.');
+  const fraction =
+    minorUnits > 0 ? `.${fractionDigits.slice(0, minorUnits).padEnd(minorUnits, '0')}` : '';
+  const amountExample = `${sign}${integerDigits}${fraction}`;
+  return amountExample;
+}
+
+export function readSubmittedAmount({
+  amountText,
+  minorUnits,
+}: Readonly<{ amountText: string; minorUnits: number }>): string {
+  const submittedAmount = padPlainAmount({ plainAmount: readPlainAmount(amountText), minorUnits });
   return submittedAmount;
 }

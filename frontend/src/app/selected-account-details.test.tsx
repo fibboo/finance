@@ -43,7 +43,10 @@ test.each([
     ),
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [{ key: 'USD', label: 'US Dollar', minor_units: 2 }],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
@@ -117,7 +120,10 @@ test('shows the account when its types fail to load', async () => {
     }),
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [{ key: 'USD', label: 'US Dollar', minor_units: 2 }],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
@@ -163,7 +169,10 @@ test('keeps a deleted money account opened from a transaction open after Restore
     }),
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [{ key: 'USD', label: 'US Dollar', minor_units: 2 }],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),

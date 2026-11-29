@@ -1,10 +1,16 @@
 import type { EntityPickerItem } from '@/components/entity-picker/entity-picker';
 import type { AccountOptionChoices } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
-import { formatMoney, formatRate } from '@/lib/format-money';
+import { readAmountNumber } from '@/lib/amount-input';
+import {
+  type CurrencyMinorUnits,
+  formatMoney,
+  formatRate,
+  readMinorUnits,
+} from '@/lib/format-money';
 
 import type { MovementTransactionType } from '../api/new-transaction';
-import { readAccountCurrency, readAmountText } from '../schemas/transaction-form';
+import { readAccountCurrency } from '../schemas/transaction-form';
 import { toAccountPickerItem } from './account-picker-item';
 import { readRateText } from './transaction-view';
 
@@ -160,28 +166,50 @@ export function readMovementCurrencies({
   return movementCurrencies;
 }
 
+export function readFieldMinorUnits({
+  currencyMinorUnits,
+  currency,
+  baseCurrency,
+}: Readonly<{
+  currencyMinorUnits: CurrencyMinorUnits;
+  currency: string | undefined;
+  baseCurrency: string;
+}>): number {
+  const minorUnits = readMinorUnits({
+    currencyMinorUnits,
+    currency: currency === undefined || currency === '' ? baseCurrency : currency,
+  });
+  return minorUnits;
+}
+
 export type BaseCurrencyHint = Readonly<{ amount: string; rate: string }>;
 
 export function readBaseCurrencyHint({
   account,
   amountText,
   baseCurrency,
+  baseMinorUnits,
 }: Readonly<{
   account: Readonly<Account> | undefined;
   amountText: string;
   baseCurrency: string;
+  baseMinorUnits: number;
 }>): BaseCurrencyHint | undefined {
-  const amount = readAmountText(amountText);
+  const amount = readAmountNumber(amountText);
   const rate = Number(account?.base_currency_rate);
   const hint =
     account === undefined ||
     amount === undefined ||
-    Number(amount) === 0 ||
+    amount === 0 ||
     readAccountCurrency(account) === baseCurrency ||
     rate <= 0
       ? undefined
       : {
-          amount: formatMoney({ amount: Number(amount) / rate, currency: baseCurrency }),
+          amount: formatMoney({
+            amount: amount / rate,
+            currency: baseCurrency,
+            minorUnits: baseMinorUnits,
+          }),
           rate: formatRate(rate),
         };
   return hint;
@@ -194,8 +222,8 @@ export function readEnteredRate({
   amountText: string;
   referenceText: string;
 }>): string | undefined {
-  const amount = Number(readAmountText(amountText));
-  const referenceAmount = Number(readAmountText(referenceText));
+  const amount = Number(readAmountNumber(amountText));
+  const referenceAmount = Number(readAmountNumber(referenceText));
   const rate = readRateText({ amount, referenceAmount });
   const hint = rate === undefined ? undefined : `rate ${rate}`;
   return hint;
@@ -213,7 +241,7 @@ export function readExchangeRateEquation({
   referenceCurrency: string | undefined;
 }>): string | undefined {
   const ratio = Math.abs(
-    Number(readAmountText(amountText)) / Number(readAmountText(referenceText)),
+    Number(readAmountNumber(amountText)) / Number(readAmountNumber(referenceText)),
   );
   if (
     currency === undefined ||

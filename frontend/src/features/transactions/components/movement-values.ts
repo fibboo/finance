@@ -1,6 +1,7 @@
 import { formatAmountText } from '@/lib/amount-input';
 import type { components } from '@/lib/api-schema';
 import { toDateText } from '@/lib/format-date';
+import { type CurrencyMinorUnits, readMinorUnits } from '@/lib/format-money';
 
 import type { MovementTransactionType } from '../api/new-transaction';
 import type { MovementFormValues } from '../schemas/transaction-form';
@@ -16,8 +17,14 @@ type OwnChoices = Readonly<{
   location: Location | undefined;
 }>;
 
-export function readAmountFieldText(amount: string): string {
-  const amountText = formatAmountText(amount.startsWith('-') ? amount.slice(1) : amount);
+export function readAmountFieldText({
+  amount,
+  minorUnits,
+}: Readonly<{ amount: string; minorUnits: number }>): string {
+  const amountText = formatAmountText({
+    plainAmount: amount.startsWith('-') ? amount.slice(1) : amount,
+    minorUnits,
+  });
   return amountText;
 }
 
@@ -74,10 +81,12 @@ export function readMovementValues({
   transaction,
   transactionType,
   baseCurrency,
+  currencyMinorUnits,
 }: Readonly<{
   transaction: Readonly<Transaction>;
   transactionType: MovementTransactionType;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
 }>): MovementFormValues {
   const fromPosting = readMovementPosting({ postings: transaction.postings, isFrom: true });
   const toPosting = readMovementPosting({ postings: transaction.postings, isFrom: false });
@@ -93,15 +102,29 @@ export function readMovementValues({
     from_account_id: ownChoices.fromAccount?.id ?? '',
     to_account_id: ownChoices.toAccount?.id ?? '',
     location_id: ownChoices.location?.id ?? '',
-    source_amount: !isIncome || isCurrencyChanged ? readAmountFieldText(fromPosting.amount) : '',
+    source_amount:
+      !isIncome || isCurrencyChanged
+        ? readAmountFieldText({
+            amount: fromPosting.amount,
+            minorUnits: readMinorUnits({ currencyMinorUnits, currency: fromPosting.currency }),
+          })
+        : '',
     source_currency: isIncome && isCurrencyChanged ? fromPosting.currency : '',
     is_paid_in_another_currency: transactionType !== 'TRANSFER' && isCurrencyChanged,
-    destination_amount: isDestinationAmountShown ? readAmountFieldText(toPosting.amount) : '',
+    destination_amount: isDestinationAmountShown
+      ? readAmountFieldText({
+          amount: toPosting.amount,
+          minorUnits: readMinorUnits({ currencyMinorUnits, currency: toPosting.currency }),
+        })
+      : '',
     destination_currency:
       transactionType === 'EXPENSE' && isCurrencyChanged ? toPosting.currency : '',
     base_currency_amount:
       isBaseCurrencyAmountAsked && transaction.base_currency_amount !== null
-        ? readAmountFieldText(transaction.base_currency_amount)
+        ? readAmountFieldText({
+            amount: transaction.base_currency_amount,
+            minorUnits: readMinorUnits({ currencyMinorUnits, currency: baseCurrency }),
+          })
         : '',
     income_period: transaction.income_period ?? '',
     transaction_date: toDateText(transaction.transaction_date),

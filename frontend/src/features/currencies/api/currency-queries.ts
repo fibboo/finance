@@ -3,9 +3,9 @@ import { queryOptions } from '@tanstack/react-query';
 import { apiClient, readData } from '@/lib/api-client';
 import type { components } from '@/lib/api-schema';
 
-type DictionaryItem = components['schemas']['DictionaryItem'];
+type CurrencyItem = components['schemas']['CurrencyItem'];
 
-async function fetchCurrencies(): Promise<DictionaryItem[]> {
+async function fetchCurrencies(): Promise<CurrencyItem[]> {
   const currencies = readData(await apiClient.GET('/accounting/currencies'));
   return currencies;
 }

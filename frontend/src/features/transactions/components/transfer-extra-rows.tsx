@@ -2,6 +2,7 @@ import { useFormContext, useWatch } from 'react-hook-form';
 
 import { AmountCalculator } from '@/components/amount-calculator/amount-calculator';
 import type { components } from '@/lib/api-schema';
+import { type CurrencyMinorUnits, readMinorUnits } from '@/lib/format-money';
 
 import type { MovementFormValues } from '../schemas/transaction-form';
 import { readAmountInputProps } from './amount-input';
@@ -15,12 +16,14 @@ type TransferExtraRowsProps = Readonly<{
   sourceCurrency: string | undefined;
   destinationCurrency: string | undefined;
   isDestinationAmountAsked: boolean;
+  currencyMinorUnits: CurrencyMinorUnits;
 }>;
 
 export function TransferExtraRows({
   sourceCurrency,
   destinationCurrency,
   isDestinationAmountAsked,
+  currencyMinorUnits,
 }: TransferExtraRowsProps) {
   const { control, register, setValue, formState } = useFormContext<
     MovementFormValues,
@@ -35,6 +38,10 @@ export function TransferExtraRows({
     return null;
   }
 
+  const destinationMinorUnits = readMinorUnits({
+    currencyMinorUnits,
+    currency: destinationCurrency,
+  });
   return (
     <div className={[styles['rows'], styles['currencyGroup']].join(' ')}>
       <InputRow
@@ -42,6 +49,7 @@ export function TransferExtraRows({
         input={readAmountInputProps({
           registration: register('destination_amount'),
           isNegativeAllowed: false,
+          minorUnits: destinationMinorUnits,
         })}
         suffix={
           <>
@@ -49,6 +57,7 @@ export function TransferExtraRows({
               label="amount received"
               value={destinationAmount}
               currency={destinationCurrency}
+              minorUnits={destinationMinorUnits}
               onApply={(amount) => {
                 setValue('destination_amount', amount, { shouldDirty: true, shouldValidate: true });
               }}

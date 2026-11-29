@@ -129,7 +129,10 @@ beforeEach(() => {
     ),
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [{ key: 'EXPENSE', label: 'Expense' }],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
@@ -191,21 +194,41 @@ afterEach(() => {
   document.documentElement.removeAttribute('style');
 });
 
-test('hides Recent when the accounting dictionary fails to load', async () => {
+test('shows the amounts once a failed accounting dictionary loads on retry', async () => {
   // arrange
+  const user = userEvent.setup();
+  let isDictionaryFailed = true;
   server.use(
     http.get('http://localhost/api/dictionaries/accounting', () =>
-      HttpResponse.json(null, { status: 500 }),
+      isDictionaryFailed
+        ? HttpResponse.json(null, { status: 500 })
+        : HttpResponse.json({
+            currencies: [
+              { key: 'EUR', label: 'Euro', minor_units: 2 },
+              { key: 'USD', label: 'US Dollar', minor_units: 2 },
+            ],
+            transaction_types: [{ key: 'EXPENSE', label: 'Expense' }],
+            transaction_orders: [],
+          } satisfies components['schemas']['AccountingDictionaries']),
     ),
   );
+  render(<Component />);
+  // every amount waits for the minor units of its currency, which the dictionary gives
+  const accounts = await screen.findByRole('region', { name: 'Accounts' });
+  // the total in the header and the account strip
+  expect(await within(accounts).findAllByText("Couldn't load the currencies")).toHaveLength(2);
+  const recent = screen.getByRole('region', { name: 'Recent transactions' });
+  expect(within(recent).getByText("Couldn't load the currencies")).toBeInTheDocument();
+  expect(screen.getAllByText("Couldn't load the currencies").length).toBeGreaterThanOrEqual(4);
+  isDictionaryFailed = false;
 
   // act
-  render(<Component />);
+  await user.click(within(recent).getByRole('button', { name: 'Try again' }));
 
   // assert
-  expect(await screen.findByRole('region', { name: 'Accounts' })).toBeInTheDocument();
-  await vi.waitFor(() => {
-    expect(screen.queryByRole('region', { name: 'Recent transactions' })).not.toBeInTheDocument();
+  expect(await within(accounts).findByRole('link', { name: /Wallet/ })).toBeInTheDocument();
+  await waitFor(() => {
+    expect(screen.queryByText("Couldn't load the currencies")).not.toBeInTheDocument();
   });
 });
 

@@ -7,6 +7,8 @@ import { render } from '@/test/render';
 
 import { AccountGroups } from './account-groups';
 
+const currencyMinorUnits = { EUR: 2, JPY: 0, KWD: 3, USD: 2 };
+
 const wallet = {
   name: 'Wallet',
   id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a03',
@@ -104,6 +106,7 @@ test('shows account descriptions and types in one list in the order given', () =
       ]}
       topAccountId={undefined}
       baseCurrency="USD"
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       listSearchParams={new URLSearchParams()}
       isParamIgnored={false}
     />,
@@ -141,6 +144,7 @@ test('shows the estimated balance and rate of an account with unvalued amounts',
       classifications={undefined}
       topAccountId={undefined}
       baseCurrency="USD"
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       listSearchParams={new URLSearchParams()}
       isParamIgnored={false}
     />,
@@ -167,6 +171,7 @@ test('leaves out the type label when there is one type', () => {
       ]}
       topAccountId={undefined}
       baseCurrency="USD"
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       listSearchParams={new URLSearchParams()}
       isParamIgnored={false}
     />,
@@ -185,6 +190,7 @@ test('shows the list skeleton while the accounts are pending', () => {
       classifications={undefined}
       topAccountId={undefined}
       baseCurrency="USD"
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       listSearchParams={new URLSearchParams()}
       isParamIgnored={false}
     />,
@@ -204,6 +210,7 @@ test('moves the selection through the rows with the arrow keys', async () => {
       classifications={undefined}
       topAccountId={undefined}
       baseCurrency="USD"
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       listSearchParams={new URLSearchParams()}
       isParamIgnored={false}
     />,
@@ -231,6 +238,7 @@ test('moves the selection from the selected row with the arrow keys while the fo
       classifications={undefined}
       topAccountId={undefined}
       baseCurrency="USD"
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       listSearchParams={new URLSearchParams()}
       isParamIgnored={false}
     />,
@@ -262,6 +270,7 @@ test.each([
         classifications={undefined}
         topAccountId={topAccountId}
         baseCurrency="USD"
+        currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
         listSearchParams={new URLSearchParams()}
         isParamIgnored={false}
       />,
@@ -288,6 +297,7 @@ test.each(['Shift', 'Control', 'Alt', 'Meta'])(
         classifications={undefined}
         topAccountId={undefined}
         baseCurrency="USD"
+        currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
         listSearchParams={new URLSearchParams()}
         isParamIgnored={false}
       />,
@@ -311,6 +321,7 @@ test('strikes the name of a deleted account and names it deleted', () => {
       classifications={undefined}
       topAccountId={wallet.id}
       baseCurrency="USD"
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       listSearchParams={new URLSearchParams()}
       isParamIgnored={false}
     />,

@@ -1,7 +1,13 @@
 import { isMoneyAccountKind } from '@/lib/account-kinds';
 import type { components } from '@/lib/api-schema';
 import { toDateText } from '@/lib/format-date';
-import { formatMoney, formatRate, LOCALE } from '@/lib/format-money';
+import {
+  type CurrencyMinorUnits,
+  formatMoney,
+  formatRate,
+  LOCALE,
+  readMinorUnits,
+} from '@/lib/format-money';
 
 type Transaction = components['schemas']['Transaction'];
 type Account = components['schemas']['Account'];
@@ -387,11 +393,13 @@ export function readForeignAmountsText({
   view,
   transactionView,
   baseCurrency,
+  currencyMinorUnits,
   isTransfer,
 }: Readonly<{
   view: TransactionView;
   transactionView: TransactionView;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
   isTransfer: boolean;
 }>): string {
   const other = transactionView.otherAmount;
@@ -406,15 +414,24 @@ export function readForeignAmountsText({
     const sent = formatMoney({
       amount: transactionView.amount,
       currency: transactionView.currency,
+      minorUnits: readMinorUnits({ currencyMinorUnits, currency: transactionView.currency }),
     });
-    const received = formatMoney(other);
+    const received = formatMoney({
+      ...other,
+      minorUnits: readMinorUnits({ currencyMinorUnits, currency: other.currency }),
+    });
     return `${sent} → ${received}`;
   }
 
   const otherCurrencyAmount = other?.currency === view.currency ? transactionView : other;
   const amounts = [
     hasBaseAmount && view.currency !== baseCurrency
-      ? formatMoney({ amount: view.amount, currency: view.currency, signDisplay: view.signDisplay })
+      ? formatMoney({
+          amount: view.amount,
+          currency: view.currency,
+          minorUnits: readMinorUnits({ currencyMinorUnits, currency: view.currency }),
+          signDisplay: view.signDisplay,
+        })
       : undefined,
     otherCurrencyAmount !== undefined &&
     otherCurrencyAmount.currency !== baseCurrency &&
@@ -425,6 +442,10 @@ export function readForeignAmountsText({
               ? -Math.abs(otherCurrencyAmount.amount)
               : Math.abs(otherCurrencyAmount.amount),
           currency: otherCurrencyAmount.currency,
+          minorUnits: readMinorUnits({
+            currencyMinorUnits,
+            currency: otherCurrencyAmount.currency,
+          }),
           signDisplay: view.signDisplay,
         })
       : undefined,

@@ -36,6 +36,7 @@ import type { components } from '@/lib/api-schema';
 import { writeClosedEntry, writeSelectedEntry } from './selected-entry';
 import { readTransactionsLink } from './transactions-link';
 import { useAccountOptionChoices } from './use-account-option-choices';
+import { useCurrencyMinorUnits } from './use-currency-minor-units';
 
 type Account = components['schemas']['Account'];
 type DictionaryItem = components['schemas']['DictionaryItem'];
@@ -172,6 +173,7 @@ function SelectedAccount({
   const [renamedAccountId, setRenamedAccountId] = useState<string | undefined>(undefined);
   const [renamedListedRow, setRenamedListedRow] = useState<ListedAccountRow | undefined>(undefined);
   const transactionsLinkId = useId();
+  const currencyMinorUnitsLoad = useCurrencyMinorUnits();
   const isDesktop = useIsDesktop();
   const isEditing = accountId !== undefined && editedAccountId === accountId;
   if (editedAccountId !== undefined && !isEditing) {
@@ -263,6 +265,7 @@ function SelectedAccount({
         form={form}
         accountId={accountId}
         baseCurrency={baseCurrency}
+        currencyMinorUnitsLoad={currencyMinorUnitsLoad}
         dictionaries={dictionaries}
         accountOptionChoices={accountOptionChoices}
         readAdjustBalanceLink={(shownAccount) => ({

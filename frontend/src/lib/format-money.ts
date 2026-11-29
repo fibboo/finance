@@ -1,16 +1,37 @@
 export const LOCALE = 'en-US';
 
-export const AMOUNT_DECIMAL_DIGITS = 2;
+export type CurrencyMinorUnits = Readonly<Record<string, number>>;
+
+export type CurrencyMinorUnitsLoad =
+  | Readonly<{ status: 'pending' }>
+  | Readonly<{ status: 'error'; retry: () => void }>
+  | Readonly<{ status: 'success'; currencyMinorUnits: CurrencyMinorUnits }>;
+
+export const CURRENCIES_LOAD_ERROR = "Couldn't load the currencies";
+
+export function readMinorUnits({
+  currencyMinorUnits,
+  currency,
+}: Readonly<{ currencyMinorUnits: CurrencyMinorUnits; currency: string }>): number {
+  const minorUnits = currencyMinorUnits[currency];
+  if (minorUnits === undefined) {
+    throw new Error(`The currency ${currency} has no minor units.`);
+  }
+
+  return minorUnits;
+}
 
 export function formatMoney({
   amount,
   currency,
+  minorUnits,
   signDisplay = 'auto',
   trailingZeroDisplay = 'auto',
   maximumSignificantDigits,
 }: Readonly<{
   amount: number;
   currency: string;
+  minorUnits: number;
   signDisplay?: Intl.NumberFormatOptions['signDisplay'];
   trailingZeroDisplay?: Intl.NumberFormatOptions['trailingZeroDisplay'];
   maximumSignificantDigits?: Intl.NumberFormatOptions['maximumSignificantDigits'];
@@ -19,8 +40,8 @@ export function formatMoney({
     style: 'currency',
     currency,
     currencyDisplay: 'narrowSymbol',
-    minimumFractionDigits: AMOUNT_DECIMAL_DIGITS,
-    maximumFractionDigits: AMOUNT_DECIMAL_DIGITS,
+    minimumFractionDigits: minorUnits,
+    maximumFractionDigits: minorUnits,
     signDisplay,
     trailingZeroDisplay,
     maximumSignificantDigits,

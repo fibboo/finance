@@ -6,6 +6,8 @@ import { render } from '@/test/render';
 
 import { TransactionOverview } from './transaction-overview';
 
+const currencyMinorUnits = { EUR: 2, GBP: 2, JPY: 0, KWD: 3, RSD: 2, USD: 2 };
+
 const source = {
   id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a03',
   user_id: '0b5c1f0e-1d7b-4a52-9f3a-2f1a6f0c8d11',
@@ -310,6 +312,7 @@ test.each([
           : {}),
       }}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       transactionTypes={[{ key: transactionType, label: transactionType }]}
       accountOptionChoices={{}}
       readAccountLink={() => undefined}

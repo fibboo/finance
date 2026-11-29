@@ -14,6 +14,7 @@ type ForeignAmountRowProps = Readonly<{
   hint: string | undefined;
   currencyLabel: string;
   amountRegistration: UseFormRegisterReturn;
+  amountMinorUnits: number;
   currencyRegistration: UseFormRegisterReturn;
   currencies: readonly DictionaryItem[];
   amountError: string | undefined;
@@ -26,6 +27,7 @@ export function ForeignAmountRow({
   hint,
   currencyLabel,
   amountRegistration,
+  amountMinorUnits,
   currencyRegistration,
   currencies,
   amountError,
@@ -40,6 +42,7 @@ export function ForeignAmountRow({
         input={readAmountInputProps({
           registration: amountRegistration,
           isNegativeAllowed: false,
+          minorUnits: amountMinorUnits,
         })}
         suffix={
           <>

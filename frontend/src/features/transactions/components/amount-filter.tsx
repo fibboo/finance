@@ -8,25 +8,34 @@ import { useDebouncedAction } from '@/hooks/use-debounced-value';
 import { formatAmountText } from '@/lib/amount-input';
 
 import type { TransactionFilters } from '../api/transaction-filters';
-import { amountFilterFormSchema } from '../schemas/transaction-filter-forms';
+import { createAmountFilterFormSchema } from '../schemas/transaction-filter-forms';
 import styles from './amount-filter.module.css';
 import { readAmountInputProps } from './amount-input';
 import { FilterField } from './filter-field';
 import type { PendingFilter } from './pending-filter';
 
-type AmountFilterFormInput = z.input<typeof amountFilterFormSchema>;
-type AmountFilterFormOutput = z.output<typeof amountFilterFormSchema>;
+type AmountFilterFormSchema = ReturnType<typeof createAmountFilterFormSchema>;
+type AmountFilterFormInput = z.input<AmountFilterFormSchema>;
+type AmountFilterFormOutput = z.output<AmountFilterFormSchema>;
 
 type AmountFilterProps = Readonly<{
   ref?: Ref<PendingFilter>;
   filters: TransactionFilters;
   baseCurrency: string;
+  baseMinorUnits: number;
   onApply: (
     amounts: Pick<TransactionFilters, 'base_currency_amount_from' | 'base_currency_amount_to'>,
   ) => void;
 }>;
 
-export function AmountFilter({ ref, filters, baseCurrency, onApply }: AmountFilterProps) {
+export function AmountFilter({
+  ref,
+  filters,
+  baseCurrency,
+  baseMinorUnits,
+  onApply,
+}: AmountFilterProps) {
+  const amountFilterFormSchema = createAmountFilterFormSchema(baseMinorUnits);
   const { register, handleSubmit, getValues, setValue, control, formState } = useForm<
     AmountFilterFormInput,
     unknown,
@@ -34,8 +43,14 @@ export function AmountFilter({ ref, filters, baseCurrency, onApply }: AmountFilt
   >({
     resolver: zodResolver(amountFilterFormSchema),
     values: {
-      base_currency_amount_from: formatAmountText(filters.base_currency_amount_from ?? ''),
-      base_currency_amount_to: formatAmountText(filters.base_currency_amount_to ?? ''),
+      base_currency_amount_from: formatAmountText({
+        plainAmount: filters.base_currency_amount_from ?? '',
+        minorUnits: baseMinorUnits,
+      }),
+      base_currency_amount_to: formatAmountText({
+        plainAmount: filters.base_currency_amount_to ?? '',
+        minorUnits: baseMinorUnits,
+      }),
     },
   });
 
@@ -74,6 +89,7 @@ export function AmountFilter({ ref, filters, baseCurrency, onApply }: AmountFilt
               label="lower bound"
               value={amountFrom}
               currency={baseCurrency}
+              minorUnits={baseMinorUnits}
               onApply={(amount) => {
                 setValue('base_currency_amount_from', amount, {
                   shouldDirty: true,
@@ -88,6 +104,7 @@ export function AmountFilter({ ref, filters, baseCurrency, onApply }: AmountFilt
             ...readAmountInputProps({
               registration: register('base_currency_amount_from'),
               isNegativeAllowed: false,
+              minorUnits: baseMinorUnits,
             }),
             value: amountFrom,
             placeholder: '0',
@@ -100,6 +117,7 @@ export function AmountFilter({ ref, filters, baseCurrency, onApply }: AmountFilt
               label="upper bound"
               value={amountTo}
               currency={baseCurrency}
+              minorUnits={baseMinorUnits}
               onApply={(amount) => {
                 setValue('base_currency_amount_to', amount, {
                   shouldDirty: true,
@@ -114,6 +132,7 @@ export function AmountFilter({ ref, filters, baseCurrency, onApply }: AmountFilt
             ...readAmountInputProps({
               registration: register('base_currency_amount_to'),
               isNegativeAllowed: false,
+              minorUnits: baseMinorUnits,
             }),
             value: amountTo,
             placeholder: 'Any',

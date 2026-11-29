@@ -5,7 +5,7 @@ import { LOCATION_ICON_PATH } from '@/components/location-icon';
 import type { ArrowKeySelectionProps } from '@/hooks/use-arrow-key-selection';
 import { readAccountColor } from '@/lib/account-colors';
 import type { components } from '@/lib/api-schema';
-import { formatMoney } from '@/lib/format-money';
+import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import {
   readSelectedTransactionId,
@@ -29,6 +29,7 @@ const DETAILS_SEPARATOR = ' · ';
 type TransactionRowProps = Readonly<{
   transaction: Readonly<Transaction>;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
   transactionTypes: readonly DictionaryItem[];
   isTop: boolean;
   arrowKeySelection: ArrowKeySelectionProps | undefined;
@@ -40,6 +41,7 @@ type TransactionRowProps = Readonly<{
 export function TransactionRow({
   transaction,
   baseCurrency,
+  currencyMinorUnits,
   transactionTypes,
   isTop,
   arrowKeySelection,
@@ -62,12 +64,15 @@ export function TransactionRow({
   const originalAmount = formatMoney({
     amount: view.amount,
     currency: view.currency,
+    minorUnits: readMinorUnits({ currencyMinorUnits, currency: view.currency }),
     signDisplay: view.signDisplay,
   });
+  const baseMinorUnits = readMinorUnits({ currencyMinorUnits, currency: baseCurrency });
   const foreignAmounts = readForeignAmountsText({
     view,
     transactionView,
     baseCurrency,
+    currencyMinorUnits,
     isTransfer: transaction.transaction_type === 'TRANSFER',
   });
   const isEntryInTitle =
@@ -169,12 +174,14 @@ export function TransactionRow({
           formatMoney({
             amount: view.baseAmount,
             currency: baseCurrency,
+            minorUnits: baseMinorUnits,
             signDisplay: view.signDisplay,
           })
         ) : view.estimatedBaseAmount !== null ? (
           <EstimatedAmount
             amount={view.estimatedBaseAmount}
             currency={baseCurrency}
+            minorUnits={baseMinorUnits}
             signDisplay={view.signDisplay}
           />
         ) : (

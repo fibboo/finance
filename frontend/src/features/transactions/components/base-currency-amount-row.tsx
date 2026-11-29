@@ -7,6 +7,7 @@ import styles from './transaction-form.module.css';
 
 type BaseCurrencyAmountRowProps = Readonly<{
   baseCurrency: string;
+  baseMinorUnits: number;
   hint: string | undefined;
   registration: UseFormRegisterReturn;
   error: string | undefined;
@@ -15,6 +16,7 @@ type BaseCurrencyAmountRowProps = Readonly<{
 
 export function BaseCurrencyAmountRow({
   baseCurrency,
+  baseMinorUnits,
   hint,
   registration,
   error,
@@ -24,7 +26,11 @@ export function BaseCurrencyAmountRow({
     <div className={styles['rows']}>
       <InputRow
         label={`In ${baseCurrency}`}
-        input={readAmountInputProps({ registration, isNegativeAllowed: false })}
+        input={readAmountInputProps({
+          registration,
+          isNegativeAllowed: false,
+          minorUnits: baseMinorUnits,
+        })}
         suffix={
           <>
             {action}

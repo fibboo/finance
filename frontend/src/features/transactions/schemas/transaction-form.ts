@@ -1,10 +1,6 @@
 import { z } from 'zod';
 
-import {
-  PLAIN_AMOUNT_PATTERN,
-  PLAIN_BALANCE_PATTERN,
-  readSubmittedAmount,
-} from '@/lib/amount-input';
+import { createAmountPattern, formatAmountExample, readSubmittedAmount } from '@/lib/amount-input';
 import type { components } from '@/lib/api-schema';
 import { DATE_TEXT_PLACEHOLDER, readIsoDate } from '@/lib/format-date';
 
@@ -31,10 +27,27 @@ export function readAccountCurrency(account: Readonly<Account>): string {
   return account.currency;
 }
 
-export function readAmountText(amountText: string): string | undefined {
-  const plainAmount = readSubmittedAmount(amountText);
-  const amount = PLAIN_BALANCE_PATTERN.test(plainAmount) ? plainAmount : undefined;
+function readBalanceText({
+  amountText,
+  minorUnits,
+}: Readonly<{ amountText: string; minorUnits: number }>): string | undefined {
+  const plainAmount = readSubmittedAmount({ amountText, minorUnits });
+  const amount = createAmountPattern({ isSigned: true, isDraft: false, minorUnits }).test(
+    plainAmount,
+  )
+    ? plainAmount
+    : undefined;
   return amount;
+}
+
+function isPositiveAmount({
+  amount,
+  minorUnits,
+}: Readonly<{ amount: string; minorUnits: number }>): boolean {
+  const isPositive =
+    createAmountPattern({ isSigned: false, isDraft: false, minorUnits }).test(amount) &&
+    Number(amount) > 0;
+  return isPositive;
 }
 
 function createTransactionDateSchema(today: string) {
@@ -54,11 +67,14 @@ const commentSchema = z
   })
   .transform((comment) => (comment === '' ? null : comment));
 
-function createAmountSchema(error: string) {
+function createAmountSchema({
+  error,
+  minorUnits,
+}: Readonly<{ error: string; minorUnits: number }>) {
   const amountSchema = z
     .string()
-    .transform((text) => readSubmittedAmount(text))
-    .refine((amount) => PLAIN_AMOUNT_PATTERN.test(amount) && Number(amount) > 0, { error });
+    .transform((amountText) => readSubmittedAmount({ amountText, minorUnits }))
+    .refine((amount) => isPositiveAmount({ amount, minorUnits }), { error });
   return amountSchema;
 }
 
@@ -99,11 +115,15 @@ export function createAdjustmentFormSchema({
   account,
   isBaseCurrencyAmountAsked,
   baseCurrency,
+  amountMinorUnits,
+  baseMinorUnits,
   today,
 }: Readonly<{
   account: Readonly<Account> | undefined;
   isBaseCurrencyAmountAsked: boolean;
   baseCurrency: string;
+  amountMinorUnits: number;
+  baseMinorUnits: number;
   today: string;
 }>) {
   const adjustmentFormSchema = z
@@ -116,19 +136,25 @@ export function createAdjustmentFormSchema({
         }),
       amount: z
         .string()
-        .transform((text) => readAmountText(text))
-        .pipe(z.string({ error: 'Enter the amount, like -150.00' }))
+        .transform((amountText) => readBalanceText({ amountText, minorUnits: amountMinorUnits }))
+        .pipe(
+          z.string({
+            error: `Enter the amount, like ${formatAmountExample({ amount: '-150.00', minorUnits: amountMinorUnits })}`,
+          }),
+        )
         .refine((amount) => Number(amount) !== 0, { error: 'Enter an amount other than zero' }),
       base_currency_amount: isBaseCurrencyAmountAsked
         ? z
             .string()
-            .transform((text) => readSubmittedAmount(text))
+            .transform((amountText) =>
+              readSubmittedAmount({ amountText, minorUnits: baseMinorUnits }),
+            )
             .transform((amount) => (amount === '' ? null : amount))
             .refine(
               (amount) =>
-                amount === null || (PLAIN_AMOUNT_PATTERN.test(amount) && Number(amount) > 0),
+                amount === null || isPositiveAmount({ amount, minorUnits: baseMinorUnits }),
               {
-                error: `Enter the amount in ${baseCurrency}, like 42.80`,
+                error: `Enter the amount in ${baseCurrency}, like ${formatAmountExample({ amount: '42.80', minorUnits: baseMinorUnits })}`,
               },
             )
         : skippedTextSchema,
@@ -175,8 +201,9 @@ function createChosenTextSchema({ isAsked, error }: Readonly<{ isAsked: boolean;
 function createAskedAmountSchema({
   isAsked,
   error,
-}: Readonly<{ isAsked: boolean; error: string }>) {
-  const askedAmountSchema = isAsked ? createAmountSchema(error) : skippedTextSchema;
+  minorUnits,
+}: Readonly<{ isAsked: boolean; error: string; minorUnits: number }>) {
+  const askedAmountSchema = isAsked ? createAmountSchema({ error, minorUnits }) : skippedTextSchema;
   return askedAmountSchema;
 }
 
@@ -197,12 +224,18 @@ export function createIncomeFormSchema({
   isPaidInAnotherCurrency,
   isBaseCurrencyAmountAsked,
   baseCurrency,
+  sourceMinorUnits,
+  destinationMinorUnits,
+  baseMinorUnits,
   today,
 }: Readonly<{
   destinationCurrency: string | undefined;
   isPaidInAnotherCurrency: boolean;
   isBaseCurrencyAmountAsked: boolean;
   baseCurrency: string;
+  sourceMinorUnits: number;
+  destinationMinorUnits: number;
+  baseMinorUnits: number;
   today: string;
 }>): MovementFormSchema {
   const incomeFormSchema = createMovementFieldsSchema(today)
@@ -211,16 +244,21 @@ export function createIncomeFormSchema({
       to_account_id: z.string().min(1, INCOME_ACCOUNT_ERROR),
       source_amount: createAskedAmountSchema({
         isAsked: isPaidInAnotherCurrency,
-        error: 'Enter the paid amount, like 120.00',
+        error: `Enter the paid amount, like ${formatAmountExample({ amount: '120.00', minorUnits: sourceMinorUnits })}`,
+        minorUnits: sourceMinorUnits,
       }),
       source_currency: createChosenTextSchema({
         isAsked: isPaidInAnotherCurrency,
         error: 'Choose the paid currency',
       }),
-      destination_amount: createAmountSchema('Enter the amount received, like 3200.00'),
+      destination_amount: createAmountSchema({
+        error: `Enter the amount received, like ${formatAmountExample({ amount: '3200.00', minorUnits: destinationMinorUnits })}`,
+        minorUnits: destinationMinorUnits,
+      }),
       base_currency_amount: createAskedAmountSchema({
         isAsked: isBaseCurrencyAmountAsked,
-        error: `Enter the amount in ${baseCurrency}, like 42.80`,
+        error: `Enter the amount in ${baseCurrency}, like ${formatAmountExample({ amount: '42.80', minorUnits: baseMinorUnits })}`,
+        minorUnits: baseMinorUnits,
       }),
       income_period: z.string(),
     })
@@ -254,21 +292,29 @@ export function createTransferFormSchema({
   sourceCurrency,
   destinationCurrency,
   isDestinationAmountAsked,
+  sourceMinorUnits,
+  destinationMinorUnits,
   today,
 }: Readonly<{
   sourceCurrency: string | undefined;
   destinationCurrency: string | undefined;
   isDestinationAmountAsked: boolean;
+  sourceMinorUnits: number;
+  destinationMinorUnits: number;
   today: string;
 }>): MovementFormSchema {
   const transferFormSchema = createMovementFieldsSchema(today)
     .extend({
       from_account_id: z.string().min(1, TRANSFER_SOURCE_ERROR),
       to_account_id: z.string().min(1, TRANSFER_DESTINATION_ERROR),
-      source_amount: createAmountSchema('Enter the amount sent, like 500.00'),
+      source_amount: createAmountSchema({
+        error: `Enter the amount sent, like ${formatAmountExample({ amount: '500.00', minorUnits: sourceMinorUnits })}`,
+        minorUnits: sourceMinorUnits,
+      }),
       destination_amount: createAskedAmountSchema({
         isAsked: isDestinationAmountAsked,
-        error: 'Enter the amount received, like 1455.00',
+        error: `Enter the amount received, like ${formatAmountExample({ amount: '1455.00', minorUnits: destinationMinorUnits })}`,
+        minorUnits: destinationMinorUnits,
       }),
     })
     .transform((values, context) => {
@@ -306,10 +352,14 @@ export function createTransferFormSchema({
 export function createExpenseFormSchema({
   sourceCurrency,
   isPaidInAnotherCurrency,
+  sourceMinorUnits,
+  destinationMinorUnits,
   today,
 }: Readonly<{
   sourceCurrency: string | undefined;
   isPaidInAnotherCurrency: boolean;
+  sourceMinorUnits: number;
+  destinationMinorUnits: number;
   today: string;
 }>): MovementFormSchema {
   const expenseFormSchema = createMovementFieldsSchema(today)
@@ -317,10 +367,14 @@ export function createExpenseFormSchema({
       from_account_id: z.string().min(1, EXPENSE_SOURCE_ERROR),
       to_account_id: z.string().min(1, 'Choose a category'),
       location_id: z.string().min(1, 'Choose a location'),
-      source_amount: createAmountSchema('Enter the amount, like 42.80'),
+      source_amount: createAmountSchema({
+        error: `Enter the amount, like ${formatAmountExample({ amount: '42.80', minorUnits: sourceMinorUnits })}`,
+        minorUnits: sourceMinorUnits,
+      }),
       destination_amount: createAskedAmountSchema({
         isAsked: isPaidInAnotherCurrency,
-        error: 'Enter the seller’s amount, like 120.00',
+        error: `Enter the seller’s amount, like ${formatAmountExample({ amount: '120.00', minorUnits: destinationMinorUnits })}`,
+        minorUnits: destinationMinorUnits,
       }),
       destination_currency: createChosenTextSchema({
         isAsked: isPaidInAnotherCurrency,

@@ -11,6 +11,7 @@ import { SelectedAccountDetails } from '@/app/selected-account-details';
 import { ACCOUNTS_ICON_PATH } from '@/app/sections';
 import { readTransactionsLink } from '@/app/transactions-link';
 import { useBaseCurrency } from '@/app/use-base-currency';
+import { useCurrencyMinorUnits } from '@/app/use-currency-minor-units';
 import { CatalogFilters } from '@/components/catalog-list/catalog-filters';
 import { readCatalogSearch, writeCatalogSearch } from '@/components/catalog-list/catalog-search';
 import {
@@ -61,6 +62,7 @@ function readAccountCount(
 
 export function Component() {
   const baseCurrency = useBaseCurrency();
+  const currencyMinorUnitsLoad = useCurrencyMinorUnits();
   const isWideDesktop = useIsWideDesktop();
   const [isCreating, setIsCreating] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -214,6 +216,7 @@ export function Component() {
                 classifications={classifications}
                 topAccountId={topAccountId}
                 baseCurrency={baseCurrency}
+                currencyMinorUnitsLoad={currencyMinorUnitsLoad}
                 listSearchParams={listSearchParams}
                 isParamIgnored={isWideDesktop && chosenAccount === undefined}
               />

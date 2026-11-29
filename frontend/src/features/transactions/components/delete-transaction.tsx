@@ -7,7 +7,7 @@ import { DeleteConfirmation } from '@/components/delete-confirmation/delete-conf
 import { focusReturnTarget } from '@/components/details-panel/focus-return';
 import type { components } from '@/lib/api-schema';
 import { toDateText } from '@/lib/format-date';
-import { formatMoney } from '@/lib/format-money';
+import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import { readNeighbourTransactionLinkId, readTransactionLinkId } from '../api/selected-transaction';
 import { transactionMutations } from '../api/transaction-mutations';
@@ -26,14 +26,17 @@ type DictionaryItem = components['schemas']['DictionaryItem'];
 function readConfirmationText({
   transaction,
   transactionTypes,
+  currencyMinorUnits,
 }: Readonly<{
   transaction: Readonly<Transaction>;
   transactionTypes: readonly DictionaryItem[];
+  currencyMinorUnits: CurrencyMinorUnits;
 }>): string {
   const view = readTransactionView({ transaction, transactionTypes });
   const amount = formatMoney({
     amount: view.amount,
     currency: view.currency,
+    minorUnits: readMinorUnits({ currencyMinorUnits, currency: view.currency }),
     signDisplay: view.signDisplay,
   });
   const accountNames = readAccountNames(
@@ -59,6 +62,7 @@ function readBlockingHint(transaction: Readonly<Transaction>): string | undefine
 type DeleteTransactionProps = Readonly<{
   transaction: Readonly<Transaction>;
   transactionTypes: readonly DictionaryItem[];
+  currencyMinorUnits: CurrencyMinorUnits;
   relatedQueryKeys: readonly QueryKey[];
   onDeleted: () => void;
 }>;
@@ -66,6 +70,7 @@ type DeleteTransactionProps = Readonly<{
 export function DeleteTransaction({
   transaction,
   transactionTypes,
+  currencyMinorUnits,
   relatedQueryKeys,
   onDeleted,
 }: DeleteTransactionProps) {
@@ -97,7 +102,7 @@ export function DeleteTransaction({
       {isConfirming && (
         <DeleteConfirmation
           title="Delete this transaction?"
-          text={readConfirmationText({ transaction, transactionTypes })}
+          text={readConfirmationText({ transaction, transactionTypes, currencyMinorUnits })}
           isPending={isPending}
           onCancel={cancel}
           onConfirm={() => {

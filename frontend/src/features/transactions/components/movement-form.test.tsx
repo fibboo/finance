@@ -10,6 +10,8 @@ import { server } from '@/test/setup';
 import type { MovementTransactionType } from '../api/new-transaction';
 import { MovementForm } from './movement-form';
 
+const currencyMinorUnits = { EUR: 2, GEL: 2, JPY: 0, KWD: 3, USD: 2 };
+
 const euroCard = {
   name: 'Euro card',
   id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a04',
@@ -71,9 +73,9 @@ const optionChoices = {
 } satisfies import('@/lib/account-option-metadata').AccountOptionChoices;
 
 const currencies = [
-  { key: 'EUR', label: 'Euro' },
-  { key: 'GEL', label: 'Georgian lari' },
-] satisfies components['schemas']['DictionaryItem'][];
+  { key: 'EUR', label: 'Euro', minor_units: 2 },
+  { key: 'GEL', label: 'Georgian lari', minor_units: 2 },
+] satisfies components['schemas']['CurrencyItem'][];
 
 const euroSavings = {
   ...euroCard,
@@ -173,6 +175,7 @@ test.each([
       incomeSources={[]}
       locations={[market]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -218,6 +221,212 @@ test.each([
   });
 });
 
+test.each([
+  {
+    currency: 'JPY',
+    placeholder: '0',
+    typedText: '1234.5678',
+    shownText: '12,345,678',
+    sourceAmount: '12345678',
+  },
+  {
+    currency: 'EUR',
+    placeholder: '0.00',
+    typedText: '1234.5678',
+    shownText: '1,234.56',
+    sourceAmount: '1234.56',
+  },
+  {
+    currency: 'KWD',
+    placeholder: '0.000',
+    typedText: '1234.5678',
+    shownText: '1,234.567',
+    sourceAmount: '1234.567',
+  },
+  { currency: 'JPY', placeholder: '0', typedText: '42', shownText: '42', sourceAmount: '42' },
+  {
+    currency: 'EUR',
+    placeholder: '0.00',
+    typedText: '42.8',
+    shownText: '42.80',
+    sourceAmount: '42.80',
+  },
+  {
+    currency: 'KWD',
+    placeholder: '0.000',
+    typedText: '42.8',
+    shownText: '42.800',
+    sourceAmount: '42.800',
+  },
+])(
+  'takes $typedText as $shownText from a $currency account',
+  async ({ currency, placeholder, typedText, shownText, sourceAmount }) => {
+    // arrange
+    let requestBody: unknown = null;
+    server.use(
+      http.post('http://localhost/api/accounting/transactions', async ({ request }) => {
+        requestBody = await request.json();
+        return HttpResponse.json(expense);
+      }),
+    );
+    const onClose = vi.fn<() => void>();
+    const user = userEvent.setup();
+    render(
+      <MovementForm
+        transactionType="EXPENSE"
+        mode={{
+          kind: 'create',
+          typeChoice: { transactionTypes, onTypeChange: vi.fn() },
+        }}
+        optionChoices={optionChoices}
+        currencies={currencies}
+        moneyAccounts={[{ ...euroCard, currency }]}
+        categories={[groceries]}
+        incomeSources={[]}
+        locations={[market]}
+        baseCurrency="USD"
+        currencyMinorUnits={currencyMinorUnits}
+        relatedQueryKeys={[]}
+        renderCategoryForm={() => null}
+        renderIncomeSourceForm={() => null}
+        renderMoneyAccountForm={() => null}
+        renderLocationForm={() => null}
+        onClose={onClose}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: /^From/ }));
+    await user.click(screen.getByRole('button', { name: /^Euro card/ }));
+    await user.click(screen.getByRole('button', { name: /^Category/ }));
+    await user.click(screen.getByRole('button', { name: /^Groceries/ }));
+    await user.click(screen.getByRole('button', { name: /^Location/ }));
+    await user.click(screen.getByRole('button', { name: /^Central market/ }));
+    expect(screen.getByLabelText('Amount')).toHaveAttribute('placeholder', placeholder);
+    await user.type(screen.getByLabelText('Amount'), typedText);
+    await user.tab();
+
+    // act
+    await user.click(screen.getByRole('button', { name: 'Add expense' }));
+
+    // assert
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalled();
+    });
+    expect(screen.getByLabelText('Amount')).toHaveValue(shownText);
+    expect(requestBody).toMatchObject({ source_amount: sourceAmount, source_currency: currency });
+  },
+);
+
+test.each([
+  {
+    typedText: '1500',
+    switchedText: '1,500',
+    backspaceCount: 0,
+    sourceAmount: '1500',
+  },
+  {
+    typedText: '1500.25',
+    switchedText: '1,500.25',
+    backspaceCount: 3,
+    sourceAmount: '1500',
+  },
+])(
+  'reformats $typedText for the yen account chosen in place of a dollar one',
+  async ({ typedText, switchedText, backspaceCount, sourceAmount }) => {
+    // arrange
+    let requestBody: unknown = null;
+    server.use(
+      http.post('http://localhost/api/accounting/transactions', async ({ request }) => {
+        requestBody = await request.json();
+        return HttpResponse.json(expense);
+      }),
+    );
+    const yenCard = { ...dollarCash, name: 'Yen card', id: euroCard.id, currency: 'JPY' };
+    const user = userEvent.setup();
+    render(
+      <MovementForm
+        transactionType="EXPENSE"
+        mode={{
+          kind: 'create',
+          typeChoice: { transactionTypes, onTypeChange: vi.fn() },
+        }}
+        optionChoices={optionChoices}
+        currencies={currencies}
+        moneyAccounts={[dollarCash, yenCard]}
+        categories={[groceries]}
+        incomeSources={[]}
+        locations={[market]}
+        baseCurrency="USD"
+        currencyMinorUnits={currencyMinorUnits}
+        relatedQueryKeys={[]}
+        renderCategoryForm={() => null}
+        renderIncomeSourceForm={() => null}
+        renderMoneyAccountForm={() => null}
+        renderLocationForm={() => null}
+        onClose={vi.fn()}
+      />,
+    );
+    const amount = screen.getByLabelText('Amount');
+    await user.click(screen.getByRole('button', { name: /^From/ }));
+    await user.click(screen.getByRole('button', { name: /^Cash/ }));
+    await user.type(amount, typedText);
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: /^From/ }));
+    await user.click(screen.getByRole('button', { name: /^Yen card/ }));
+    await user.click(screen.getByRole('button', { name: /^Category/ }));
+    await user.click(screen.getByRole('button', { name: /^Groceries/ }));
+    await user.click(screen.getByRole('button', { name: /^Location/ }));
+    await user.click(screen.getByRole('button', { name: /^Central market/ }));
+    expect(amount).toHaveValue(switchedText);
+    await user.click(amount);
+    await user.keyboard(`{End}${'{Backspace}'.repeat(backspaceCount)}`);
+    expect(amount).toHaveValue('1,500');
+
+    // act
+    await user.click(screen.getByRole('button', { name: 'Add expense' }));
+
+    // assert
+    await waitFor(() => {
+      expect(requestBody).toMatchObject({ source_amount: sourceAmount, source_currency: 'JPY' });
+    });
+  },
+);
+
+test('asks for whole yen with a yen example', async () => {
+  // arrange
+  const user = userEvent.setup();
+  render(
+    <MovementForm
+      transactionType="EXPENSE"
+      mode={{
+        kind: 'create',
+        typeChoice: { transactionTypes, onTypeChange: vi.fn() },
+      }}
+      optionChoices={optionChoices}
+      currencies={currencies}
+      moneyAccounts={[{ ...euroCard, currency: 'JPY' }]}
+      categories={[groceries]}
+      incomeSources={[]}
+      locations={[market]}
+      baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
+      relatedQueryKeys={[]}
+      renderCategoryForm={() => null}
+      renderIncomeSourceForm={() => null}
+      renderMoneyAccountForm={() => null}
+      renderLocationForm={() => null}
+      onClose={vi.fn()}
+    />,
+  );
+  await user.click(screen.getByRole('button', { name: /^From/ }));
+  await user.click(screen.getByRole('button', { name: /^Euro card/ }));
+
+  // act
+  await user.click(screen.getByRole('button', { name: 'Add expense' }));
+
+  // assert
+  expect(await screen.findByText('Enter the amount, like 42')).toBeInTheDocument();
+});
+
 test('shows the amount in the base currency at the account rate', async () => {
   // arrange
   const user = userEvent.setup();
@@ -235,6 +444,7 @@ test('shows the amount in the base currency at the account rate', async () => {
       incomeSources={[]}
       locations={[market]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -277,6 +487,7 @@ test('asks for the category, the location and the seller’s currency before sen
       incomeSources={[]}
       locations={[market]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -327,6 +538,7 @@ test('lists the categories with their category type', async () => {
       incomeSources={[]}
       locations={[market]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -360,6 +572,7 @@ test('lists the income sources with their description', async () => {
       incomeSources={[{ ...salary, description: 'Monthly retainer' }]}
       locations={undefined}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -401,6 +614,7 @@ test('shows a field error of the backend at its field', async () => {
       incomeSources={[]}
       locations={[market]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -456,6 +670,7 @@ test('shows a backend error of the seller’s amount at the amount when another 
       incomeSources={[]}
       locations={[market]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -521,6 +736,7 @@ test.each([
         incomeSources={[salary]}
         locations={undefined}
         baseCurrency="USD"
+        currencyMinorUnits={currencyMinorUnits}
         relatedQueryKeys={[]}
         renderCategoryForm={() => null}
         renderIncomeSourceForm={() => null}
@@ -593,6 +809,7 @@ test.each([
         incomeSources={[salary]}
         locations={undefined}
         baseCurrency="USD"
+        currencyMinorUnits={currencyMinorUnits}
         relatedQueryKeys={[]}
         renderCategoryForm={() => null}
         renderIncomeSourceForm={() => null}
@@ -635,6 +852,7 @@ test('shows the base currency amount of an income right under the amount receive
       incomeSources={[salary]}
       locations={undefined}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -678,6 +896,7 @@ test('keeps the month of an income on the month before the date until a month is
       incomeSources={[salary]}
       locations={undefined}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -713,6 +932,7 @@ test('shows the exchange rate of a transfer with the dearer currency on the left
       incomeSources={undefined}
       locations={undefined}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -769,6 +989,7 @@ test.each([
         incomeSources={undefined}
         locations={undefined}
         baseCurrency="USD"
+        currencyMinorUnits={currencyMinorUnits}
         relatedQueryKeys={[]}
         renderCategoryForm={() => null}
         renderIncomeSourceForm={() => null}
@@ -835,6 +1056,7 @@ test('shows the amount received immediately after the amount sent in a cross-cur
       incomeSources={undefined}
       locations={undefined}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -879,6 +1101,7 @@ test('lists the accounts to send to without the account sent from', async () => 
       incomeSources={undefined}
       locations={undefined}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -915,6 +1138,7 @@ test('keeps a picked month of an income that matches the month before the date w
       incomeSources={[salary]}
       locations={undefined}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -979,6 +1203,7 @@ test.each([
         incomeSources={[salary]}
         locations={undefined}
         baseCurrency="USD"
+        currencyMinorUnits={currencyMinorUnits}
         relatedQueryKeys={[]}
         renderCategoryForm={() => null}
         renderIncomeSourceForm={() => null}
@@ -1029,6 +1254,7 @@ test('leaves out the base currency estimate of an income paid in another currenc
       incomeSources={[salary]}
       locations={undefined}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -1072,6 +1298,7 @@ test.each([
       incomeSources={[]}
       locations={[market]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -1113,6 +1340,7 @@ test('pads a grouped amount to two decimals on leaving it and sends it as a plai
       incomeSources={[]}
       locations={[market]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -1168,6 +1396,7 @@ test('sends an amount ending in a point when Enter is pressed in its field', asy
       incomeSources={[]}
       locations={[market]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -1360,6 +1589,7 @@ test.each([
         incomeSources={[salary]}
         locations={[market]}
         baseCurrency="USD"
+        currencyMinorUnits={currencyMinorUnits}
         relatedQueryKeys={[]}
         renderCategoryForm={() => null}
         renderIncomeSourceForm={() => null}
@@ -1444,6 +1674,7 @@ test('saves an edited expense whose account, category and location are not among
       incomeSources={[]}
       locations={[]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -1515,6 +1746,7 @@ test('asks for a category before saving an edited expense whose category is dele
       incomeSources={[]}
       locations={[market]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -1569,6 +1801,7 @@ test('leaves the amount received empty when an edited transfer into the base cur
       incomeSources={undefined}
       locations={undefined}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -1623,6 +1856,7 @@ test('lists both accounts of an edited transfer on either side when the choices 
       incomeSources={undefined}
       locations={undefined}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       renderCategoryForm={() => null}
       renderIncomeSourceForm={() => null}
@@ -1665,6 +1899,7 @@ test.each(['EXPENSE', 'INCOME'] as const)(
         incomeSources={[salary]}
         locations={[market]}
         baseCurrency="USD"
+        currencyMinorUnits={currencyMinorUnits}
         relatedQueryKeys={[]}
         renderCategoryForm={() => null}
         renderIncomeSourceForm={() => null}

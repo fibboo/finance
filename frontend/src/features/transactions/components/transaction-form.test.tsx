@@ -9,6 +9,8 @@ import { server } from '@/test/setup';
 
 import { TransactionForm } from './transaction-form';
 
+const currencyMinorUnits = { EUR: 2, JPY: 0, KWD: 3, USD: 2 };
+
 const wallet = {
   name: 'Wallet',
   id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a03',
@@ -153,6 +155,7 @@ test('sends the typed amount and closes', async () => {
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet, euroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={onClose}
     />,
@@ -196,6 +199,7 @@ test('shows the current balance and the balance the amount leads to', async () =
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -236,6 +240,7 @@ test('asks for the base currency amount of an account without a rate', async () 
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet, euroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={onClose}
     />,
@@ -287,6 +292,7 @@ test.each([
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -317,6 +323,7 @@ test('refuses an amount of zero', async () => {
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -357,6 +364,7 @@ test('shows a field error of the backend at its field', async () => {
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -391,6 +399,7 @@ test('finds an account by its currency', async () => {
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet, euroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -419,6 +428,7 @@ test('offers only the transaction types the form can enter', () => {
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -471,6 +481,7 @@ test('asks for the base currency amount when the account had no rate on the date
       transactionType="ADJUSTMENT"
       moneyAccounts={[{ ...euroCard, balance: '50', base_currency_rate: '0.92' }]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={onClose}
     />,
@@ -511,6 +522,7 @@ test('refuses a date after today', async () => {
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -551,6 +563,7 @@ test('leaves out the base currency amount typed for another account', async () =
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet, euroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={onClose}
     />,
@@ -600,6 +613,7 @@ test('starts with the preset account chosen and adjusts its balance', async () =
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet, euroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={onClose}
     />,
@@ -632,6 +646,7 @@ test('asks for the account when the preset account is not a money account', asyn
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -659,6 +674,7 @@ test('keeps Adjust balance disabled until the money accounts have loaded', () =>
       transactionType="ADJUSTMENT"
       moneyAccounts={undefined}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -687,6 +703,7 @@ test.each([
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -722,6 +739,7 @@ test('asks for the base currency amount once the date is one the account had no 
       transactionType="ADJUSTMENT"
       moneyAccounts={[ratedEuroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -758,6 +776,7 @@ test('stops asking for the base currency amount once the date is one the account
       transactionType="ADJUSTMENT"
       moneyAccounts={[ratedEuroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -806,6 +825,7 @@ test('stops asking for the amount the backend asked for once the date changes', 
       transactionType="ADJUSTMENT"
       moneyAccounts={[ratedEuroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -858,6 +878,7 @@ test('leaves out an amount typed before the account turned out to have a rate on
       transactionType="ADJUSTMENT"
       moneyAccounts={[euroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={onClose}
     />,
@@ -903,6 +924,7 @@ test('keeps the typed base currency amount when the date changes', async () => {
       transactionType="ADJUSTMENT"
       moneyAccounts={[euroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -952,6 +974,7 @@ test('leaves out the base currency amount typed for a date once the date is one 
       transactionType="ADJUSTMENT"
       moneyAccounts={[ratedEuroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={onClose}
     />,
@@ -999,6 +1022,7 @@ test('shows the base currency amount right under the amount', async () => {
       transactionType="ADJUSTMENT"
       moneyAccounts={[euroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -1025,6 +1049,7 @@ test('starts the edit form from the adjustment with its account fixed', () => {
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet, euroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -1063,6 +1088,7 @@ test('sends the update of the edited adjustment and closes', async () => {
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet, euroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={onClose}
     />,
@@ -1107,6 +1133,7 @@ test.each([
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -1140,6 +1167,7 @@ test('reads the account on the date without the edited adjustment and starts fro
       transactionType="ADJUSTMENT"
       moneyAccounts={[ratedEuroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -1169,6 +1197,7 @@ test('keeps Save changes disabled until the account on the date of the edited ad
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -1198,6 +1227,7 @@ test('asks for the base currency amount afresh when the edited adjustment moves 
       transactionType="ADJUSTMENT"
       moneyAccounts={[ratedEuroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -1231,6 +1261,7 @@ test('empties the base currency amount typed for an account once another account
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet, euroCard]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -1265,6 +1296,7 @@ test('keeps Save changes disabled when the account on the date of the edited adj
       transactionType="ADJUSTMENT"
       moneyAccounts={[wallet]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,
@@ -1297,6 +1329,7 @@ test('estimates a negative adjustment using the rate on its selected date', asyn
       transactionType="ADJUSTMENT"
       moneyAccounts={[{ ...ratedEuroCard, base_currency_rate: '0.80' }]}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       relatedQueryKeys={[]}
       onClose={vi.fn()}
     />,

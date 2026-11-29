@@ -74,7 +74,10 @@ beforeEach(() => {
     ),
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [{ key: 'ADJUSTMENT', label: 'Adjustment' }],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
@@ -168,7 +171,10 @@ test('drops the preset account once the type of the new transaction changes', as
   server.use(
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [
           { key: 'EXPENSE', label: 'Expense' },
           { key: 'ADJUSTMENT', label: 'Adjustment' },
@@ -284,7 +290,10 @@ test.each([true, false])(
       ),
       http.get('http://localhost/api/dictionaries/accounting', () =>
         HttpResponse.json({
-          currencies: [],
+          currencies: [
+            { key: 'EUR', label: 'Euro', minor_units: 2 },
+            { key: 'USD', label: 'US Dollar', minor_units: 2 },
+          ],
           category_purposes: [
             { key: 'PERSONAL', label: 'Personal' },
             { key: 'INCOME_COST', label: 'Income costs' },
@@ -374,9 +383,9 @@ test('lists the seller’s currencies in the order of their recent use', async (
   server.use(
     http.get('http://localhost/api/accounting/currencies', () =>
       HttpResponse.json([
-        { key: 'GEL', label: 'Georgian Lari' },
-        { key: 'USD', label: 'US Dollar' },
-      ] satisfies components['schemas']['DictionaryItem'][]),
+        { key: 'GEL', label: 'Georgian Lari', minor_units: 2 },
+        { key: 'USD', label: 'US Dollar', minor_units: 2 },
+      ] satisfies components['schemas']['CurrencyItem'][]),
     ),
     http.get('http://localhost/api/accounting/locations', () =>
       HttpResponse.json({

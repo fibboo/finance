@@ -7,6 +7,8 @@ import { render } from '@/test/render';
 
 import { TransactionEntryBlock } from './transaction-entry-block';
 
+const currencyMinorUnits = { EUR: 2, JPY: 0, KWD: 3, USD: 2 };
+
 const wallet = {
   name: 'Wallet',
   id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a03',
@@ -144,6 +146,7 @@ test.each([
         },
       }}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       accountOptionChoices={accountOptionChoices}
       readAccountLink={(linkedAccount) =>
         linkedAccount.id === pageEntryId
@@ -173,6 +176,7 @@ test('leaves out the estimate of an amount in the base currency', async () => {
         },
       }}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       accountOptionChoices={accountOptionChoices}
       readAccountLink={() => undefined}
     />,

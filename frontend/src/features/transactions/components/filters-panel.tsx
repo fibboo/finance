@@ -25,6 +25,7 @@ type FiltersPanelProps = Readonly<{
   today: string;
   anchorDate: string | undefined;
   baseCurrency: string;
+  baseMinorUnits: number;
   dictionaries: Readonly<components['schemas']['AccountingDictionaries']>;
   optionChoices: AccountOptionChoices;
   items: FilterItems;
@@ -46,6 +47,7 @@ export function FiltersPanel({
   today,
   anchorDate,
   baseCurrency,
+  baseMinorUnits,
   dictionaries,
   optionChoices,
   items,
@@ -143,6 +145,7 @@ export function FiltersPanel({
             <section className={styles['section']} aria-label="Amount">
               <h3 className={styles['sectionTitle']}>Amount, {baseCurrency}</h3>
               <AmountFilter
+                baseMinorUnits={baseMinorUnits}
                 ref={amountRef}
                 filters={filters}
                 baseCurrency={baseCurrency}
