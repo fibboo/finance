@@ -11,7 +11,8 @@ from app.configs.settings import settings
 from app.db.postgres import session_maker
 from app.exceptions.forbidden_403 import OriginNotAllowed
 from app.exceptions.unauthorized_401 import InvalidTokenException, RefreshTokenReusedException
-from app.services.user import token_service, user_service
+from app.services.accounting import currency_service
+from app.services.user import token_service
 
 logger = get_logger(logger_name=__name__)
 
@@ -55,7 +56,7 @@ async def get_user_id(*, credentials: HTTPAuthorizationCredentials | None = Depe
 
 
 async def get_onboarded_user_id(*, user_id: UUID = Depends(get_user_id), db: DbTransaction) -> UUID:
-    await user_service.get_user_base_currency(db=db, user_id=user_id)
+    await currency_service.get_base_currency(db=db, user_id=user_id)
     return user_id
 
 

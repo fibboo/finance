@@ -1,5 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.schemas.accounting.currency import CurrencyItem
 from app.schemas.accounting.dictionary import AccountingDictionaries
 from app.schemas.dictionary import DictionaryItem
 from app.services.accounting import dictionary_service
@@ -12,12 +13,14 @@ async def test_get_accounting_dictionaries(db: AsyncSession):
     # Assert
     # the currencies come from the rows the engine fixture inserts, in the positions the currency position revision sets
     assert dictionaries.currencies == [
-        DictionaryItem(key="USD", label="US Dollar"),
-        DictionaryItem(key="EUR", label="Euro"),
-        DictionaryItem(key="RSD", label="Serbian Dinar"),
-        DictionaryItem(key="GEL", label="Georgian Lari"),
-        DictionaryItem(key="TRY", label="Turkish Lira"),
-        DictionaryItem(key="RUB", label="Russian Ruble"),
+        CurrencyItem(key="USD", label="US Dollar", minor_units=2),
+        CurrencyItem(key="EUR", label="Euro", minor_units=2),
+        CurrencyItem(key="RSD", label="Serbian Dinar", minor_units=2),
+        CurrencyItem(key="GEL", label="Georgian Lari", minor_units=2),
+        CurrencyItem(key="TRY", label="Turkish Lira", minor_units=2),
+        CurrencyItem(key="RUB", label="Russian Ruble", minor_units=2),
+        CurrencyItem(key="JPY", label="Japanese Yen", minor_units=0),
+        CurrencyItem(key="KWD", label="Kuwaiti Dinar", minor_units=3),
     ]
     assert dictionaries.transaction_types == [
         DictionaryItem(key="EXPENSE", label="Expense"),

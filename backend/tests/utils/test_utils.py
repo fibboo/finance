@@ -85,19 +85,41 @@ def test_get_base_currency_rate(balance: Decimal, base_balance: Decimal, expecte
 
 
 @pytest.mark.parametrize(
-    "amount, expected_rounded_amount",
+    "amount, minor_units, expected_rounded_amount",
     [
-        (Decimal("1046.7"), "1046.70"),
-        (Decimal("0"), "0.00"),
-        (Decimal("2.345"), "2.34"),
-        (Decimal("2.355"), "2.36"),
-        (Decimal("-5298.5074"), "-5298.51"),
+        (Decimal("1046.7"), 2, "1046.70"),
+        (Decimal("0"), 2, "0.00"),
+        (Decimal("2.345"), 2, "2.34"),
+        (Decimal("2.355"), 2, "2.36"),
+        (Decimal("-5298.5074"), 2, "-5298.51"),
+        (Decimal("0"), 0, "0"),
+        (Decimal("2.5"), 0, "2"),
+        (Decimal("3.5"), 0, "4"),
+        (Decimal("1046.7"), 0, "1047"),
+        (Decimal("0"), 3, "0.000"),
+        (Decimal("2.3445"), 3, "2.344"),
+        (Decimal("2.3455"), 3, "2.346"),
+        (Decimal("1046.7"), 3, "1046.700"),
     ],
-    ids=["one_decimal", "zero", "half_down_to_even", "half_up_to_even", "negative"],
+    ids=[
+        "two_one_decimal",
+        "two_zero",
+        "two_half_down_to_even",
+        "two_half_up_to_even",
+        "two_negative",
+        "zero_zero",
+        "zero_half_down_to_even",
+        "zero_half_up_to_even",
+        "zero_one_decimal",
+        "three_zero",
+        "three_half_down_to_even",
+        "three_half_up_to_even",
+        "three_one_decimal",
+    ],
 )
-def test_round_to_cents(amount: Decimal, expected_rounded_amount: str):
+def test_round_to_minor_units(amount: Decimal, minor_units: int, expected_rounded_amount: str):
     # Act
-    rounded_amount: Decimal = utils.round_to_cents(amount=amount)
+    rounded_amount: Decimal = utils.round_to_minor_units(amount=amount, minor_units=minor_units)
 
     # Assert
     assert str(rounded_amount) == expected_rounded_amount

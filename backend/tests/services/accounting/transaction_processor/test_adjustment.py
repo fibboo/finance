@@ -15,6 +15,7 @@ from app.exceptions.forbidden_403 import DeletedAccountTransactionForbidden, NoA
 from app.exceptions.not_fount_404 import EntityNotFound
 from app.exceptions.unprocessable_422 import (
     AccountKindMismatch,
+    AmountPrecisionExceeded,
     BaseCurrencyAmountNotAllowed,
     TransactionTypeChangeNotAllowed,
 )
@@ -1328,3 +1329,90 @@ async def test_update_adjustment_deleted_account(db: AsyncSession, db_transactio
     assert account_db_after.balance == Decimal("100.00")
     transaction_db_after: TransactionModel = await transaction_crud.get(db=db, id=transaction_before.id)
     assert transaction_db_after.base_currency_amount == Decimal("100.00")
+
+
+@pytest.mark.parametrize(
+    ("amount", "base_currency_amount"),
+    [(Decimal("1.234"), Decimal("4.01")), (Decimal("-1.230"), Decimal("4.010"))],
+    ids=["exact_digits", "trailing_zeros"],
+)
+async def test_create_adjustment_amounts_within_currency_digits_ok(
+    db: AsyncSession, db_transaction: AsyncSession, amount: Decimal, base_currency_amount: Decimal
+):
+    # Arrange
+    # a new KWD account has no rate, so the adjustment takes base_currency_amount in USD, the base currency
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="test", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    await account_crud.create(
+        db=db, obj_in={"kind": AccountKind.EQUITY, "user_id": user_db.id, "name": "Adjustments"}, commit=True
+    )
+    account_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in={"kind": AccountKind.ASSET, "user_id": user_db.id, "name": "Dinar card", "currency": "KWD"},
+        commit=True,
+    )
+    adjustment_create_data: AdjustmentCreate = AdjustmentCreate(
+        transaction_date=date(2025, 2, 10),
+        account_id=account_db.id,
+        amount=amount,
+        base_currency_amount=base_currency_amount,
+    )
+
+    # Act
+    transaction_processor: TransactionProcessor = factory.get_processor(
+        db=db_transaction, user_id=user_db.id, transaction_type=TransactionType.ADJUSTMENT
+    )
+    transaction: Transaction = await transaction_processor.create(data=adjustment_create_data)
+    await db_transaction.commit()
+
+    # Assert
+    assert transaction.base_currency_amount == base_currency_amount
+    assert [posting.amount for posting in transaction.postings if posting.account.id == account_db.id] == [amount]
+
+
+@pytest.mark.parametrize(
+    ("amount", "base_currency_amount", "message"),
+    [
+        (Decimal("1.2345"), Decimal("4.01"), "amount has more than 3 decimal places for KWD"),
+        (Decimal("1.234"), Decimal("4.001"), "base_currency_amount has more than 2 decimal places for USD"),
+    ],
+    ids=["amount", "base_currency_amount"],
+)
+async def test_create_adjustment_amount_precision_exceeded(
+    db: AsyncSession, db_transaction: AsyncSession, amount: Decimal, base_currency_amount: Decimal, message: str
+):
+    # Arrange
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="test", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    await account_crud.create(
+        db=db, obj_in={"kind": AccountKind.EQUITY, "user_id": user_db.id, "name": "Adjustments"}, commit=True
+    )
+    account_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in={"kind": AccountKind.ASSET, "user_id": user_db.id, "name": "Dinar card", "currency": "KWD"},
+        commit=True,
+    )
+    adjustment_create_data: AdjustmentCreate = AdjustmentCreate(
+        transaction_date=date(2025, 2, 10),
+        account_id=account_db.id,
+        amount=amount,
+        base_currency_amount=base_currency_amount,
+    )
+    transaction_processor: TransactionProcessor = factory.get_processor(
+        db=db_transaction, user_id=user_db.id, transaction_type=TransactionType.ADJUSTMENT
+    )
+
+    # Act / Assert
+    with pytest.raises(AmountPrecisionExceeded) as exc:
+        await transaction_processor.create(data=adjustment_create_data)
+
+    await db_transaction.rollback()
+
+    assert exc.value.error_code == ErrorCodeType.AMOUNT_PRECISION
+    assert exc.value.message == message

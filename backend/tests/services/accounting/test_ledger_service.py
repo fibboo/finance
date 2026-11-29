@@ -22,10 +22,57 @@ from app.schemas.accounting.transaction import TransactionCreate, TransactionTyp
 from app.schemas.base import EntityStatusType
 from app.schemas.error_response import ErrorCodeType
 from app.services.accounting.ledger_service import (
+    get_base_amount,
     get_earliest_account_dates,
     get_money_account_dates,
     recalculate_accounts,
 )
+
+
+@pytest.mark.parametrize(
+    ("base_currency", "base_minor_units", "base_balance", "amount", "expected_base_amount"),
+    [
+        ("JPY", 0, Decimal("100"), Decimal("5"), "1"),
+        ("JPY", 0, Decimal("100"), Decimal("14"), "1"),
+        ("JPY", 0, Decimal("100"), Decimal("15"), "2"),
+        ("USD", 2, Decimal("1"), Decimal("5"), "0.01"),
+        ("USD", 2, Decimal("1"), Decimal("14"), "0.01"),
+        ("USD", 2, Decimal("1"), Decimal("15"), "0.02"),
+        ("KWD", 3, Decimal("0.1"), Decimal("5"), "0.001"),
+        ("KWD", 3, Decimal("0.1"), Decimal("14"), "0.001"),
+        ("KWD", 3, Decimal("0.1"), Decimal("15"), "0.002"),
+    ],
+    ids=[
+        "zero_digits_floor",
+        "zero_digits_rounded_down",
+        "zero_digits_rounded_up",
+        "two_digits_floor",
+        "two_digits_rounded_down",
+        "two_digits_rounded_up",
+        "three_digits_floor",
+        "three_digits_rounded_down",
+        "three_digits_rounded_up",
+    ],
+)
+def test_get_base_amount_rounds_to_base_minor_units(
+    base_currency: str, base_minor_units: int, base_balance: Decimal, amount: Decimal, expected_base_amount: str
+):
+    # arrange
+    # a EUR account of 1000 worth base_balance, so 5 EUR is worth half a smallest unit of the base currency
+    balance: Decimal = Decimal("1000")
+
+    # act
+    base_amount: Decimal = get_base_amount(
+        currency="EUR",
+        balance=balance,
+        base_balance=base_balance,
+        amount=amount,
+        base_currency=base_currency,
+        base_minor_units=base_minor_units,
+    )
+
+    # assert
+    assert str(base_amount) == expected_base_amount
 
 
 def test_get_earliest_account_dates():
@@ -152,6 +199,7 @@ async def test_recalculate_accounts_back_dated_income_revalues_later_expense(
         db=db_transaction,
         account_dates=get_money_account_dates(transaction_db=back_dated_income_db),
         base_currency="USD",
+        base_minor_units=2,
     )
     await db_transaction.commit()
 
@@ -293,6 +341,7 @@ async def test_recalculate_accounts_deleted_income_revalues_later_expense(
         db=db_transaction,
         account_dates=get_money_account_dates(transaction_db=deleted_income_db),
         base_currency="USD",
+        base_minor_units=2,
     )
     await db_transaction.commit()
 
@@ -401,6 +450,7 @@ async def test_recalculate_accounts_expense_without_rate_returns_to_unvalued(
         db=db_transaction,
         account_dates=get_money_account_dates(transaction_db=deleted_income_db),
         base_currency="USD",
+        base_minor_units=2,
     )
     await db_transaction.commit()
 
@@ -581,6 +631,7 @@ async def test_recalculate_accounts_revalued_transfers_recalculate_receiving_acc
         db=db_transaction,
         account_dates=get_money_account_dates(transaction_db=back_dated_income_db),
         base_currency="USD",
+        base_minor_units=2,
     )
     await db_transaction.commit()
 
@@ -728,6 +779,7 @@ async def test_recalculate_accounts_back_dated_adjustment_takes_rate_of_its_date
         db=db_transaction,
         account_dates=get_money_account_dates(transaction_db=adjustment_db),
         base_currency="USD",
+        base_minor_units=2,
     )
     await db_transaction.commit()
 
@@ -895,6 +947,7 @@ async def test_recalculate_accounts_deleted_account_balance_change_forbidden(
             db=db_transaction,
             account_dates=get_money_account_dates(transaction_db=back_dated_income_db),
             base_currency="USD",
+            base_minor_units=2,
         )
 
     assert exc.value.status_code == status.HTTP_403_FORBIDDEN
@@ -974,6 +1027,7 @@ async def test_recalculate_accounts_income_values_unvalued_expenses(db: AsyncSes
         db=db_transaction,
         account_dates=get_money_account_dates(transaction_db=income_db),
         base_currency="USD",
+        base_minor_units=2,
     )
     await db_transaction.commit()
 
@@ -1096,6 +1150,7 @@ async def test_recalculate_accounts_transfer_repaying_debt_posts_exchange_differ
         db=db_transaction,
         account_dates=get_money_account_dates(transaction_db=transfer_db),
         base_currency="USD",
+        base_minor_units=2,
     )
     await db_transaction.commit()
 
@@ -1204,6 +1259,7 @@ async def test_recalculate_accounts_deleted_debt_removes_exchange_difference(
         db=db_transaction,
         account_dates=get_money_account_dates(transaction_db=expense_db),
         base_currency="USD",
+        base_minor_units=2,
     )
     await db_transaction.commit()
 
@@ -1315,6 +1371,7 @@ async def test_recalculate_accounts_deleted_income_returns_valued_expenses_to_un
         db=db_transaction,
         account_dates=get_money_account_dates(transaction_db=income_db),
         base_currency="USD",
+        base_minor_units=2,
     )
     await db_transaction.commit()
 
@@ -1419,6 +1476,7 @@ async def test_recalculate_accounts_rate_leaves_out_unvalued_expenses(db: AsyncS
         db=db_transaction,
         account_dates=get_money_account_dates(transaction_db=adjustment_db),
         base_currency="USD",
+        base_minor_units=2,
     )
     await db_transaction.commit()
 
@@ -1485,6 +1543,7 @@ async def test_recalculate_accounts_adjustment_posts_no_exchange_difference(
         db=db_transaction,
         account_dates=get_money_account_dates(transaction_db=adjustment_db),
         base_currency="USD",
+        base_minor_units=2,
     )
     await db_transaction.commit()
 

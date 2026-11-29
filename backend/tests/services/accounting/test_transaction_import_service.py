@@ -112,11 +112,10 @@ async def test_upload_validates_rows_and_preserves_entered_names(db, db_transact
     assert expense.location_name == "Market"
     assert expense.errors == []
     assert invalid_expense.amount is None
-    assert invalid_expense.to_amount is None
+    assert invalid_expense.to_amount == Decimal("1.234")
     assert invalid_expense.to_currency is None
     assert [(error.column, error.code, error.correction) for error in invalid_expense.errors] == [
         (ImportColumn.AMOUNT, ImportRowErrorCode.INVALID_AMOUNT, "12.50"),
-        (ImportColumn.TO_AMOUNT, ImportRowErrorCode.AMOUNT_PRECISION, None),
         (ImportColumn.TO_CURRENCY, ImportRowErrorCode.UNKNOWN_CURRENCY, None),
     ]
     assert ambiguous_expense.transaction_date is None
@@ -150,6 +149,70 @@ async def test_upload_validates_rows_and_preserves_entered_names(db, db_transact
     ]
     assert same_currency.to_amount is None
     assert same_currency.errors == []
+
+
+async def test_upload_checks_amount_precision_by_row_currency(db, db_transaction, import_user_id):
+    # arrange
+    # the user's base currency is USD; JPY has no decimals, EUR two and KWD three, and each amount sits just inside
+    # or just past its currency's decimals
+    content = (
+        ",".join(IMPORT_COLUMN_HEADERS.values()) + "\n"
+        "Expense,2025-03-01,Yen card,Groceries,100,JPY,,,,,,\n"
+        "Expense,2025-03-01,Yen card,Groceries,100.00,JPY,,,,,,\n"
+        "Expense,2025-03-01,Yen card,Groceries,100.5,JPY,,,,,,\n"
+        "Expense,2025-03-01,Euro card,Groceries,1.23,EUR,,,,,,\n"
+        "Expense,2025-03-01,Euro card,Groceries,1.234,EUR,,,,,,\n"
+        "Expense,2025-03-01,Dinar card,Groceries,1.234,KWD,,,,,,\n"
+        "Expense,2025-03-01,Dinar card,Groceries,1.2345,KWD,,,,,,\n"
+        "Expense,2025-03-01,Euro card,Groceries,1.2345,EUR,1.5,JPY,,,,\n"
+        "Income,2025-03-01,Employer,Dinar card,10,EUR,1.234,KWD,1.23,2025-02,,\n"
+        "Income,2025-03-01,Employer,Dinar card,10,EUR,1.234,KWD,1.234,2025-02,,\n"
+    ).encode()
+    file = UploadFile(file=BytesIO(content), filename="precision.csv")
+
+    # act
+    result = await upload(db=db_transaction, user_id=import_user_id, file=file)
+    await db_transaction.commit()
+
+    # assert
+    page = await get_rows(db=db, user_id=import_user_id, import_id=result.id, request=TransactionImportRowsRequest())
+    assert [(row.amount, row.to_amount, row.base_currency_amount) for row in page.items] == [
+        (Decimal("100"), Decimal("100"), None),
+        (Decimal("100.00"), Decimal("100.00"), None),
+        (None, None, None),
+        (Decimal("1.23"), Decimal("1.23"), None),
+        (None, None, None),
+        (Decimal("1.234"), Decimal("1.234"), None),
+        (None, None, None),
+        (None, None, None),
+        (Decimal("10"), Decimal("1.234"), Decimal("1.23")),
+        (Decimal("10"), Decimal("1.234"), None),
+    ]
+    assert [[(error.column, error.code, error.message) for error in row.errors] for row in page.items] == [
+        [],
+        [],
+        [(ImportColumn.AMOUNT, ImportRowErrorCode.AMOUNT_PRECISION, "Amount has more than 0 decimal places for JPY")],
+        [],
+        [(ImportColumn.AMOUNT, ImportRowErrorCode.AMOUNT_PRECISION, "Amount has more than 2 decimal places for EUR")],
+        [],
+        [(ImportColumn.AMOUNT, ImportRowErrorCode.AMOUNT_PRECISION, "Amount has more than 3 decimal places for KWD")],
+        [
+            (ImportColumn.AMOUNT, ImportRowErrorCode.AMOUNT_PRECISION, "Amount has more than 2 decimal places for EUR"),
+            (
+                ImportColumn.TO_AMOUNT,
+                ImportRowErrorCode.AMOUNT_PRECISION,
+                "To amount has more than 0 decimal places for JPY",
+            ),
+        ],
+        [],
+        [
+            (
+                ImportColumn.BASE_AMOUNT,
+                ImportRowErrorCode.AMOUNT_PRECISION,
+                "Base amount has more than 2 decimal places for USD",
+            )
+        ],
+    ]
 
 
 async def test_income_requires_to_amount_only_for_known_different_currencies(db, db_transaction, import_user_id):

@@ -16,12 +16,14 @@ from app.schemas.user.user import UserCreate
 from app.services.accounting.exchange_rate_service import exchange_rates_cache
 
 CURRENCIES: list[dict[str, str | int]] = [
-    {"code": "USD", "name": "US Dollar", "position": 1},
-    {"code": "EUR", "name": "Euro", "position": 2},
-    {"code": "RSD", "name": "Serbian Dinar", "position": 3},
-    {"code": "GEL", "name": "Georgian Lari", "position": 4},
-    {"code": "TRY", "name": "Turkish Lira", "position": 5},
-    {"code": "RUB", "name": "Russian Ruble", "position": 6},
+    {"code": "USD", "name": "US Dollar", "minor_units": 2, "position": 1},
+    {"code": "EUR", "name": "Euro", "minor_units": 2, "position": 2},
+    {"code": "RSD", "name": "Serbian Dinar", "minor_units": 2, "position": 3},
+    {"code": "GEL", "name": "Georgian Lari", "minor_units": 2, "position": 4},
+    {"code": "TRY", "name": "Turkish Lira", "minor_units": 2, "position": 5},
+    {"code": "RUB", "name": "Russian Ruble", "minor_units": 2, "position": 6},
+    {"code": "JPY", "name": "Japanese Yen", "minor_units": 0, "position": 7},
+    {"code": "KWD", "name": "Kuwaiti Dinar", "minor_units": 3, "position": 8},
 ]
 
 
@@ -88,7 +90,9 @@ def empty_exchange_rates_cache():
 @pytest_asyncio.fixture
 async def account_owner_id(db: AsyncSession) -> UUID:
     user: User = await user_crud.create(
-        db=db, obj_in=UserCreate(username="account-owner", registration_provider=ProviderType.TELEGRAM), commit=True
+        db=db,
+        obj_in=UserCreate(username="account-owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
     )
     await classification_crud.create_batch(
         db=db,

@@ -27,7 +27,12 @@ from app.services.accounting import account_service, summary_service
 
 async def test_get_summary_ok(db: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     other_user_id: UUID = uuid4()
 
     # The base balances of the three accounts, 1000.00 + 1000.00 + 5298.51
@@ -292,7 +297,12 @@ async def test_get_summary_ok(db: AsyncSession):
 
 async def test_get_summary_empty_month(db: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     await account_crud.create(
         db=db,
         obj_in={
@@ -327,9 +337,51 @@ async def test_get_summary_empty_month(db: AsyncSession):
     }
 
 
+@pytest.mark.parametrize(
+    ("base_currency", "expected_total_balance", "expected_zero"),
+    [("JPY", "300", "0"), ("USD", "300.80", "0.00"), ("KWD", "300.800", "0.000")],
+)
+async def test_get_summary_rounds_to_base_minor_units(
+    db: AsyncSession, base_currency: str, expected_total_balance: str, expected_zero: str
+):
+    # Arrange
+    # each balance is rounded before the sum, so the unrounded 300.801 never shows
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency=base_currency),
+        commit=True,
+    )
+    for name, base_balance in [("Euro card", Decimal("100.4005")), ("Dinar card", Decimal("200.4005"))]:
+        await account_crud.create(
+            db=db,
+            obj_in={
+                "kind": AccountKind.ASSET,
+                "user_id": user_db.id,
+                "name": name,
+                "currency": "EUR",
+                "balance": Decimal("100"),
+                "base_balance": base_balance,
+            },
+            commit=True,
+        )
+
+    # Act
+    summary: Summary = await summary_service.get_summary(db=db, user_id=user_db.id, month=date(2026, 10, 1))
+
+    # Assert
+    dumped: dict = summary.model_dump(mode="json")
+    assert dumped["total_balance"] == expected_total_balance
+    assert [dumped["earned"], dumped["spent"], dumped["left_over"]] == [expected_zero] * 3
+
+
 async def test_get_summary_spent_more_than_earned(db: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     account_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
@@ -395,7 +447,12 @@ async def test_get_summary_spent_more_than_earned(db: AsyncSession):
 
 async def test_get_summary_account_without_rate(db: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     await account_crud.create(
         db=db,
         obj_in={
@@ -431,7 +488,12 @@ async def test_get_summary_account_without_rate(db: AsyncSession):
 
 async def test_get_summary_money_accounts_only(db: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     await account_crud.create(
         db=db,
         obj_in={
@@ -479,7 +541,12 @@ async def test_get_summary_money_accounts_only(db: AsyncSession):
 
 async def test_get_summary_unvalued_spent_by_currency(db: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     eur_card_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
@@ -754,7 +821,12 @@ async def test_summary_partitions_income_costs_after_historical_reclassification
     db: AsyncSession, gross: str, changed_purpose: CategoryPurpose, deleted_category: bool
 ):
     # arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     wallet: AccountModel = await account_crud.create(
         db=db,
         obj_in=AccountCreate(user_id=user_id, kind=AccountKind.ASSET, name="Wallet", currency="USD"),

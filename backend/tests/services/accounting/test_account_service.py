@@ -233,6 +233,72 @@ async def test_get_account_ok(db: AsyncSession, account_owner_id: UUID):
 
 
 @pytest.mark.parametrize(
+    ("base_currency", "expected_base_currency_balance"),
+    [("JPY", "1047"), ("USD", "1046.57"), ("KWD", "1046.568")],
+)
+async def test_get_account_rounds_base_balance_to_base_minor_units(
+    db: AsyncSession, base_currency: str, expected_base_currency_balance: str
+):
+    # Arrange
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency=base_currency),
+        commit=True,
+    )
+    account_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in={
+            "kind": AccountKind.ASSET,
+            "user_id": user_db.id,
+            "name": "Euro card",
+            "currency": "EUR",
+            "balance": Decimal("900"),
+            "base_balance": Decimal("1046.5675"),
+        },
+        commit=True,
+    )
+
+    # Act
+    account: Account = await account_service.get_account(db=db, account_id=account_db.id, user_id=user_db.id)
+
+    # Assert
+    assert str(account.base_currency_balance) == expected_base_currency_balance
+
+
+@pytest.mark.parametrize(
+    ("base_currency", "expected_base_currency_balance"),
+    [("JPY", "1047"), ("USD", "1046.57"), ("KWD", "1046.568")],
+)
+async def test_get_accounts_rounds_base_balance_to_base_minor_units(
+    db: AsyncSession, base_currency: str, expected_base_currency_balance: str
+):
+    # Arrange
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency=base_currency),
+        commit=True,
+    )
+    await account_crud.create(
+        db=db,
+        obj_in={
+            "kind": AccountKind.ASSET,
+            "user_id": user_db.id,
+            "name": "Euro card",
+            "currency": "EUR",
+            "balance": Decimal("900"),
+            "base_balance": Decimal("1046.5675"),
+        },
+        commit=True,
+    )
+
+    # Act
+    accounts: Page[Account] = await account_service.get_accounts(db=db, request=AccountRequest(), user_id=user_db.id)
+
+    # Assert
+    assert [str(account.base_currency_balance) for account in accounts.items] == [expected_base_currency_balance]
+
+
+@pytest.mark.parametrize(
     ("balance_date", "balance", "base_currency_balance", "base_currency_rate"),
     [
         (date(2026, 3, 9), Decimal("0"), Decimal("0.00"), Decimal("0")),
@@ -248,7 +314,12 @@ async def test_get_account_on_date(
     base_currency_rate: Decimal,
 ):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
 
     # the account holds 250 EUR worth 360 USD: 100 EUR for 110 USD received on the 10th, 200 EUR for 250 USD on the
     # 11th, and an expense of 50 EUR on the 10th still waiting for a value
@@ -342,7 +413,12 @@ async def test_get_account_on_date_without_transaction(
     base_currency_rate: Decimal,
 ):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
 
     # the account holds 300 EUR worth 360 USD: an adjustment of 100 EUR for 110 USD on the 10th and an income of
     # 200 EUR for 250 USD on the 11th
@@ -412,7 +488,12 @@ async def test_get_account_on_date_without_transaction(
 
 async def test_get_account_on_date_category(db: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     wallet_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
@@ -486,7 +567,12 @@ async def test_get_account_deleted_category_or_income_source(
     db: AsyncSession, kind: AccountKind, balance_date: date | None
 ):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     account_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
@@ -1250,7 +1336,12 @@ async def test_delete_account_with_balance(db: AsyncSession, db_transaction: Asy
 # a zero balance with a base value left over is written off to the EQUITY account by an adjustment
 async def test_delete_account_writes_off_base_balance(db: AsyncSession, db_transaction: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     card_create_data: dict = {
         "user_id": user_id,
         "kind": AccountKind.ASSET,
@@ -1295,7 +1386,12 @@ async def test_delete_account_writes_off_base_balance(db: AsyncSession, db_trans
 
 async def test_delete_account_category_keeps_transactions(db: AsyncSession, db_transaction: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     wallet_create_data: dict = {
         "user_id": user_id,
         "kind": AccountKind.ASSET,
@@ -1497,7 +1593,12 @@ async def test_get_accounts_estimated_base_balance(db: AsyncSession, httpx_mock:
 @time_machine.travel(datetime(2026, 6, 15, 12, tzinfo=UTC), tick=False)
 async def test_get_accounts_recent_use_order(db: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     today: date = date(2026, 6, 15)
     wallet_db: AccountModel = await account_crud.create(
         db=db,
@@ -1611,7 +1712,12 @@ async def test_update_category_purpose_preserves_type_and_balances(
     db: AsyncSession, db_transaction: AsyncSession, change_purpose: bool
 ):
     # arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     category: AccountModel = await account_crud.create(
         db=db,
         obj_in=AccountCreate(
@@ -1682,7 +1788,12 @@ async def test_get_accounts_combines_purpose_with_other_filters(
     expected_names: list[str],
 ):
     # arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
     for name, stored_purpose, status_value in [
         ("Legacy", None, EntityStatusType.ACTIVE),
         ("Personal", CategoryPurpose.PERSONAL, EntityStatusType.ACTIVE),

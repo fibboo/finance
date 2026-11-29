@@ -14,7 +14,6 @@ from app.crud.user.external_user import external_user_crud
 from app.crud.user.user import user_crud
 from app.exceptions.conflict_409 import (
     BaseCurrencyAlreadySet,
-    BaseCurrencyNotSet,
     IdentityLinkedToAnotherUser,
     ProviderAlreadyLinked,
     UsernameAlreadyTaken,
@@ -24,7 +23,6 @@ from app.models.accounting.account import Account as AccountModel
 from app.models.user.user import User as UserModel
 from app.schemas.accounting.account import AccountKind
 from app.schemas.accounting.classification import ClassificationKind
-from app.schemas.base import CurrencyCode
 from app.schemas.error_response import ErrorCodeType
 from app.schemas.user.external_user import ExternalUserCreate, ProviderType
 from app.schemas.user.identity import ProviderIdentity
@@ -33,7 +31,6 @@ from app.services.user.user_service import (
     add_external_user,
     create_user,
     get_user,
-    get_user_base_currency,
     set_base_currency,
     set_username,
 )
@@ -455,37 +452,6 @@ async def test_get_user_not_found(db: AsyncSession):
 
     assert exc.value.status_code == status.HTTP_404_NOT_FOUND
     assert exc.value.error_code == ErrorCodeType.ENTITY_NOT_FOUND
-
-
-async def test_get_user_base_currency(db: AsyncSession):
-    # Arrange
-    user_create_data: UserCreate = UserCreate(
-        username="test", registration_provider=ProviderType.TELEGRAM, base_currency="USD"
-    )
-    user_db: UserModel = await user_crud.create(db=db, obj_in=user_create_data, commit=True)
-    await db.commit()
-
-    # Act
-    base_currency: CurrencyCode = await get_user_base_currency(db=db, user_id=user_db.id)
-
-    # Assert
-    assert base_currency == "USD"
-
-
-async def test_get_user_base_currency_not_set(db: AsyncSession, db_transaction: AsyncSession):
-    # Arrange
-    user_create = UserCreate(username="test", registration_provider=ProviderType.TELEGRAM)
-    user_db: UserModel = await user_crud.create(db=db, obj_in=user_create, commit=True)
-
-    # Act / Assert
-    with pytest.raises(BaseCurrencyNotSet) as exc:
-        await get_user_base_currency(db=db_transaction, user_id=user_db.id)
-
-    await db_transaction.rollback()
-
-    assert exc.value.status_code == status.HTTP_409_CONFLICT
-    assert exc.value.error_code == ErrorCodeType.BASE_CURRENCY_NOT_SET
-    assert exc.value.log_level == LogLevelType.INFO
 
 
 @pytest.mark.parametrize(

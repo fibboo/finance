@@ -21,6 +21,7 @@ from app.exceptions.forbidden_403 import (
 from app.exceptions.not_fount_404 import EntityNotFound
 from app.exceptions.unprocessable_422 import (
     AccountKindMismatch,
+    AmountPrecisionExceeded,
     BaseCurrencyAmountNotAllowed,
     FieldNotAllowed,
     FieldRequired,
@@ -101,7 +102,7 @@ async def test_create_expense_ok(db: AsyncSession, db_transaction: AsyncSession)
         (category_db.id, Decimal("111"), "RSD", Decimal("1")),
     ]
     assert transaction.postings[0].account.balance == Decimal("-1") != account_balance_before
-    assert transaction.postings[0].account.base_currency_balance == Decimal("-1")
+    assert transaction.postings[0].account.base_balance == Decimal("-1")
     assert transaction.postings[0].account.base_currency_rate == Decimal("1")
     assert transaction.postings[1].account.kind == AccountKind.EXPENSE
     assert transaction.location.id == location_db.id
@@ -1636,7 +1637,7 @@ async def test_create_expense_back_dated_takes_rate_of_its_date(db: AsyncSession
         (category_db.id, Decimal("50"), Decimal("50")),
     ]
     assert transaction.postings[0].account.balance == Decimal("150")
-    assert transaction.postings[0].account.base_currency_balance == Decimal("350")
+    assert transaction.postings[0].account.base_balance == Decimal("350")
 
     account = (
         await db.execute(
@@ -1733,7 +1734,7 @@ async def test_create_expense_back_dated_on_emptied_account_ok(db: AsyncSession,
     # Valued at the rate of January 10, 1.2 USD for 1 EUR
     assert transaction.base_currency_amount == Decimal("48")
     assert transaction.postings[0].account.balance == Decimal("-40")
-    assert transaction.postings[0].account.base_currency_balance == Decimal("-48")
+    assert transaction.postings[0].account.base_balance == Decimal("-48")
 
 
 async def test_delete_expense_revalues_later_expense(db: AsyncSession, db_transaction: AsyncSession):
@@ -1816,7 +1817,7 @@ async def test_delete_expense_revalues_later_expense(db: AsyncSession, db_transa
     # Assert
     assert transaction.status == EntityStatusType.DELETED
     assert transaction.postings[0].account.balance == Decimal("150")
-    assert transaction.postings[0].account.base_currency_balance == Decimal("300")
+    assert transaction.postings[0].account.base_balance == Decimal("300")
 
     # Without the first expense the later one is valued 400 * 50 / 200
     later_expense_amount = (
@@ -2032,7 +2033,7 @@ async def test_update_expense_revalues_later_expense(db: AsyncSession, db_transa
     # Moved after the second income, the expense is valued at 400 / 200 and so is the later one, at 300 / 150
     assert transaction.base_currency_amount == Decimal("100")
     assert transaction.postings[0].account.balance == Decimal("100")
-    assert transaction.postings[0].account.base_currency_balance == Decimal("200")
+    assert transaction.postings[0].account.base_balance == Decimal("200")
 
     later_expense_amount = (
         await db.execute(select(TransactionModel.base_currency_amount).where(TransactionModel.id == expenses_db[1].id))
@@ -2243,7 +2244,7 @@ async def test_update_expense_after_income_drops_valued_date(db: AsyncSession, d
     # Moved after the income, the expense takes the rate of 1.1 on its own date
     assert transaction.base_currency_amount == Decimal("22")
     assert transaction.postings[0].account.balance == Decimal("80")
-    assert transaction.postings[0].account.base_currency_balance == Decimal("88")
+    assert transaction.postings[0].account.base_balance == Decimal("88")
 
     valued_on: date | None = await db.scalar(
         select(TransactionModel.valued_on).where(TransactionModel.id == expense_db.id)
@@ -2449,3 +2450,108 @@ async def test_update_expense_to_other_account_revalues_later_expense_of_old_acc
     new_account_db_after: AccountModel = await account_crud.get(db=db, id=new_account_db.id)
     await db.refresh(new_account_db_after)
     assert (new_account_db_after.balance, new_account_db_after.base_balance) == (Decimal("50"), Decimal("60"))
+
+
+@pytest.mark.parametrize(
+    ("source_amount", "destination_amount"),
+    [(Decimal("100"), Decimal("1.234")), (Decimal("100.00"), Decimal("1.230"))],
+    ids=["exact_digits", "trailing_zeros"],
+)
+async def test_create_expense_amounts_within_currency_digits_ok(
+    db: AsyncSession, db_transaction: AsyncSession, source_amount: Decimal, destination_amount: Decimal
+):
+    # Arrange
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="test", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    account_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in={"kind": AccountKind.ASSET, "user_id": user_db.id, "name": "Yen card", "currency": "JPY"},
+        commit=True,
+    )
+    category_db: AccountModel = await account_crud.create(
+        db=db, obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.EXPENSE, name="Food"), commit=True
+    )
+    location_db: LocationModel = await location_crud.create(
+        db=db, obj_in=LocationCreate(user_id=user_db.id, name="Some shop"), commit=True
+    )
+    expense_create_data: MovementRequest = MovementRequest(
+        transaction_date=date(2025, 2, 10),
+        source_amount=source_amount,
+        source_currency="JPY",
+        destination_amount=destination_amount,
+        destination_currency="KWD",
+        from_account_id=account_db.id,
+        to_account_id=category_db.id,
+        location_id=location_db.id,
+    )
+
+    # Act
+    transaction_processor: TransactionProcessor = factory.get_processor(
+        db=db_transaction, user_id=user_db.id, transaction_type=TransactionType.EXPENSE
+    )
+    transaction: Transaction = await transaction_processor.create(data=expense_create_data)
+    await db_transaction.commit()
+
+    # Assert
+    assert [(posting.amount, posting.currency) for posting in transaction.postings] == [
+        (-source_amount, "JPY"),
+        (destination_amount, "KWD"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("source_amount", "destination_amount", "message"),
+    [
+        (Decimal("100.5"), Decimal("1.234"), "source_amount has more than 0 decimal places for JPY"),
+        (Decimal("100"), Decimal("1.2345"), "destination_amount has more than 3 decimal places for KWD"),
+    ],
+    ids=["source_amount", "destination_amount"],
+)
+async def test_create_expense_amount_precision_exceeded(
+    db: AsyncSession, db_transaction: AsyncSession, source_amount: Decimal, destination_amount: Decimal, message: str
+):
+    # Arrange
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="test", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    account_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in={"kind": AccountKind.ASSET, "user_id": user_db.id, "name": "Yen card", "currency": "JPY"},
+        commit=True,
+    )
+    category_db: AccountModel = await account_crud.create(
+        db=db, obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.EXPENSE, name="Food"), commit=True
+    )
+    location_db: LocationModel = await location_crud.create(
+        db=db, obj_in=LocationCreate(user_id=user_db.id, name="Some shop"), commit=True
+    )
+    expense_create_data: MovementRequest = MovementRequest(
+        transaction_date=date(2025, 2, 10),
+        source_amount=source_amount,
+        source_currency="JPY",
+        destination_amount=destination_amount,
+        destination_currency="KWD",
+        from_account_id=account_db.id,
+        to_account_id=category_db.id,
+        location_id=location_db.id,
+    )
+    transaction_processor: TransactionProcessor = factory.get_processor(
+        db=db_transaction, user_id=user_db.id, transaction_type=TransactionType.EXPENSE
+    )
+
+    # Act / Assert
+    with pytest.raises(AmountPrecisionExceeded) as exc:
+        await transaction_processor.create(data=expense_create_data)
+
+    await db_transaction.rollback()
+
+    assert exc.value.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert exc.value.error_code == ErrorCodeType.AMOUNT_PRECISION
+    assert exc.value.message == message
+    transactions: list[TransactionModel] = (await db.scalars(select(TransactionModel))).all()
+    assert transactions == []

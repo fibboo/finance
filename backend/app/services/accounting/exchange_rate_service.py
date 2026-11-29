@@ -71,11 +71,15 @@ async def get_base_currency_rates(*, db: AsyncSession, user_id: UUID) -> dict[Cu
 
 
 def get_estimate(
-    *, amount: Decimal, currency: CurrencyCode, base_currency_rates: dict[CurrencyCode, Decimal]
+    *,
+    amount: Decimal,
+    currency: CurrencyCode,
+    base_currency_rates: dict[CurrencyCode, Decimal],
+    base_minor_units: int,
 ) -> Decimal | None:
     base_currency_rate: Decimal | None = base_currency_rates.get(currency)
     if base_currency_rate is None:
         return None
 
-    estimate: Decimal = utils.round_to_cents(amount=amount * base_currency_rate)
+    estimate: Decimal = utils.round_to_minor_units(amount=amount * base_currency_rate, minor_units=base_minor_units)
     return estimate

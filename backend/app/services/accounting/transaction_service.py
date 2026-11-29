@@ -11,24 +11,30 @@ from app.exceptions.not_fount_404 import EntityNotFound
 from app.models.accounting.account import Account as AccountModel
 from app.models.accounting.transaction import Transaction as TransactionModel
 from app.schemas.accounting.account import AdjustmentCreate, AdjustmentRequest
+from app.schemas.accounting.currency import Currency
 from app.schemas.accounting.posting import Posting
 from app.schemas.accounting.transaction import MovementRequest, Transaction, TransactionRequest, TransactionType
 from app.schemas.base import CurrencyCode
-from app.services.accounting import exchange_rate_service
+from app.services.accounting import currency_service, exchange_rate_service
 from app.services.accounting.transaction_processor import factory
 from app.services.accounting.transaction_processor.base import TransactionProcessor
 
 logger = get_logger(logger_name=__name__)
 
 
-def _add_estimates(*, transactions: list[Transaction], base_currency_rates: dict[CurrencyCode, Decimal]) -> None:
+def _add_estimates(
+    *, transactions: list[Transaction], base_currency_rates: dict[CurrencyCode, Decimal], base_minor_units: int
+) -> None:
     for transaction in transactions:
         if transaction.base_currency_amount is not None:
             continue
 
         debit: Posting = transaction.postings[0]
         debit_estimate: Decimal | None = exchange_rate_service.get_estimate(
-            amount=debit.amount, currency=debit.currency, base_currency_rates=base_currency_rates
+            amount=debit.amount,
+            currency=debit.currency,
+            base_currency_rates=base_currency_rates,
+            base_minor_units=base_minor_units,
         )
         if debit_estimate is None:
             continue
@@ -48,7 +54,12 @@ async def get_transactions(*, db: AsyncSession, request: TransactionRequest, use
         base_currency_rates: dict[CurrencyCode, Decimal] = await exchange_rate_service.get_base_currency_rates(
             db=db, user_id=user_id
         )
-        _add_estimates(transactions=transactions.items, base_currency_rates=base_currency_rates)
+        base_currency: Currency = await currency_service.get_base_currency(db=db, user_id=user_id)
+        _add_estimates(
+            transactions=transactions.items,
+            base_currency_rates=base_currency_rates,
+            base_minor_units=base_currency.minor_units,
+        )
 
     return transactions
 
@@ -68,7 +79,12 @@ async def get_transaction(*, db: AsyncSession, transaction_id: UUID, user_id: UU
         base_currency_rates: dict[CurrencyCode, Decimal] = await exchange_rate_service.get_base_currency_rates(
             db=db, user_id=user_id
         )
-        _add_estimates(transactions=[transaction], base_currency_rates=base_currency_rates)
+        base_currency: Currency = await currency_service.get_base_currency(db=db, user_id=user_id)
+        _add_estimates(
+            transactions=[transaction],
+            base_currency_rates=base_currency_rates,
+            base_minor_units=base_currency.minor_units,
+        )
 
     return transaction
 

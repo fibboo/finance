@@ -10,7 +10,6 @@ from app.crud.user.external_user import external_user_crud
 from app.crud.user.user import user_crud
 from app.exceptions.conflict_409 import (
     BaseCurrencyAlreadySet,
-    BaseCurrencyNotSet,
     IdentityLinkedToAnotherUser,
     IntegrityException,
     ProviderAlreadyLinked,
@@ -177,14 +176,3 @@ async def get_user(*, db: AsyncSession, user_id: UUID) -> User:
 
     user: User = User.model_validate(user_db)
     return user
-
-
-async def get_user_base_currency(*, db: AsyncSession, user_id: UUID) -> CurrencyCode:
-    user_db: UserModel | None = await user_crud.get_or_none(db=db, id=user_id)
-    if user_db is None:
-        raise EntityNotFound(entity=UserModel, search_params={"id": user_id}, logger=logger)
-
-    if user_db.base_currency is None:
-        raise BaseCurrencyNotSet(user_id=user_id, logger=logger)
-
-    return user_db.base_currency

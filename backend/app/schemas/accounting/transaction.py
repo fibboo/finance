@@ -14,7 +14,7 @@ from app.schemas.accounting.posting import Posting
 from app.schemas.base import CurrencyCode, EntityStatusType, RequestAmount, TransactionComment
 from app.utils import utils
 
-PositiveAmount: TypeAlias = Annotated[Decimal, Field(gt=Decimal("0"), decimal_places=2)]
+PositiveAmount: TypeAlias = Annotated[Decimal, Field(gt=Decimal("0"))]
 
 
 class TransactionType(str, Enum):
@@ -151,7 +151,7 @@ class TransactionRequest(Params):
         get_order_query_value(field=OrderFieldType.TRANSACTION_DATE, direction=OrderDirectionType.DESC)
     ]
 
-    base_currency_amount_from: Annotated[Decimal, Field(ge=Decimal("0"), decimal_places=2)] | None = None
+    base_currency_amount_from: Annotated[Decimal, Field(ge=Decimal("0"))] | None = None
     base_currency_amount_to: PositiveAmount | None = None
 
     date_from: date | None = None

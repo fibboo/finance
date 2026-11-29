@@ -41,6 +41,7 @@ from app.models.accounting.transaction_import import (
     TransactionImportRow as ImportRowModel,
 )
 from app.schemas.accounting.account import Account, AccountCreateRequest, AccountKind, AdjustmentCreate
+from app.schemas.accounting.currency import Currency
 from app.schemas.accounting.location import Location, LocationCreateRequest
 from app.schemas.accounting.transaction import MovementRequest, TRANSACTION_TYPE_LABELS, TransactionType
 from app.schemas.accounting.transaction_import import (
@@ -68,6 +69,7 @@ from app.schemas.base import CurrencyCode
 from app.schemas.error_response import ErrorCodeType
 from app.services.accounting import (
     account_service,
+    currency_service,
     exchange_rate_service,
     ledger_service,
     location_service,
@@ -78,7 +80,6 @@ from app.services.accounting.transaction_import_matching import EntityIdentity, 
 from app.services.accounting.transaction_import_reader import CellValue, ImportFileRows, RawRow
 from app.services.accounting.transaction_processor import factory
 from app.services.accounting.transaction_processor.base import TransactionProcessor
-from app.services.user import user_service
 from app.utils import utils
 
 logger = get_logger(logger_name=__name__)
@@ -156,8 +157,13 @@ async def upload(*, db: AsyncSession, user_id: UUID, file: UploadFile) -> Transa
     file_rows: ImportFileRows = await run_in_threadpool(
         transaction_import_reader.read_rows, file_format=file_format, content=content
     )
-    currencies: set[CurrencyCode] = {currency.code for currency in await currency_crud.get_currencies(db=db)}
-    rows: list[TransactionImportRow] = [_validate_row(row=row, currencies=currencies) for row in file_rows.rows]
+    base_currency: Currency = await currency_service.get_base_currency(db=db, user_id=user_id)
+    minor_units: dict[CurrencyCode, int] = {
+        currency.code: currency.minor_units for currency in await currency_crud.get_currencies(db=db)
+    }
+    rows: list[TransactionImportRow] = [
+        _validate_row(row=row, minor_units=minor_units, base_currency=base_currency.code) for row in file_rows.rows
+    ]
 
     await user_crud.get_locked_by_ids(db=db, ids=[user_id])
     open_import: ImportModel | None = await transaction_import_crud.get_open(
@@ -345,7 +351,7 @@ async def run_preview(*, import_id: UUID) -> None:
                 db=db, id=import_id, status=TransactionImportStatus.PREVIEWING
             )
             user_id: UUID = import_db.user_id
-            base_currency: CurrencyCode = await user_service.get_user_base_currency(db=db, user_id=user_id)
+            base_currency: Currency = await currency_service.get_base_currency(db=db, user_id=user_id)
             review: _ImportReview = await _review_import(db=db, import_db=import_db)
             await account_crud.lock_money_accounts(db=db, user_id=user_id)
             savepoint: AsyncSessionTransaction = await db.begin_nested()
@@ -363,6 +369,7 @@ async def run_preview(*, import_id: UUID) -> None:
             run=run,
             skipped_count=sum(row.is_kept is False for row in review.rows),
             base_currency_rates=base_currency_rates,
+            base_minor_units=base_currency.minor_units,
         )
         finished: dict[str, Any] = {
             "status": TransactionImportStatus.REVIEW,
@@ -438,7 +445,7 @@ async def run_apply(*, import_id: UUID) -> None:
                 return
 
             confirmed: StoredImportPreview = StoredImportPreview.model_validate(import_db.preview)
-            base_currency: CurrencyCode = await user_service.get_user_base_currency(db=db, user_id=user_id)
+            base_currency: Currency = await currency_service.get_base_currency(db=db, user_id=user_id)
             review: _ImportReview = await _review_import(db=db, import_db=import_db)
             skipped_count: int = sum(row.is_kept is False for row in review.rows)
             is_review_clean: bool = _is_review_clean(review=review)
@@ -450,7 +457,10 @@ async def run_apply(*, import_id: UUID) -> None:
                     db=db, user_id=user_id, review=review, base_currency=base_currency, import_id=import_id
                 )
                 ledger_preview: StoredImportPreview = _build_preview(
-                    run=run, skipped_count=skipped_count, base_currency_rates={}
+                    run=run,
+                    skipped_count=skipped_count,
+                    base_currency_rates={},
+                    base_minor_units=base_currency.minor_units,
                 )
                 is_confirmed = _is_confirmed(preview=ledger_preview, confirmed=confirmed)
                 if is_confirmed:
@@ -489,7 +499,10 @@ async def run_apply(*, import_id: UUID) -> None:
                     base_currency_rates = await exchange_rate_service.get_base_currency_rates(db=db, user_id=user_id)
 
             preview: StoredImportPreview = _build_preview(
-                run=run, skipped_count=skipped_count, base_currency_rates=base_currency_rates
+                run=run,
+                skipped_count=skipped_count,
+                base_currency_rates=base_currency_rates,
+                base_minor_units=base_currency.minor_units,
             )
             finished["preview"] = preview.model_dump(mode="json")
 
@@ -522,7 +535,7 @@ async def recover_interrupted() -> None:
 
 
 async def _write_import(
-    *, db: AsyncSession, user_id: UUID, review: _ImportReview, base_currency: CurrencyCode, import_id: UUID | None
+    *, db: AsyncSession, user_id: UUID, review: _ImportReview, base_currency: Currency, import_id: UUID | None
 ) -> _ImportRun:
     money_accounts_db: list[AccountModel] = [
         account_db
@@ -586,7 +599,7 @@ async def _write_import(
 
         try:
             request: MovementRequest | AdjustmentCreate = _build_request(
-                row=row, entity_ids=entity_ids, base_currency=base_currency
+                row=row, entity_ids=entity_ids, base_currency=base_currency.code
             )
         except ValidationError:
             row_errors[row.row_number] = [
@@ -625,7 +638,12 @@ async def _write_import(
     earliest_dates: dict[UUID, date] = ledger_service.get_earliest_account_dates(account_dates=account_dates)
     try:
         async with db.begin_nested():
-            await ledger_service.recalculate_accounts(db=db, account_dates=earliest_dates, base_currency=base_currency)
+            await ledger_service.recalculate_accounts(
+                db=db,
+                account_dates=earliest_dates,
+                base_currency=base_currency.code,
+                base_minor_units=base_currency.minor_units,
+            )
 
     except DeletedAccountTransactionForbidden as exc:
         import_errors.append(
@@ -739,15 +757,20 @@ def _build_request(
 
 
 def _build_preview(
-    *, run: _ImportRun, skipped_count: int, base_currency_rates: dict[CurrencyCode, Decimal]
+    *, run: _ImportRun, skipped_count: int, base_currency_rates: dict[CurrencyCode, Decimal], base_minor_units: int
 ) -> StoredImportPreview:
     balances: list[ImportBalanceChange] = []
     for balance in run.balances:
-        base_currency_balance_after: Decimal = utils.round_to_cents(amount=balance.base_balance_after)
+        base_currency_balance_after: Decimal = utils.round_to_minor_units(
+            amount=balance.base_balance_after, minor_units=base_minor_units
+        )
         estimated_base_balance_after: Decimal | None = None
         if balance.unvalued_amount is not None:
             estimate: Decimal | None = exchange_rate_service.get_estimate(
-                amount=balance.unvalued_amount, currency=balance.currency, base_currency_rates=base_currency_rates
+                amount=balance.unvalued_amount,
+                currency=balance.currency,
+                base_currency_rates=base_currency_rates,
+                base_minor_units=base_minor_units,
             )
             if estimate is not None:
                 estimated_base_balance_after = base_currency_balance_after + estimate
@@ -761,7 +784,9 @@ def _build_preview(
                 balance_before=balance.balance_before,
                 balance_change=balance.balance_after - balance.balance_before,
                 balance_after=balance.balance_after,
-                base_currency_balance_before=utils.round_to_cents(amount=balance.base_balance_before),
+                base_currency_balance_before=utils.round_to_minor_units(
+                    amount=balance.base_balance_before, minor_units=base_minor_units
+                ),
                 base_currency_balance_after=base_currency_balance_after,
                 estimated_base_balance_after=estimated_base_balance_after,
             )
@@ -1037,7 +1062,9 @@ def _is_duplicate(*, row: TransactionImportRow) -> bool:
     return result
 
 
-def _validate_row(*, row: RawRow, currencies: set[CurrencyCode]) -> TransactionImportRow:
+def _validate_row(
+    *, row: RawRow, minor_units: dict[CurrencyCode, int], base_currency: CurrencyCode
+) -> TransactionImportRow:
     type_cell = row.cells.get(ImportColumn.TYPE)
     transaction_type: TransactionType | None = None
     if type_cell is not None and isinstance(type_cell.value, str) and not type_cell.is_formula:
@@ -1098,7 +1125,7 @@ def _validate_row(*, row: RawRow, currencies: set[CurrencyCode]) -> TransactionI
             is_signed: bool = transaction_type == TransactionType.ADJUSTMENT and column == ImportColumn.AMOUNT
             parsed, error = _parse_amount(column=column, text=amount_text, is_signed=is_signed)
         elif column in (ImportColumn.CURRENCY, ImportColumn.TO_CURRENCY):
-            if text.upper() in currencies:
+            if text.upper() in minor_units:
                 parsed = text.upper()
             else:
                 error = ImportRowError(
@@ -1116,6 +1143,30 @@ def _validate_row(*, row: RawRow, currencies: set[CurrencyCode]) -> TransactionI
 
     if transaction_type == TransactionType.EXPENSE and ImportColumn.TO_CURRENCY in blank_columns:
         values["to_currency"] = values["currency"]
+
+    amount_currencies: dict[ImportColumn, CurrencyCode | None] = {
+        ImportColumn.AMOUNT: values["currency"],
+        ImportColumn.TO_AMOUNT: values["to_currency"],
+        ImportColumn.BASE_AMOUNT: base_currency,
+    }
+    for column, currency in amount_currencies.items():
+        amount: Decimal | None = values[_COLUMN_FIELDS[column]]
+        if amount is None or currency is None or column in errors_by_column:
+            continue
+
+        currency_minor_units: int = minor_units[currency]
+        is_within_precision: bool = currency_service.is_within_minor_units(
+            amount=amount, minor_units=currency_minor_units
+        )
+        if not is_within_precision:
+            header: str = IMPORT_COLUMN_HEADERS[column]
+            values[_COLUMN_FIELDS[column]] = None
+            errors_by_column[column] = ImportRowError(
+                column=column,
+                code=ImportRowErrorCode.AMOUNT_PRECISION,
+                message=f"{header} has more than {currency_minor_units} decimal places for {currency}",
+                correction=None,
+            )
 
     if ImportColumn.TO_AMOUNT in blank_columns:
         if transaction_type == TransactionType.EXPENSE:
@@ -1176,9 +1227,6 @@ def _parse_amount(*, column: ImportColumn, text: str, is_signed: bool) -> tuple[
         code = ImportRowErrorCode.INVALID_AMOUNT
         if "," in text:
             message = f"{header} has an ambiguous comma or grouping separator"
-    elif len(text.partition(".")[2]) > 2:
-        code = ImportRowErrorCode.AMOUNT_PRECISION
-        message = f"{header} has more than two decimal places"
     else:
         parsed = Decimal(text)
         if parsed == 0 or not is_signed and parsed < 0:

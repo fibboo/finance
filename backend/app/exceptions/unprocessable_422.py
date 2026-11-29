@@ -157,6 +157,19 @@ class DestinationAmountNotAllowed(UnprocessableException):
         )
 
 
+class AmountPrecisionExceeded(UnprocessableException):
+    def __init__(
+        self, *, field: str, amount: Decimal, currency: CurrencyCode, minor_units: int, logger: logging.Logger
+    ):
+        message: str = f"{field} has more than {minor_units} decimal places for {currency}"
+        super().__init__(
+            message=message,
+            log_message=f"{message}: {amount}",
+            logger=logger,
+            error_code=ErrorCodeType.AMOUNT_PRECISION,
+        )
+
+
 class AccountClassificationNotAllowed(UnprocessableException):
     def __init__(self, *, account_kind: AccountKind, logger: logging.Logger):
         super().__init__(
