@@ -43,6 +43,7 @@ type AccountDetailsProps = Readonly<{
   onEdit: () => void;
   onDeleted: () => void;
   onStatusChanged: () => void;
+  onRestored: (neighbourLinkId: string | undefined) => void;
   onRestoreNameTaken: () => void;
   onClose: () => void;
   onChoose: () => void;
@@ -65,6 +66,7 @@ export function AccountDetails({
   onEdit,
   onDeleted,
   onStatusChanged,
+  onRestored,
   onRestoreNameTaken,
   onClose,
   onChoose,
@@ -87,7 +89,7 @@ export function AccountDetails({
         key={account.id}
         accountId={account.id}
         relatedQueryKeys={relatedQueryKeys}
-        onRestored={onStatusChanged}
+        onRestored={onRestored}
         onNameTaken={onRestoreNameTaken}
       />
     ) : (

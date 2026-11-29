@@ -105,17 +105,17 @@ export function DeleteAccount({
           onConfirm={() => {
             const neighbourLinkId = readNeighbourAccountLinkId(account.id);
             mutate(account.id, {
-              onSuccess: () => {
+              onSuccess: (deletedAccount) => {
                 setIsConfirming(false);
                 if (!isMoneyAccountKind(account.kind)) {
                   return;
                 }
 
                 onDeleted();
-                queryClient.removeQueries({
-                  queryKey: accountQueries.detail(account.id).queryKey,
-                  exact: true,
-                });
+                queryClient.setQueryData(
+                  accountQueries.detail(account.id).queryKey,
+                  deletedAccount,
+                );
                 focusReturnTarget(neighbourLinkId ?? ACCOUNT_SEARCH_FIELD_ID);
               },
               onError: closeConfirmation,

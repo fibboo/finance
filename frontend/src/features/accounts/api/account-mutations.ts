@@ -89,16 +89,20 @@ export const accountMutations = {
       onSuccess: async (deletedAccount, accountId, _onMutateResult, { client }) => {
         const deletedDetailKey = accountQueries.detail(accountId).queryKey;
         const deletedDetailHash = hashKey(deletedDetailKey);
-        const isDetailKept = !isMoneyAccountKind(deletedAccount.kind);
+        const isDetailRefetched = !isMoneyAccountKind(deletedAccount.kind);
         await Promise.all([
           client.invalidateQueries({
             queryKey: accountQueries.all().queryKey,
-            predicate: (query) => isDetailKept || query.queryHash !== deletedDetailHash,
+            predicate: (query) => isDetailRefetched || query.queryHash !== deletedDetailHash,
           }),
           ...relatedQueryKeys.map((queryKey) => client.invalidateQueries({ queryKey })),
         ]);
-        if (!isDetailKept) {
-          client.removeQueries({ queryKey: deletedDetailKey, exact: true, type: 'inactive' });
+        if (!isDetailRefetched) {
+          await client.invalidateQueries({
+            queryKey: deletedDetailKey,
+            exact: true,
+            refetchType: 'none',
+          });
         }
       },
       onError: (_error, _accountId, _onMutateResult, { client }) =>

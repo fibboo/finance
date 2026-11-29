@@ -5,7 +5,7 @@ import type { components } from '@/lib/api-schema';
 
 type EntityStatus = components['schemas']['EntityStatusType'];
 
-export type CatalogPage = 'categories' | 'income_sources' | 'locations';
+export type CatalogPage = 'accounts' | 'categories' | 'income_sources' | 'locations';
 
 const DELETED_PARAM = 'deleted';
 const DELETED_ON = 'on';

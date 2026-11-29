@@ -8,10 +8,19 @@ import {
   CatalogTransactions,
 } from '@/app/catalog-transactions';
 import { SelectedAccountDetails } from '@/app/selected-account-details';
+import { ACCOUNTS_ICON_PATH } from '@/app/sections';
 import { readTransactionsLink } from '@/app/transactions-link';
 import { useBaseCurrency } from '@/app/use-base-currency';
 import { CatalogFilters } from '@/components/catalog-list/catalog-filters';
 import { readCatalogSearch, writeCatalogSearch } from '@/components/catalog-list/catalog-search';
+import {
+  readIsDeletedShown,
+  readListedStatuses,
+  storeIsDeletedShown,
+  useStoredIsDeletedShown,
+  writeIsDeletedShown,
+} from '@/components/catalog-list/deleted-filter';
+import { NoEntries } from '@/components/catalog-list/no-entries';
 import { NoMatchingEntries } from '@/components/catalog-list/no-matching-entries';
 import { NewButton } from '@/components/new-button/new-button';
 import { Page } from '@/components/page/page';
@@ -66,6 +75,8 @@ export function Component() {
     param: 'account_type',
     classifications,
   });
+  const isStoredDeletedShown = useStoredIsDeletedShown('accounts');
+  const isDeletedShown = readIsDeletedShown({ searchParams, isStoredDeletedShown });
   const accountQuery = {
     size: ACCOUNT_PAGE_SIZE,
     kinds: [...MONEY_ACCOUNT_KINDS],
@@ -78,13 +89,15 @@ export function Component() {
   const { data: accountPage } = useQuery({
     ...accountQueries.list({
       ...accountQuery,
+      statuses: readListedStatuses(isDeletedShown),
       ...(searchTerm !== undefined && { search_term: searchTerm }),
       ...(classificationIds.length > 0 && { classification_ids: [...classificationIds] }),
     }),
     throwOnError: isThrownWithoutData,
   });
-  const isNothingMatched =
-    (searchTerm !== undefined || classificationIds.length > 0) && accountPage?.items.length === 0;
+  const isFiltered = searchTerm !== undefined || classificationIds.length > 0;
+  const isNothingMatched = isFiltered && accountPage?.items.length === 0;
+  const hasNoDeletedAccounts = isDeletedShown && !isFiltered && accountPage?.items.length === 0;
   const topAccountId = accountPage?.items[0]?.id;
   const listedAccounts = isNothingMatched ? [] : (accountPage?.items ?? []);
   const selectedAccountId = readSelectedAccountId(searchParams);
@@ -145,17 +158,31 @@ export function Component() {
       {baseCurrency !== undefined && (
         <div className={isWideDesktop ? styles['accountsWithTransactions'] : styles['accounts']}>
           <div className={isWideDesktop ? styles['list'] : styles['plainList']}>
-            {hasTypeFilters && (
-              <CatalogFilters
-                segment={{
-                  kind: 'shown',
-                  legend: 'Account type',
-                  options: classifications.map(({ id, name }) => ({ key: id, label: name })),
-                  chosenKeys: classificationIds,
-                  onChoose: selectClassifications,
-                }}
-              />
-            )}
+            <CatalogFilters
+              segment={
+                hasTypeFilters
+                  ? {
+                      kind: 'shown',
+                      legend: 'Account type',
+                      options: classifications.map(({ id, name }) => ({ key: id, label: name })),
+                      chosenKeys: classificationIds,
+                      onChoose: selectClassifications,
+                    }
+                  : undefined
+              }
+              isDeletedShown={isDeletedShown}
+              onDeletedShownChange={(nextIsDeletedShown) => {
+                setSearchParams(
+                  writeIsDeletedShown({
+                    searchParams: listSearchParams,
+                    isStoredDeletedShown,
+                    isDeletedShown: nextIsDeletedShown,
+                  }),
+                  { replace: true },
+                );
+                storeIsDeletedShown({ page: 'accounts', isDeletedShown: nextIsDeletedShown });
+              }}
+            />
             {isNothingMatched ? (
               <NoMatchingEntries
                 entityNames="accounts"
@@ -175,11 +202,16 @@ export function Component() {
                   );
                 }}
               />
+            ) : hasNoDeletedAccounts ? (
+              <NoEntries
+                iconPath={ACCOUNTS_ICON_PATH}
+                title="No deleted accounts"
+                text="Accounts you delete show up here."
+              />
             ) : (
               <AccountGroups
                 accounts={accountPage?.items}
                 classifications={classifications}
-                hasTypeFilters={hasTypeFilters}
                 topAccountId={topAccountId}
                 baseCurrency={baseCurrency}
                 listSearchParams={listSearchParams}
@@ -195,6 +227,7 @@ export function Component() {
                     ? undefined
                     : {
                         name: shownAccount.name,
+                        isDeleted: shownAccount.status === 'DELETED',
                         description: [
                           readClassificationLabel({
                             classifications,

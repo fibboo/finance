@@ -273,8 +273,9 @@ test('narrows the list to the accounts matching a term of at least 3 characters'
   expect(
     screen.getByRole('heading', { level: 1, name: 'Accounts, 2 accounts' }),
   ).toBeInTheDocument();
-  expect(searchTerms).toEqual([null, 'cre']);
-  expect(orders).toEqual(['recent_use', 'recent_use']);
+  // the header count and the active list are two requests until a term narrows the list
+  expect(searchTerms).toEqual([null, null, 'cre']);
+  expect(orders).toEqual(['recent_use', 'recent_use', 'recent_use']);
 });
 
 test('reads the term from the URL and clears it into a focused field when nothing matches', async () => {
@@ -563,6 +564,7 @@ test('keeps the focus on the rows while the arrow keys move through them and sho
   );
   render(<Component />);
   await screen.findByRole('link', { name: 'Wallet' });
+  await user.tab();
   await user.tab();
   await user.tab();
   await user.tab();
@@ -1476,5 +1478,282 @@ test('shows the list skeleton instead of the previous accounts while a search lo
   expect(screen.queryByText('No accounts match this search')).not.toBeInTheDocument();
   expect(
     screen.getByRole('heading', { level: 1, name: 'Accounts, 2 accounts' }),
+  ).toBeInTheDocument();
+});
+
+const deletedTravelCard = {
+  ...travelCard,
+  status: 'DELETED',
+} satisfies components['schemas']['Account'];
+
+const deletedSavings = {
+  ...wallet,
+  name: 'Savings',
+  id: '6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e90',
+  balance: '0',
+  base_currency_balance: '0',
+  status: 'DELETED',
+} satisfies components['schemas']['Account'];
+
+test('lists only the deleted accounts struck through with Deleted on, keeps the count of the active ones and stores the choice', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const requestedQueries: URLSearchParams[] = [];
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      requestedQueries.push(query);
+      const items = query.getAll('statuses').includes('DELETED')
+        ? [deletedTravelCard]
+        : [wallet, creditCard];
+      return HttpResponse.json({
+        items,
+        total: items.length,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']);
+    }),
+  );
+  const { router } = render(<Component />);
+  await screen.findByRole('link', { name: 'Wallet' });
+  expect(screen.getByRole('switch', { name: 'Deleted' })).not.toBeChecked();
+
+  // act
+  await user.click(screen.getByRole('switch', { name: 'Deleted' }));
+
+  // assert
+  const deletedLink = await screen.findByRole('link', { name: 'Travel card (deleted)' });
+  expect(within(deletedLink).getByText('Travel card').closest('s')).not.toBeNull();
+  expect(screen.queryByRole('link', { name: 'Wallet' })).not.toBeInTheDocument();
+  expect(
+    requestedQueries.some(
+      (query) =>
+        query.getAll('statuses').join() === 'DELETED' && query.getAll('kinds').join() === 'ASSET',
+    ),
+  ).toBe(true);
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'Accounts, 2 accounts' }),
+  ).toBeInTheDocument();
+  expect(new URLSearchParams(router.state.location.search).get('deleted')).toBe('on');
+  expect(localStorage.getItem('deleted-only:accounts')).toBe('on');
+});
+
+test('says that no account is deleted when Deleted was turned on on an earlier visit', async () => {
+  // arrange
+  localStorage.setItem('deleted-only:accounts', 'on');
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const items = new URL(request.url).searchParams.getAll('statuses').includes('DELETED')
+        ? []
+        : [wallet];
+      return HttpResponse.json({
+        items,
+        total: items.length,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']);
+    }),
+  );
+
+  // act
+  render(<Component />);
+
+  // assert
+  expect(await screen.findByText('No deleted accounts')).toBeInTheDocument();
+  expect(screen.getByText('Accounts you delete show up here.')).toBeInTheDocument();
+  expect(screen.getByRole('switch', { name: 'Deleted' })).toBeChecked();
+  expect(screen.queryByRole('link', { name: 'Wallet' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: 'Account details' })).not.toBeInTheDocument();
+});
+
+test('opens a deleted account with its balance and Restore, restores it and moves the focus to the next row', async () => {
+  // arrange
+  const user = userEvent.setup();
+  let deletedAccounts: components['schemas']['Account'][] = [deletedTravelCard, deletedSavings];
+  let restorePath: string | undefined;
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const items = new URL(request.url).searchParams.getAll('statuses').includes('DELETED')
+        ? deletedAccounts
+        : [wallet, creditCard];
+      return HttpResponse.json({
+        items,
+        total: items.length,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']);
+    }),
+    http.get(`http://localhost/api/accounting/accounts/${travelCard.id}`, () =>
+      HttpResponse.json(
+        deletedAccounts.includes(deletedTravelCard) ? deletedTravelCard : travelCard,
+      ),
+    ),
+    http.get(`http://localhost/api/accounting/accounts/${deletedSavings.id}`, () =>
+      HttpResponse.json(deletedSavings),
+    ),
+    http.post('http://localhost/api/accounting/accounts/:accountId/restore', ({ request }) => {
+      restorePath = new URL(request.url).pathname;
+      deletedAccounts = [deletedSavings];
+      return HttpResponse.json(travelCard);
+    }),
+  );
+  const { router } = render(<Component />, { initialEntries: ['/?deleted=on'] });
+  await user.click(await screen.findByRole('link', { name: 'Travel card (deleted)' }));
+  const details = await screen.findByRole('dialog', { name: 'Account details' });
+  const title = await within(details).findByRole('heading', { level: 2, name: 'Travel card' });
+  expect(within(title).getByText('Travel card').closest('s')).not.toBeNull();
+  expect(details).toHaveTextContent('Deleted');
+  expect(details).toHaveTextContent('$0.00');
+  expect(within(details).getByRole('link', { name: 'Transactions' })).toHaveAttribute(
+    'href',
+    `/transactions?account_ids=${travelCard.id}`,
+  );
+  expect(within(details).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  expect(within(details).queryByRole('button', { name: 'Delete account' })).not.toBeInTheDocument();
+
+  // act
+  await user.click(within(details).getByRole('button', { name: 'Restore' }));
+
+  // assert
+  await waitFor(() => {
+    expect(screen.queryByRole('link', { name: 'Travel card (deleted)' })).not.toBeInTheDocument();
+  });
+  expect(restorePath).toBe(`/api/accounting/accounts/${travelCard.id}/restore`);
+  expect(new URLSearchParams(router.state.location.search).has('account')).toBe(false);
+  await waitFor(() => {
+    expect(screen.getByRole('link', { name: 'Savings (deleted)' })).toHaveFocus();
+  });
+});
+
+test('opens Restore account when the name is taken and restores the account under a new name', async () => {
+  // arrange
+  const user = userEvent.setup();
+  let deletedAccounts: components['schemas']['Account'][] = [deletedTravelCard];
+  const restoreBodies: unknown[] = [];
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      const items = query.getAll('statuses').includes('DELETED')
+        ? deletedAccounts
+        : query.get('search_term') === 'travel card'
+          ? [{ ...travelCard, id: '9e0f1a2b-4e6a-4c7d-8e9f-5a1d9c3e3c50' }]
+          : query.has('search_term')
+            ? []
+            : [wallet, creditCard];
+      return HttpResponse.json({
+        items,
+        total: items.length,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']);
+    }),
+    http.get(`http://localhost/api/accounting/accounts/${travelCard.id}`, () =>
+      HttpResponse.json(deletedTravelCard),
+    ),
+    http.post(
+      `http://localhost/api/accounting/accounts/${travelCard.id}/restore`,
+      async ({ request }) => {
+        const body: unknown = await request.json();
+        restoreBodies.push(body);
+        if (restoreBodies.length === 1) {
+          return HttpResponse.json(
+            {
+              error_code: 'NAME_ALREADY_EXISTS',
+              message: 'This name is already taken',
+            } satisfies components['schemas']['ErrorResponse'],
+            { status: 409 },
+          );
+        }
+        deletedAccounts = [];
+        return HttpResponse.json({ ...travelCard, name: 'Travel card 2' });
+      },
+    ),
+  );
+  const { router } = render(<Component />, {
+    initialEntries: [`/?deleted=on&account=${travelCard.id}`],
+  });
+  const details = await screen.findByRole('dialog', { name: 'Account details' });
+  await within(details).findByRole('heading', { level: 2, name: 'Travel card' });
+
+  // act
+  await user.click(within(details).getByRole('button', { name: 'Restore' }));
+
+  // assert
+  const restoreForm = await screen.findByRole('form', { name: 'Restore account' });
+  const name = within(restoreForm).getByRole('textbox', { name: 'Name' });
+  expect(name).toHaveValue('Travel card');
+  await vi.waitFor(() => {
+    expect(name).toHaveAccessibleDescription('An active account already has this name');
+  });
+
+  // act
+  await user.clear(name);
+  await user.type(name, 'Travel card 2');
+  await vi.waitFor(() => {
+    expect(within(restoreForm).getByRole('button', { name: 'Restore account' })).toBeEnabled();
+  });
+  await user.click(within(restoreForm).getByRole('button', { name: 'Restore account' }));
+
+  // assert
+  await waitFor(() => {
+    expect(screen.queryByRole('form', { name: 'Restore account' })).not.toBeInTheDocument();
+  });
+  expect(restoreBodies).toEqual([{}, { name: 'Travel card 2' }]);
+  expect(new URLSearchParams(router.state.location.search).has('account')).toBe(false);
+  // the restored account was the only deleted one, so no row is left to take the focus
+  await waitFor(() => {
+    expect(screen.getByRole('searchbox', { name: 'Search accounts' })).toHaveFocus();
+  });
+  expect(await screen.findByText('No deleted accounts')).toBeInTheDocument();
+});
+
+test('shows a deleted account struck through with the Deleted badge and Restore above its transactions on a wide desktop', async () => {
+  // arrange
+  vi.stubGlobal('innerWidth', 1440);
+  serveAccountTransactions();
+  const deletedWallet = { ...wallet, status: 'DELETED' } satisfies components['schemas']['Account'];
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const items = new URL(request.url).searchParams.getAll('statuses').includes('DELETED')
+        ? [deletedWallet]
+        : [creditCard];
+      return HttpResponse.json({
+        items,
+        total: items.length,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']);
+    }),
+    http.get(`http://localhost/api/accounting/accounts/${wallet.id}`, () =>
+      HttpResponse.json(deletedWallet),
+    ),
+  );
+
+  // act
+  render(<Component />, { initialEntries: ['/?deleted=on'] });
+
+  // assert
+  const walletTransactions = await screen.findByRole('region', {
+    name: 'Transactions of Wallet',
+  });
+  const title = within(walletTransactions).getByRole('heading', { level: 2, name: 'Wallet' });
+  expect(within(title).getByText('Wallet').closest('s')).not.toBeNull();
+  expect(walletTransactions).toHaveTextContent('USD · recent transactionsDeleted');
+  expect(
+    await within(walletTransactions).findByRole('button', { name: 'Restore' }),
+  ).toBeInTheDocument();
+  expect(
+    within(walletTransactions).queryByRole('button', { name: 'Edit' }),
+  ).not.toBeInTheDocument();
+  expect(
+    await within(walletTransactions).findByRole('link', { name: 'Groceries' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'Accounts, 1 account' }),
   ).toBeInTheDocument();
 });
