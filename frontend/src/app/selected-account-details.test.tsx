@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { expect, test, vi } from 'vitest';
 
@@ -146,4 +147,53 @@ test('shows the account when its types fail to load', async () => {
   });
   expect(await screen.findByRole('heading', { level: 2, name: 'Savings' })).toBeInTheDocument();
   expect(await screen.findByText('USD')).toBeInTheDocument();
+});
+
+test('keeps a deleted money account opened from a transaction open after Restore and moves the focus to Transactions', async () => {
+  // arrange
+  const user = userEvent.setup();
+  let shownAccount: components['schemas']['Account'] = { ...account, status: 'DELETED' };
+  server.use(
+    http.get(`http://localhost/api/accounting/accounts/${account.id}`, () =>
+      HttpResponse.json(shownAccount),
+    ),
+    http.post(`http://localhost/api/accounting/accounts/${account.id}/restore`, () => {
+      shownAccount = account;
+      return HttpResponse.json(account);
+    }),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json({
+        currencies: [{ key: 'USD', label: 'US Dollar', minor_units: 2 }],
+        transaction_types: [],
+        transaction_orders: [],
+      } satisfies components['schemas']['AccountingDictionaries']),
+    ),
+  );
+  const { router } = render(
+    <SelectedAccountDetails
+      form="panel"
+      baseCurrency="USD"
+      accountCount={3}
+      shownAccount={{
+        kind: 'opened',
+        accountId: account.id,
+        back: { to: '/', label: 'Back to the transaction', returnFocusId: 'transaction-link' },
+      }}
+      isKeptOpenOnDesktop
+      isMoneyAccountOnly={false}
+    />,
+    { initialEntries: [`/?entry=account.${account.id}`] },
+  );
+  await screen.findByText('Deleted');
+
+  // act
+  await user.click(screen.getByRole('button', { name: 'Restore' }));
+
+  // assert
+  expect(await screen.findByRole('button', { name: 'Delete account' })).toBeInTheDocument();
+  expect(screen.queryByText('Deleted')).not.toBeInTheDocument();
+  expect(router.state.location.search).toBe(`?entry=account.${account.id}`);
+  await waitFor(() => {
+    expect(screen.getByRole('link', { name: 'Transactions' })).toHaveFocus();
+  });
 });

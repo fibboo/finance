@@ -26,7 +26,6 @@ const ACCOUNT_SKELETON_COUNT = 3;
 type AccountGroupsProps = Readonly<{
   accounts: readonly Account[] | undefined;
   classifications: readonly Classification[] | undefined;
-  hasTypeFilters?: boolean;
   topAccountId: string | undefined;
   baseCurrency: string;
   listSearchParams: URLSearchParams;
@@ -41,6 +40,7 @@ function readAccountClassName({
   const accountClassName = [
     styles['account'],
     Number(account.balance) < 0 ? styles['debtAccount'] : undefined,
+    account.status === 'DELETED' ? styles['deleted'] : undefined,
     isSelected ? styles['selected'] : undefined,
     isShownByDefault ? styles['shownByDefault'] : undefined,
   ]
@@ -52,7 +52,6 @@ function readAccountClassName({
 export function AccountGroups({
   accounts,
   classifications,
-  hasTypeFilters = false,
   topAccountId,
   baseCurrency,
   listSearchParams,
@@ -67,9 +66,7 @@ export function AccountGroups({
   const selectedAccountId = isParamIgnored ? undefined : readSelectedAccountId(searchParams);
   return (
     <section
-      className={[styles['accountGroups'], hasTypeFilters ? styles['withTypeFilters'] : undefined]
-        .filter(Boolean)
-        .join(' ')}
+      className={styles['accountGroups']}
       aria-label={accounts === undefined ? undefined : 'Account balances'}
       aria-busy={accounts === undefined}
     >
@@ -95,6 +92,7 @@ export function AccountGroups({
           {accounts.map((account) => {
             if (account.currency === null) return null;
             const hasDescription = account.description != null && account.description !== '';
+            const isDeleted = account.status === 'DELETED';
             const classificationLabel = readClassificationLabel({
               classifications,
               classificationId: account.classification_id,
@@ -125,12 +123,28 @@ export function AccountGroups({
                     }}
                     preventScrollReset
                     aria-current={account.id === selectedAccountId ? 'true' : undefined}
-                    aria-label={hasDescription ? account.name : undefined}
+                    aria-label={
+                      hasDescription
+                        ? isDeleted
+                          ? `${account.name} (deleted)`
+                          : account.name
+                        : undefined
+                    }
                     className={styles['name']}
                   >
-                    <span className={styles['nameLabel']}>{account.name}</span>
+                    {isDeleted ? (
+                      <s className={styles['nameLabel']}>{account.name}</s>
+                    ) : (
+                      <span className={styles['nameLabel']}>{account.name}</span>
+                    )}
                     {hasDescription && (
                       <span className={styles['description']}> {account.description}</span>
+                    )}
+                    {isDeleted && (
+                      <>
+                        {' '}
+                        <span className="visually-hidden">(deleted)</span>
+                      </>
                     )}
                   </Link>
                   <span className={styles['currency']}>

@@ -51,6 +51,21 @@
   white-space: nowrap;
 }
 
+.badge {
+  display: inline-block;
+  margin-inline-start: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+  background: var(--color-band);
+}
+
+.deletedName {
+  color: var(--color-muted);
+}
+
 .empty {
   min-height: max(100%, var(--size-empty-state-lg));
   margin: 0;

@@ -9,7 +9,7 @@ import type { AccountOptionChoices } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
 
 import { accountQueries } from '../api/account-queries';
-import { readAccountLinkId } from '../api/selected-account';
+import { type ListedAccountRow, readAccountLinkId } from '../api/selected-account';
 import { AccountActions } from './account-actions';
 import { AccountBalance } from './account-balance';
 import styles from './account-details.module.css';
@@ -43,6 +43,7 @@ type AccountDetailsProps = Readonly<{
   onEdit: () => void;
   onDeleted: () => void;
   onStatusChanged: () => void;
+  onRestored: (listedRow: ListedAccountRow | undefined) => void;
   onRestoreNameTaken: () => void;
   onClose: () => void;
   onChoose: () => void;
@@ -65,6 +66,7 @@ export function AccountDetails({
   onEdit,
   onDeleted,
   onStatusChanged,
+  onRestored,
   onRestoreNameTaken,
   onClose,
   onChoose,
@@ -87,7 +89,7 @@ export function AccountDetails({
         key={account.id}
         accountId={account.id}
         relatedQueryKeys={relatedQueryKeys}
-        onRestored={onStatusChanged}
+        onRestored={onRestored}
         onNameTaken={onRestoreNameTaken}
       />
     ) : (

@@ -411,6 +411,7 @@ export function Component() {
                 ? undefined
                 : {
                     name: shownCategory.name,
+                    isDeleted: shownCategory.status === 'DELETED',
                     description: [
                       'Category',
                       readClassificationLabel({

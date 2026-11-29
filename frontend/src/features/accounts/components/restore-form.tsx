@@ -17,7 +17,7 @@ import {
 
 type Account = components['schemas']['Account'];
 
-type RestoredEntityName = 'category' | 'income source';
+type RestoredEntityName = 'account' | 'category' | 'income source';
 
 type RestoreFormProps = Readonly<{
   account: Readonly<Account>;

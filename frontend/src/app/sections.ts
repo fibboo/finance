@@ -7,7 +7,7 @@ import { CATEGORY_ICON_PATH } from './category-icon';
 import { INCOME_SOURCE_ICON_PATH } from './income-source-icon';
 
 const HOME_ICON_PATH = 'M4 11 12 4l8 7v9h-5v-6H9v6H4z';
-const ACCOUNTS_ICON_PATH =
+export const ACCOUNTS_ICON_PATH =
   'M6 6h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3M3 10h18M16 14.5h2';
 
 type Section = Readonly<{ name: string; path: string; iconPath: string }>;

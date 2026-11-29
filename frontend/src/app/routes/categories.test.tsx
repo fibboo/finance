@@ -2106,3 +2106,42 @@ test('refreshes monthly net income when saving a changed category purpose', asyn
   await waitFor(() => expect(within(month).queryByText('$5,000.00')).not.toBeInTheDocument());
   expect(within(month).getAllByText('$4,850.00')).toHaveLength(2);
 });
+
+test('strikes the name of a deleted category and shows the Deleted badge above its transactions on a wide desktop', async () => {
+  // arrange
+  vi.stubGlobal('innerWidth', 1440);
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: [cigarettes],
+        total: 1,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+    http.get('http://localhost/api/accounting/transactions', () =>
+      HttpResponse.json({
+        items: [],
+        total: 0,
+        page: 1,
+        size: 15,
+        pages: 0,
+      } satisfies components['schemas']['Page_Transaction_']),
+    ),
+  );
+
+  // act
+  render(<Component />, { initialEntries: ['/categories?deleted=on'] });
+
+  // assert
+  const cigarettesTransactions = await screen.findByRole('region', {
+    name: 'Transactions of Cigarettes',
+  });
+  const title = within(cigarettesTransactions).getByRole('heading', {
+    level: 2,
+    name: 'Cigarettes',
+  });
+  expect(within(title).getByText('Cigarettes').closest('s')).not.toBeNull();
+  expect(cigarettesTransactions).toHaveTextContent('recent transactionsDeleted');
+});

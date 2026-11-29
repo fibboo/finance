@@ -302,3 +302,23 @@ test.each(['Shift', 'Control', 'Alt', 'Meta'])(
     expect(screen.queryByRole('link', { current: true })).not.toBeInTheDocument();
   },
 );
+
+test('strikes the name of a deleted account and names it deleted', () => {
+  // act
+  render(
+    <AccountGroups
+      accounts={[{ ...wallet, status: 'DELETED' }, savings]}
+      classifications={undefined}
+      topAccountId={wallet.id}
+      baseCurrency="USD"
+      listSearchParams={new URLSearchParams()}
+      isParamIgnored={false}
+    />,
+  );
+
+  // assert
+  const deletedLink = screen.getByRole('link', { name: 'Wallet (deleted)' });
+  expect(within(deletedLink).getByText('Wallet').closest('s')).not.toBeNull();
+  const activeLink = screen.getByRole('link', { name: 'Savings' });
+  expect(within(activeLink).getByText('Savings').closest('s')).toBeNull();
+});

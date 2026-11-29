@@ -288,6 +288,7 @@ export function Component() {
                 ? undefined
                 : {
                     name: shownLocation.name,
+                    isDeleted: shownLocation.status === 'DELETED',
                     description: ['Location', 'recent transactions'].join(
                       CATALOG_DESCRIPTION_SEPARATOR,
                     ),

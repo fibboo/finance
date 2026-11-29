@@ -3,11 +3,15 @@ import { useEffect, useId, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 
 import type { DetailsBack } from '@/components/details-panel/details-panel';
+import { focusReturnTarget } from '@/components/details-panel/focus-return';
 import { Sheet } from '@/components/sheet/sheet';
 
 import { accountQueries } from '@/features/accounts/api/account-queries';
+import { ACCOUNT_SEARCH_FIELD_ID } from '@/features/accounts/api/account-search';
 import {
+  type ListedAccountRow,
   readAccountLinkId,
+  readListedAccountRow,
   readSelectedAccountId,
   writeSelectedAccount,
 } from '@/features/accounts/api/selected-account';
@@ -41,6 +45,12 @@ const EDIT_SHEET_LABELS = {
   ASSET: 'Edit account',
   EXPENSE: 'Edit category',
   INCOME: 'Edit income source',
+} as const;
+
+const RESTORED_ENTITY_NAMES = {
+  ASSET: 'account',
+  EXPENSE: 'category',
+  INCOME: 'income source',
 } as const;
 
 type ShownAccount =
@@ -160,6 +170,7 @@ function SelectedAccount({
   const [searchParams, setSearchParams] = useSearchParams();
   const [editedAccountId, setEditedAccountId] = useState<string | undefined>(undefined);
   const [renamedAccountId, setRenamedAccountId] = useState<string | undefined>(undefined);
+  const [renamedListedRow, setRenamedListedRow] = useState<ListedAccountRow | undefined>(undefined);
   const transactionsLinkId = useId();
   const isDesktop = useIsDesktop();
   const isEditing = accountId !== undefined && editedAccountId === accountId;
@@ -236,6 +247,16 @@ function SelectedAccount({
     });
   }
 
+  function finishRestore(listedRow: ListedAccountRow | undefined) {
+    if (listedRow === undefined || isOpened) {
+      focusTransactionsLink();
+      return;
+    }
+
+    dropSelectedAccount({ isReplaced: true });
+    focusReturnTarget(listedRow.neighbourLinkId ?? ACCOUNT_SEARCH_FIELD_ID);
+  }
+
   return (
     <>
       <AccountDetails
@@ -261,8 +282,12 @@ function SelectedAccount({
           dropSelectedAccount({ isReplaced: true });
         }}
         onStatusChanged={focusTransactionsLink}
+        onRestored={finishRestore}
         onRestoreNameTaken={() => {
           setRenamedAccountId(accountId);
+          setRenamedListedRow(
+            accountId === undefined ? undefined : readListedAccountRow(accountId),
+          );
         }}
         onClose={() => {
           if (isOpened) {
@@ -301,25 +326,20 @@ function SelectedAccount({
             />
           </Sheet>
         )}
-      {isRenaming &&
-        account?.status === 'DELETED' &&
-        (account.kind === 'EXPENSE' || account.kind === 'INCOME') && (
-          <Sheet
-            label={account.kind === 'EXPENSE' ? 'Restore category' : 'Restore income source'}
-            onClose={closeRestoreForm}
-          >
-            <RestoreForm
-              account={account}
-              entityName={account.kind === 'EXPENSE' ? 'category' : 'income source'}
-              relatedQueryKeys={relatedQueryKeys}
-              onRestored={() => {
-                closeRestoreForm();
-                focusTransactionsLink();
-              }}
-              onBack={closeRestoreForm}
-            />
-          </Sheet>
-        )}
+      {isRenaming && account?.status === 'DELETED' && account.kind !== 'EQUITY' && (
+        <Sheet label={`Restore ${RESTORED_ENTITY_NAMES[account.kind]}`} onClose={closeRestoreForm}>
+          <RestoreForm
+            account={account}
+            entityName={RESTORED_ENTITY_NAMES[account.kind]}
+            relatedQueryKeys={relatedQueryKeys}
+            onRestored={() => {
+              closeRestoreForm();
+              finishRestore(renamedListedRow);
+            }}
+            onBack={closeRestoreForm}
+          />
+        </Sheet>
+      )}
     </>
   );
 }

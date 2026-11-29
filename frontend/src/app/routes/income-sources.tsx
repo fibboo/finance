@@ -286,6 +286,7 @@ export function Component() {
                 ? undefined
                 : {
                     name: shownIncomeSource.name,
+                    isDeleted: shownIncomeSource.status === 'DELETED',
                     description: ['Income source', 'recent transactions'].join(
                       CATALOG_DESCRIPTION_SEPARATOR,
                     ),
