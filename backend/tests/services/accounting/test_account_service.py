@@ -528,6 +528,8 @@ async def test_get_account_deleted_money_account(db: AsyncSession, balance_date:
             "name": "Old wallet",
             "currency": "EUR",
             "status": EntityStatusType.DELETED,
+            "balance": Decimal("100"),
+            "base_balance": Decimal("110"),
         },
         commit=True,
     )
@@ -543,9 +545,10 @@ async def test_get_account_deleted_money_account(db: AsyncSession, balance_date:
     assert account.name == "Old wallet"
     assert account.currency == "EUR"
     assert account.status == EntityStatusType.DELETED
-    assert account.balance == Decimal("0")
-    assert account.base_currency_balance == Decimal("0.00")
-    assert account.base_currency_rate == Decimal("0")
+    # the cached sums, with no posting after the date to take off them
+    assert account.balance == Decimal("100")
+    assert account.base_currency_balance == Decimal("110.00")
+    assert account.base_currency_rate == Decimal("0.9090909091")
     assert account.estimated_base_balance is None
 
 
