@@ -65,7 +65,7 @@ from app.schemas.accounting.transaction_import import (
     TransactionImportRowsRequest,
     TransactionImportStatus,
 )
-from app.schemas.base import CurrencyCode
+from app.schemas.base import AMOUNT_MAX_DIGITS, CurrencyCode
 from app.schemas.error_response import ErrorCodeType
 from app.services.accounting import (
     account_service,
@@ -1154,19 +1154,33 @@ def _validate_row(
         if amount is None or currency is None or column in errors_by_column:
             continue
 
+        header: str = IMPORT_COLUMN_HEADERS[column]
         currency_minor_units: int = minor_units[currency]
+        max_integer_digits: int = currency_service.get_max_integer_digits(minor_units=currency_minor_units)
         is_within_precision: bool = currency_service.is_within_minor_units(
             amount=amount, minor_units=currency_minor_units
         )
+        amount_error: ImportRowError | None = None
         if not is_within_precision:
-            header: str = IMPORT_COLUMN_HEADERS[column]
-            values[_COLUMN_FIELDS[column]] = None
-            errors_by_column[column] = ImportRowError(
+            amount_error = ImportRowError(
                 column=column,
                 code=ImportRowErrorCode.AMOUNT_PRECISION,
-                message=f"{header} has more than {currency_minor_units} decimal places for {currency}",
+                message=currency_service.get_amount_precision_message(
+                    field=header, currency=currency, minor_units=currency_minor_units
+                ),
                 correction=None,
             )
+        elif amount.adjusted() + 1 > max_integer_digits:
+            amount_error = ImportRowError(
+                column=column,
+                code=ImportRowErrorCode.INVALID_AMOUNT,
+                message=f"{header} has more than {max_integer_digits} integer digits for {currency}",
+                correction=None,
+            )
+
+        if amount_error is not None:
+            values[_COLUMN_FIELDS[column]] = None
+            errors_by_column[column] = amount_error
 
     if ImportColumn.TO_AMOUNT in blank_columns:
         if transaction_type == TransactionType.EXPENSE:
@@ -1223,7 +1237,9 @@ def _parse_amount(*, column: ImportColumn, text: str, is_signed: bool) -> tuple[
         code = ImportRowErrorCode.INVALID_AMOUNT
         message = f"{header} uses a comma as the decimal separator"
         correction = text.replace(",", ".")
-    elif _DECIMAL_TEXT.fullmatch(text) is None or len(text.lstrip("-").split(".", 1)[0].lstrip("0")) > 13:
+    elif (
+        _DECIMAL_TEXT.fullmatch(text) is None or len(text.lstrip("-").split(".", 1)[0].lstrip("0")) > AMOUNT_MAX_DIGITS
+    ):
         code = ImportRowErrorCode.INVALID_AMOUNT
         if "," in text:
             message = f"{header} has an ambiguous comma or grouping separator"

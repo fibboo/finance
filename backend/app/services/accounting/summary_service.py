@@ -9,12 +9,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.crud.accounting.account import account_crud
 from app.crud.accounting.posting import posting_crud
 from app.crud.accounting.transaction import transaction_crud
+from app.crud.user.user import user_crud
 from app.models.accounting.account import Account as AccountModel
+from app.models.user.user import User as UserModel
 from app.schemas.accounting.currency import Currency
 from app.schemas.accounting.summary import CurrencyAmount, CurrencyRate, Summary
 from app.schemas.base import CurrencyCode
 from app.services.accounting import account_service, currency_service, exchange_rate_service
 from app.utils import utils
+
+NO_BASE_CURRENCY_MINOR_UNITS: int = 2
 
 
 def _get_month_bounds(*, month: date) -> tuple[date, date]:
@@ -90,7 +94,12 @@ def _get_estimate_rates(
 async def get_summary(*, db: AsyncSession, user_id: UUID, month: date | None) -> Summary:
     month_date: date = datetime.now(UTC).date() if month is None else month
     first_day, last_day = _get_month_bounds(month=month_date)
-    base_currency: Currency = await currency_service.get_base_currency(db=db, user_id=user_id)
+    user_db: UserModel | None = await user_crud.get_or_none(db=db, id=user_id)
+    if user_db is None or user_db.base_currency is None:
+        base_minor_units: int = NO_BASE_CURRENCY_MINOR_UNITS
+    else:
+        base_currency: Currency = await currency_service.get_currency(db=db, code=user_db.base_currency)
+        base_minor_units: int = base_currency.minor_units
 
     accounts_db: list[AccountModel] = await account_crud.get_active_money_accounts(db=db, user_id=user_id)
     sums: Row = await transaction_crud.get_income_and_expense_sums(
@@ -101,10 +110,10 @@ async def get_summary(*, db: AsyncSession, user_id: UUID, month: date | None) ->
         db=db, user_id=user_id, date_from=first_day, date_to=last_day
     )
 
-    total_balance: Decimal = _get_total_balance(accounts_db=accounts_db, base_minor_units=base_currency.minor_units)
-    earned: Decimal = utils.round_to_minor_units(amount=sums.income, minor_units=base_currency.minor_units)
-    spent: Decimal = utils.round_to_minor_units(amount=sums.expense, minor_units=base_currency.minor_units)
-    income_costs: Decimal = utils.round_to_minor_units(amount=sums.income_costs, minor_units=base_currency.minor_units)
+    total_balance: Decimal = _get_total_balance(accounts_db=accounts_db, base_minor_units=base_minor_units)
+    earned: Decimal = utils.round_to_minor_units(amount=sums.income, minor_units=base_minor_units)
+    spent: Decimal = utils.round_to_minor_units(amount=sums.expense, minor_units=base_minor_units)
+    income_costs: Decimal = utils.round_to_minor_units(amount=sums.income_costs, minor_units=base_minor_units)
     unvalued_spent: list[CurrencyAmount] = [
         CurrencyAmount(currency=unvalued_sum.currency, amount=unvalued_sum.amount) for unvalued_sum in unvalued_sums
     ]
@@ -122,7 +131,7 @@ async def get_summary(*, db: AsyncSession, user_id: UUID, month: date | None) ->
         accounts_db=accounts_db,
         unvalued_sums=unvalued_account_sums,
         base_currency_rates=base_currency_rates,
-        base_minor_units=base_currency.minor_units,
+        base_minor_units=base_minor_units,
     )
     estimated_total_balance: Decimal | None = _get_estimated_total_balance(
         total_balance=total_balance, unvalued_estimates=unvalued_estimates
@@ -130,7 +139,7 @@ async def get_summary(*, db: AsyncSession, user_id: UUID, month: date | None) ->
     estimated_unvalued_spent: Decimal | None = _get_estimated_unvalued_spent(
         unvalued_spent=unvalued_spent,
         base_currency_rates=base_currency_rates,
-        base_minor_units=base_currency.minor_units,
+        base_minor_units=base_minor_units,
     )
     estimate_rates: list[CurrencyRate] = _get_estimate_rates(
         accounts_db=accounts_db,

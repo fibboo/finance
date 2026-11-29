@@ -1372,3 +1372,45 @@ async def test_create_income_base_currency_amount_precision_exceeded(db: AsyncSe
 
     assert exc.value.error_code == ErrorCodeType.AMOUNT_PRECISION
     assert exc.value.message == "base_currency_amount has more than 0 decimal places for JPY"
+
+
+async def test_create_income_base_currency_amount_not_allowed_before_precision(
+    db: AsyncSession, db_transaction: AsyncSession
+):
+    # Arrange
+    # the income is credited in JPY, the base currency, so a base_currency_amount is refused whatever its decimals
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="test", registration_provider=ProviderType.TELEGRAM, base_currency="JPY"),
+        commit=True,
+    )
+    account_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in=AccountCreate(kind=AccountKind.ASSET, user_id=user_db.id, name="Income JPY", currency="JPY"),
+        commit=True,
+    )
+    income_source_db: AccountModel = await account_crud.create(
+        db=db, obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.INCOME, name="Best Job"), commit=True
+    )
+    income_create_data: MovementRequest = MovementRequest(
+        transaction_date=date(2025, 2, 10),
+        source_amount=Decimal("1000"),
+        source_currency="JPY",
+        destination_amount=Decimal("1000"),
+        destination_currency="JPY",
+        base_currency_amount=Decimal("1000.5"),
+        to_account_id=account_db.id,
+        from_account_id=income_source_db.id,
+        income_period=date(2025, 1, 1),
+    )
+    transaction_processor: TransactionProcessor = factory.get_processor(
+        db=db_transaction, user_id=user_db.id, transaction_type=TransactionType.INCOME
+    )
+
+    # Act / Assert
+    with pytest.raises(BaseCurrencyAmountNotAllowed) as exc:
+        await transaction_processor.create(data=income_create_data)
+
+    await db_transaction.rollback()
+
+    assert exc.value.error_code == ErrorCodeType.BASE_CURRENCY_AMOUNT_NOT_ALLOWED

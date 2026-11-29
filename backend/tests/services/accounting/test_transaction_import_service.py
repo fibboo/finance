@@ -215,6 +215,38 @@ async def test_upload_checks_amount_precision_by_row_currency(db, db_transaction
     ]
 
 
+async def test_upload_checks_integer_digits_by_row_currency(db, db_transaction, import_user_id):
+    # arrange
+    # an amount takes at most 15 digits, so KWD with three decimals keeps 12 integer digits and EUR with two keeps 13
+    content = (
+        ",".join(IMPORT_COLUMN_HEADERS.values()) + "\n"
+        "Expense,2025-03-01,Dinar card,Groceries,999999999999.999,KWD,,,,,,\n"
+        "Expense,2025-03-01,Dinar card,Groceries,1000000000000.001,KWD,,,,,,\n"
+        "Expense,2025-03-01,Euro card,Groceries,9999999999999.99,EUR,,,,,,\n"
+        "Expense,2025-03-01,Euro card,Groceries,10000000000000,EUR,,,,,,\n"
+    ).encode()
+    file = UploadFile(file=BytesIO(content), filename="digits.csv")
+
+    # act
+    result = await upload(db=db_transaction, user_id=import_user_id, file=file)
+    await db_transaction.commit()
+
+    # assert
+    page = await get_rows(db=db, user_id=import_user_id, import_id=result.id, request=TransactionImportRowsRequest())
+    assert [row.amount for row in page.items] == [
+        Decimal("999999999999.999"),
+        None,
+        Decimal("9999999999999.99"),
+        None,
+    ]
+    assert [[(error.column, error.code, error.message) for error in row.errors] for row in page.items] == [
+        [],
+        [(ImportColumn.AMOUNT, ImportRowErrorCode.INVALID_AMOUNT, "Amount has more than 12 integer digits for KWD")],
+        [],
+        [(ImportColumn.AMOUNT, ImportRowErrorCode.INVALID_AMOUNT, "Amount has more than 13 integer digits for EUR")],
+    ]
+
+
 async def test_income_requires_to_amount_only_for_known_different_currencies(db, db_transaction, import_user_id):
     # arrange
     content = (

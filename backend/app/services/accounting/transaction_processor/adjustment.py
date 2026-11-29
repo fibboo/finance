@@ -68,6 +68,12 @@ class Adjustment(TransactionProcessor[AdjustmentCreate]):
                 base_minor_units=self.base_minor_units,
             )
         elif data.base_currency_amount is not None:
+            currency_service.validate_amount_precision(
+                field="base_currency_amount",
+                amount=data.base_currency_amount,
+                currency=self.base_currency,
+                minor_units=self.base_minor_units,
+            )
             base_currency_amount: Decimal = data.base_currency_amount
         else:
             raise NoAccountBaseCurrencyRate(account_id=account_db.id, logger=logger)
@@ -86,12 +92,6 @@ class Adjustment(TransactionProcessor[AdjustmentCreate]):
         account_currency: Currency = await currency_service.get_currency(db=self.db, code=account_db.currency)
         currency_service.validate_amount_precision(
             field="amount", amount=data.amount, currency=account_currency.code, minor_units=account_currency.minor_units
-        )
-        currency_service.validate_amount_precision(
-            field="base_currency_amount",
-            amount=data.base_currency_amount,
-            currency=self.base_currency,
-            minor_units=self.base_minor_units,
         )
 
         equity_account_db: AccountModel | None = await account_crud.get_or_none(

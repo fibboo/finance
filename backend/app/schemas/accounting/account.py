@@ -16,7 +16,14 @@ from pydantic import (
     StringConstraints,
 )
 
-from app.schemas.base import CurrencyCode, EntityStatusType, ListOrderType, RequestAmount, TransactionComment
+from app.schemas.base import (
+    AMOUNT_MAX_DIGITS,
+    CurrencyCode,
+    EntityStatusType,
+    ListOrderType,
+    RequestAmount,
+    TransactionComment,
+)
 from app.utils import utils
 
 
@@ -158,7 +165,7 @@ class AccountRequest(Params):
 class AdjustmentRequest(BaseModel):
     transaction_date: date
     comment: TransactionComment | None = None
-    amount: Annotated[Decimal, Field(max_digits=15)]
+    amount: Annotated[Decimal, Field(max_digits=AMOUNT_MAX_DIGITS)]
     base_currency_amount: RequestAmount | None = None
 
     @field_validator("amount")

@@ -1416,3 +1416,40 @@ async def test_create_adjustment_amount_precision_exceeded(
 
     assert exc.value.error_code == ErrorCodeType.AMOUNT_PRECISION
     assert exc.value.message == message
+
+
+async def test_create_adjustment_base_currency_amount_not_allowed_before_precision(
+    db: AsyncSession, db_transaction: AsyncSession
+):
+    # Arrange
+    # an account in the base currency has a rate, so a base_currency_amount is refused whatever its decimals
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="test", registration_provider=ProviderType.TELEGRAM, base_currency="JPY"),
+        commit=True,
+    )
+    await account_crud.create(
+        db=db, obj_in={"kind": AccountKind.EQUITY, "user_id": user_db.id, "name": "Adjustments"}, commit=True
+    )
+    account_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in={"kind": AccountKind.ASSET, "user_id": user_db.id, "name": "Yen wallet", "currency": "JPY"},
+        commit=True,
+    )
+    adjustment_create_data: AdjustmentCreate = AdjustmentCreate(
+        transaction_date=date(2025, 2, 10),
+        account_id=account_db.id,
+        amount=Decimal("100"),
+        base_currency_amount=Decimal("10.5"),
+    )
+    transaction_processor: TransactionProcessor = factory.get_processor(
+        db=db_transaction, user_id=user_db.id, transaction_type=TransactionType.ADJUSTMENT
+    )
+
+    # Act / Assert
+    with pytest.raises(BaseCurrencyAmountNotAllowed) as exc:
+        await transaction_processor.create(data=adjustment_create_data)
+
+    await db_transaction.rollback()
+
+    assert exc.value.error_code == ErrorCodeType.BASE_CURRENCY_AMOUNT_NOT_ALLOWED

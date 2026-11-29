@@ -13,7 +13,7 @@ from app.exceptions.unprocessable_422 import AmountPrecisionExceeded
 from app.models.accounting.currency import Currency as CurrencyModel
 from app.models.user.user import User as UserModel
 from app.schemas.accounting.currency import Currency, CurrencyItem
-from app.schemas.base import CurrencyCode
+from app.schemas.base import AMOUNT_MAX_DIGITS, CurrencyCode
 from app.utils import utils
 
 logger = get_logger(logger_name=__name__)
@@ -57,12 +57,21 @@ def is_within_minor_units(*, amount: Decimal, minor_units: int) -> bool:
     return is_within_precision
 
 
+def get_amount_precision_message(*, field: str, currency: CurrencyCode, minor_units: int) -> str:
+    message: str = f"{field} has more than {minor_units} decimal places for {currency}"
+    return message
+
+
+def get_max_integer_digits(*, minor_units: int) -> int:
+    max_integer_digits: int = AMOUNT_MAX_DIGITS - minor_units
+    return max_integer_digits
+
+
 def validate_amount_precision(*, field: str, amount: Decimal | None, currency: CurrencyCode, minor_units: int) -> None:
     if amount is None:
         return
 
     is_within_precision: bool = is_within_minor_units(amount=amount, minor_units=minor_units)
     if not is_within_precision:
-        raise AmountPrecisionExceeded(
-            field=field, amount=amount, currency=currency, minor_units=minor_units, logger=logger
-        )
+        message: str = get_amount_precision_message(field=field, currency=currency, minor_units=minor_units)
+        raise AmountPrecisionExceeded(message=message, amount=amount, logger=logger)

@@ -918,3 +918,29 @@ async def test_summary_partitions_income_costs_after_historical_reclassification
     assert summary.net_income == Decimal(gross) - expected_costs
     assert summary.left_over == Decimal(gross) - Decimal("2600.00")
     assert summary.total_balance == Decimal("0.00")
+
+
+async def test_get_summary_without_base_currency(db: AsyncSession):
+    # Arrange
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="newcomer", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+
+    # Act
+    summary: Summary = await summary_service.get_summary(db=db, user_id=user_db.id, month=date(2026, 10, 15))
+
+    # Assert
+    assert summary.model_dump(mode="json") == {
+        "month": "2026-10-01",
+        "total_balance": "0.00",
+        "estimated_total_balance": None,
+        "earned": "0.00",
+        "spent": "0.00",
+        "income_costs": "0.00",
+        "net_income": "0.00",
+        "personal_spending": "0.00",
+        "left_over": "0.00",
+        "unvalued_spent": [],
+        "estimated_unvalued_spent": None,
+        "estimate_rates": [],
+    }

@@ -119,7 +119,8 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
         currencies: list[CurrencyCode] = sorted({data.source_currency, data.destination_currency})
         return currencies
 
-    def _validate_amount_precision(self, *, data: T, currencies: dict[CurrencyCode, Currency]) -> None:
+    @staticmethod
+    def _validate_amount_precision(*, data: T, currencies: dict[CurrencyCode, Currency]) -> None:
         currency_service.validate_amount_precision(
             field="source_amount",
             amount=data.source_amount,
@@ -131,12 +132,6 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
             amount=data.destination_amount,
             currency=data.destination_currency,
             minor_units=currencies[data.destination_currency].minor_units,
-        )
-        currency_service.validate_amount_precision(
-            field="base_currency_amount",
-            amount=data.base_currency_amount,
-            currency=self.base_currency,
-            minor_units=self.base_minor_units,
         )
 
     @staticmethod
