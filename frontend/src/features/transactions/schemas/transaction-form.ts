@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { createAmountPattern, readSubmittedAmount } from '@/lib/amount-input';
+import { createAmountPattern, formatAmountExample, readSubmittedAmount } from '@/lib/amount-input';
 import type { components } from '@/lib/api-schema';
 import { DATE_TEXT_PLACEHOLDER, readIsoDate } from '@/lib/format-date';
 
@@ -137,7 +137,11 @@ export function createAdjustmentFormSchema({
       amount: z
         .string()
         .transform((amountText) => readBalanceText({ amountText, minorUnits: amountMinorUnits }))
-        .pipe(z.string({ error: 'Enter the amount, like -150.00' }))
+        .pipe(
+          z.string({
+            error: `Enter the amount, like ${formatAmountExample({ amount: '-150.00', minorUnits: amountMinorUnits })}`,
+          }),
+        )
         .refine((amount) => Number(amount) !== 0, { error: 'Enter an amount other than zero' }),
       base_currency_amount: isBaseCurrencyAmountAsked
         ? z
@@ -150,7 +154,7 @@ export function createAdjustmentFormSchema({
               (amount) =>
                 amount === null || isPositiveAmount({ amount, minorUnits: baseMinorUnits }),
               {
-                error: `Enter the amount in ${baseCurrency}, like 42.80`,
+                error: `Enter the amount in ${baseCurrency}, like ${formatAmountExample({ amount: '42.80', minorUnits: baseMinorUnits })}`,
               },
             )
         : skippedTextSchema,
@@ -240,7 +244,7 @@ export function createIncomeFormSchema({
       to_account_id: z.string().min(1, INCOME_ACCOUNT_ERROR),
       source_amount: createAskedAmountSchema({
         isAsked: isPaidInAnotherCurrency,
-        error: 'Enter the paid amount, like 120.00',
+        error: `Enter the paid amount, like ${formatAmountExample({ amount: '120.00', minorUnits: sourceMinorUnits })}`,
         minorUnits: sourceMinorUnits,
       }),
       source_currency: createChosenTextSchema({
@@ -248,12 +252,12 @@ export function createIncomeFormSchema({
         error: 'Choose the paid currency',
       }),
       destination_amount: createAmountSchema({
-        error: 'Enter the amount received, like 3200.00',
+        error: `Enter the amount received, like ${formatAmountExample({ amount: '3200.00', minorUnits: destinationMinorUnits })}`,
         minorUnits: destinationMinorUnits,
       }),
       base_currency_amount: createAskedAmountSchema({
         isAsked: isBaseCurrencyAmountAsked,
-        error: `Enter the amount in ${baseCurrency}, like 42.80`,
+        error: `Enter the amount in ${baseCurrency}, like ${formatAmountExample({ amount: '42.80', minorUnits: baseMinorUnits })}`,
         minorUnits: baseMinorUnits,
       }),
       income_period: z.string(),
@@ -304,12 +308,12 @@ export function createTransferFormSchema({
       from_account_id: z.string().min(1, TRANSFER_SOURCE_ERROR),
       to_account_id: z.string().min(1, TRANSFER_DESTINATION_ERROR),
       source_amount: createAmountSchema({
-        error: 'Enter the amount sent, like 500.00',
+        error: `Enter the amount sent, like ${formatAmountExample({ amount: '500.00', minorUnits: sourceMinorUnits })}`,
         minorUnits: sourceMinorUnits,
       }),
       destination_amount: createAskedAmountSchema({
         isAsked: isDestinationAmountAsked,
-        error: 'Enter the amount received, like 1455.00',
+        error: `Enter the amount received, like ${formatAmountExample({ amount: '1455.00', minorUnits: destinationMinorUnits })}`,
         minorUnits: destinationMinorUnits,
       }),
     })
@@ -364,12 +368,12 @@ export function createExpenseFormSchema({
       to_account_id: z.string().min(1, 'Choose a category'),
       location_id: z.string().min(1, 'Choose a location'),
       source_amount: createAmountSchema({
-        error: 'Enter the amount, like 42.80',
+        error: `Enter the amount, like ${formatAmountExample({ amount: '42.80', minorUnits: sourceMinorUnits })}`,
         minorUnits: sourceMinorUnits,
       }),
       destination_amount: createAskedAmountSchema({
         isAsked: isPaidInAnotherCurrency,
-        error: 'Enter the seller’s amount, like 120.00',
+        error: `Enter the seller’s amount, like ${formatAmountExample({ amount: '120.00', minorUnits: destinationMinorUnits })}`,
         minorUnits: destinationMinorUnits,
       }),
       destination_currency: createChosenTextSchema({

@@ -14,6 +14,7 @@ import { useToday } from '@/hooks/use-today';
 import { readMoneyAccountColor } from '@/lib/account-colors';
 import type { AccountOptionChoices } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
+import { reformatAmountText } from '@/lib/amount-input';
 import { toDateText } from '@/lib/format-date';
 import { type CurrencyMinorUnits, readMinorUnits } from '@/lib/format-money';
 
@@ -220,7 +221,7 @@ export function MovementForm({
           },
         }),
   });
-  const { control, register, handleSubmit, setError, setValue, formState } = form;
+  const { control, register, handleSubmit, getValues, setError, setValue, formState } = form;
   const [
     fromAccountId,
     toAccountId,
@@ -292,6 +293,37 @@ export function MovementForm({
     location_id: { label: 'Create location', renderForm: renderLocationForm },
   };
   const requestError = formState.errors.root?.['server']?.message;
+
+  function reformatAmount({
+    field,
+    selectedId,
+  }: Readonly<{ field: MovementPickerField; selectedId: string }>) {
+    const amountField =
+      field === 'from_account_id' && !isIncome
+        ? 'source_amount'
+        : field === 'to_account_id' && (isIncome || isTransfer)
+          ? 'destination_amount'
+          : undefined;
+    const account = (field === 'from_account_id' ? fromAccounts : toAccounts)?.find(
+      (choice) => choice.id === selectedId,
+    );
+    if (amountField === undefined || account === undefined) {
+      return;
+    }
+
+    const amountText = getValues(amountField);
+    const reformattedText = reformatAmountText({
+      amountText,
+      minorUnits: readFieldMinorUnits({
+        currencyMinorUnits,
+        currency: readAccountCurrency(account),
+        baseCurrency,
+      }),
+    });
+    if (reformattedText !== amountText) {
+      setValue(amountField, reformattedText, { shouldValidate: formState.isSubmitted });
+    }
+  }
 
   function closePicker(field: MovementPickerField) {
     flushSync(() => {
@@ -544,6 +576,7 @@ export function MovementForm({
               shouldDirty: true,
               shouldValidate: formState.isSubmitted,
             });
+            reformatAmount({ field: pickerField, selectedId });
             closePicker(pickerField);
           }}
           onBack={() => {

@@ -24,7 +24,7 @@ export const handle = {
 
 export function Component() {
   const baseCurrency = useBaseCurrency();
-  const currencyMinorUnits = useCurrencyMinorUnits();
+  const currencyMinorUnitsLoad = useCurrencyMinorUnits();
   const { data: accountPage } = useQuery(
     accountQueries.list({
       size: ACCOUNT_PAGE_SIZE,
@@ -32,9 +32,7 @@ export function Component() {
       order: 'recent_use',
     }),
   );
-  const { data: dictionaries, isError: isDictionaryFailed } = useQuery(
-    dictionaryQueries.accounting(),
-  );
+  const { data: dictionaries } = useQuery(dictionaryQueries.accounting());
   const feed = useTransactionFeed({
     isOpeningDayKept: false,
     isFirstPageErrorThrown: false,
@@ -47,31 +45,35 @@ export function Component() {
     firstAccountId: accountPage?.items[0]?.id,
     isFirstAccountPending: accountPage === undefined,
   });
-  const isRecentShown =
-    !(feed.query.isError && feed.query.data === undefined) &&
-    !(isDictionaryFailed && dictionaries === undefined);
+  const isRecentShown = !(feed.query.isError && feed.query.data === undefined);
   return (
     <Page title="Home">
-      {baseCurrency !== undefined && currencyMinorUnits !== undefined && (
+      {baseCurrency !== undefined && (
         <div className={styles['home']}>
           <div className={styles['summaries']}>
             <AccountList
               baseCurrency={baseCurrency}
-              currencyMinorUnits={currencyMinorUnits}
+              currencyMinorUnitsLoad={currencyMinorUnitsLoad}
               chosenAccountId={shownAccount.chosenAccountId}
               defaultAccountId={shownAccount.defaultAccountId}
               header={
-                <TotalBalance baseCurrency={baseCurrency} currencyMinorUnits={currencyMinorUnits} />
+                <TotalBalance
+                  baseCurrency={baseCurrency}
+                  currencyMinorUnitsLoad={currencyMinorUnitsLoad}
+                />
               }
             />
-            <MonthSummary baseCurrency={baseCurrency} currencyMinorUnits={currencyMinorUnits} />
+            <MonthSummary
+              baseCurrency={baseCurrency}
+              currencyMinorUnitsLoad={currencyMinorUnitsLoad}
+            />
           </div>
           {isRecentShown && (
             <RecentTransactions
               feed={feed}
               topTransactionId={topTransactionId}
               baseCurrency={baseCurrency}
-              currencyMinorUnits={currencyMinorUnits}
+              currencyMinorUnitsLoad={currencyMinorUnitsLoad}
               transactionTypes={dictionaries?.transaction_types}
             />
           )}

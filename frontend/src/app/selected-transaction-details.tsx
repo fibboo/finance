@@ -69,7 +69,11 @@ function SelectedTransaction({
     enabled: transactionId !== undefined,
   });
   const choices = useMovementChoices(isEditing ? transaction?.transaction_type : undefined);
-  const currencyMinorUnits = useCurrencyMinorUnits();
+  const currencyMinorUnitsLoad = useCurrencyMinorUnits();
+  const currencyMinorUnits =
+    currencyMinorUnitsLoad.status === 'success'
+      ? currencyMinorUnitsLoad.currencyMinorUnits
+      : undefined;
   const accountOptionChoices = useAccountOptionChoices({
     dictionaries,
     isEnabled: transactionId !== undefined,
@@ -105,7 +109,7 @@ function SelectedTransaction({
         transactionId={transactionId}
         isTransactionPending={isTransactionPending}
         baseCurrency={baseCurrency}
-        currencyMinorUnits={currencyMinorUnits}
+        currencyMinorUnitsLoad={currencyMinorUnitsLoad}
         dictionaries={dictionaries}
         accountOptionChoices={accountOptionChoices}
         readAccountLink={readAccountLink}

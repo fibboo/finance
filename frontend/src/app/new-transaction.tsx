@@ -31,7 +31,11 @@ export function NewTransaction() {
     locations,
     createForms,
   } = useMovementChoices(transactionType);
-  const currencyMinorUnits = useCurrencyMinorUnits();
+  const currencyMinorUnitsLoad = useCurrencyMinorUnits();
+  const currencyMinorUnits =
+    currencyMinorUnitsLoad.status === 'success'
+      ? currencyMinorUnitsLoad.currencyMinorUnits
+      : undefined;
   if (transactionType === undefined) {
     return null;
   }

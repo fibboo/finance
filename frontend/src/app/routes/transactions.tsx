@@ -85,7 +85,11 @@ export function Component() {
   const [filterResetVersion, setFilterResetVersion] = useState(0);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const baseCurrency = useBaseCurrency();
-  const currencyMinorUnits = useCurrencyMinorUnits();
+  const currencyMinorUnitsLoad = useCurrencyMinorUnits();
+  const currencyMinorUnits =
+    currencyMinorUnitsLoad.status === 'success'
+      ? currencyMinorUnitsLoad.currencyMinorUnits
+      : undefined;
   const baseMinorUnits =
     baseCurrency === undefined || currencyMinorUnits === undefined
       ? undefined
@@ -270,7 +274,7 @@ export function Component() {
               key={`${listKey}#${feed.anchorDate ?? ''}`}
               feed={feed}
               baseCurrency={baseCurrency}
-              currencyMinorUnits={currencyMinorUnits}
+              currencyMinorUnitsLoad={currencyMinorUnitsLoad}
               transactionTypes={dictionaries?.transaction_types}
               topTransactionId={topTransactionId}
               label="Transactions"

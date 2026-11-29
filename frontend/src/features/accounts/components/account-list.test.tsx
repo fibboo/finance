@@ -77,7 +77,7 @@ test('shows every account in the order of their recent use, in the base currency
   render(
     <AccountList
       baseCurrency="USD"
-      currencyMinorUnits={currencyMinorUnits}
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       chosenAccountId={undefined}
       defaultAccountId={undefined}
     />,
@@ -133,7 +133,7 @@ test('shows the estimate of a balance with unvalued amounts in its place, ', asy
   render(
     <AccountList
       baseCurrency="USD"
-      currencyMinorUnits={currencyMinorUnits}
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       chosenAccountId={undefined}
       defaultAccountId={undefined}
     />,
@@ -168,7 +168,7 @@ test('shows an account without a color in the first palette color', async () => 
   render(
     <AccountList
       baseCurrency="USD"
-      currencyMinorUnits={currencyMinorUnits}
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       chosenAccountId={undefined}
       defaultAccountId={undefined}
     />,
@@ -191,7 +191,7 @@ test('shows a busy accounts panel while the accounts load', () => {
   render(
     <AccountList
       baseCurrency="USD"
-      currencyMinorUnits={currencyMinorUnits}
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       chosenAccountId={undefined}
       defaultAccountId={undefined}
     />,
@@ -213,7 +213,7 @@ test('keeps the header when the accounts fail to load', async () => {
   render(
     <AccountList
       baseCurrency="USD"
-      currencyMinorUnits={currencyMinorUnits}
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       chosenAccountId={undefined}
       defaultAccountId={undefined}
       header={<p>Total balance · USD</p>}
@@ -246,7 +246,7 @@ test('links every card to its account, marks the selected one and links All to t
   render(
     <AccountList
       baseCurrency="USD"
-      currencyMinorUnits={currencyMinorUnits}
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       chosenAccountId="7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a03"
       defaultAccountId={undefined}
     />,
@@ -285,7 +285,7 @@ test('moves through the cards with the Left and Right arrow keys', async () => {
   render(
     <AccountList
       baseCurrency="USD"
-      currencyMinorUnits={currencyMinorUnits}
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
       chosenAccountId={undefined}
       defaultAccountId={undefined}
     />,

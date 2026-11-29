@@ -316,6 +316,117 @@ test.each([
   },
 );
 
+test.each([
+  {
+    typedText: '1500',
+    switchedText: '1,500',
+    backspaceCount: 0,
+    sourceAmount: '1500',
+  },
+  {
+    typedText: '1500.25',
+    switchedText: '1,500.25',
+    backspaceCount: 3,
+    sourceAmount: '1500',
+  },
+])(
+  'reformats $typedText for the yen account chosen in place of a dollar one',
+  async ({ typedText, switchedText, backspaceCount, sourceAmount }) => {
+    // arrange
+    let requestBody: unknown = null;
+    server.use(
+      http.post('http://localhost/api/accounting/transactions', async ({ request }) => {
+        requestBody = await request.json();
+        return HttpResponse.json(expense);
+      }),
+    );
+    const yenCard = { ...dollarCash, name: 'Yen card', id: euroCard.id, currency: 'JPY' };
+    const user = userEvent.setup();
+    render(
+      <MovementForm
+        transactionType="EXPENSE"
+        mode={{
+          kind: 'create',
+          typeChoice: { transactionTypes, onTypeChange: vi.fn() },
+        }}
+        optionChoices={optionChoices}
+        currencies={currencies}
+        moneyAccounts={[dollarCash, yenCard]}
+        categories={[groceries]}
+        incomeSources={[]}
+        locations={[market]}
+        baseCurrency="USD"
+        currencyMinorUnits={currencyMinorUnits}
+        relatedQueryKeys={[]}
+        renderCategoryForm={() => null}
+        renderIncomeSourceForm={() => null}
+        renderMoneyAccountForm={() => null}
+        renderLocationForm={() => null}
+        onClose={vi.fn()}
+      />,
+    );
+    const amount = screen.getByLabelText('Amount');
+    await user.click(screen.getByRole('button', { name: /^From/ }));
+    await user.click(screen.getByRole('button', { name: /^Cash/ }));
+    await user.type(amount, typedText);
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: /^From/ }));
+    await user.click(screen.getByRole('button', { name: /^Yen card/ }));
+    await user.click(screen.getByRole('button', { name: /^Category/ }));
+    await user.click(screen.getByRole('button', { name: /^Groceries/ }));
+    await user.click(screen.getByRole('button', { name: /^Location/ }));
+    await user.click(screen.getByRole('button', { name: /^Central market/ }));
+    expect(amount).toHaveValue(switchedText);
+    await user.click(amount);
+    await user.keyboard(`{End}${'{Backspace}'.repeat(backspaceCount)}`);
+    expect(amount).toHaveValue('1,500');
+
+    // act
+    await user.click(screen.getByRole('button', { name: 'Add expense' }));
+
+    // assert
+    await waitFor(() => {
+      expect(requestBody).toMatchObject({ source_amount: sourceAmount, source_currency: 'JPY' });
+    });
+  },
+);
+
+test('asks for whole yen with a yen example', async () => {
+  // arrange
+  const user = userEvent.setup();
+  render(
+    <MovementForm
+      transactionType="EXPENSE"
+      mode={{
+        kind: 'create',
+        typeChoice: { transactionTypes, onTypeChange: vi.fn() },
+      }}
+      optionChoices={optionChoices}
+      currencies={currencies}
+      moneyAccounts={[{ ...euroCard, currency: 'JPY' }]}
+      categories={[groceries]}
+      incomeSources={[]}
+      locations={[market]}
+      baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
+      relatedQueryKeys={[]}
+      renderCategoryForm={() => null}
+      renderIncomeSourceForm={() => null}
+      renderMoneyAccountForm={() => null}
+      renderLocationForm={() => null}
+      onClose={vi.fn()}
+    />,
+  );
+  await user.click(screen.getByRole('button', { name: /^From/ }));
+  await user.click(screen.getByRole('button', { name: /^Euro card/ }));
+
+  // act
+  await user.click(screen.getByRole('button', { name: 'Add expense' }));
+
+  // assert
+  expect(await screen.findByText('Enter the amount, like 42')).toBeInTheDocument();
+});
+
 test('shows the amount in the base currency at the account rate', async () => {
   // arrange
   const user = userEvent.setup();

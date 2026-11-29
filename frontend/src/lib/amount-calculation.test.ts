@@ -36,11 +36,11 @@ test.each([
   { expression: '4 / 3', minorUnits: 0, amount: '1' },
   { expression: '2.5', minorUnits: 0, amount: '3' },
   { expression: '1000 / 3', minorUnits: 0, amount: '333' },
-  { expression: '9999999999999.4', minorUnits: 0, amount: '9999999999999' },
+  { expression: '999999999999999.4', minorUnits: 0, amount: '999999999999999' },
   { expression: '1 / 3', minorUnits: 3, amount: '0.333' },
   { expression: '1.0005', minorUnits: 3, amount: '1.001' },
   { expression: '2', minorUnits: 3, amount: '2.000' },
-  { expression: '9999999999999.9994', minorUnits: 3, amount: '9999999999999.999' },
+  { expression: '999999999999.9994', minorUnits: 3, amount: '999999999999.999' },
 ])(
   'rounds $expression to $minorUnits decimals as $amount',
   ({ expression, minorUnits, amount }) => {
@@ -75,7 +75,8 @@ test.each([
 });
 
 test.each([
-  { expression: '9999999999999.5', minorUnits: 0, message: 'The result is too large' },
+  { expression: '999999999999999.5', minorUnits: 0, message: 'The result is too large' },
+  { expression: '999999999999.9995', minorUnits: 3, message: 'The result is too large' },
   { expression: '0.4', minorUnits: 0, message: 'Enter an amount other than zero' },
   { expression: '0.0004', minorUnits: 3, message: 'Enter an amount other than zero' },
 ])(

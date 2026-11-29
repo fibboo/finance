@@ -3,7 +3,7 @@ import { keepPreviousData, type QueryKey, useQuery } from '@tanstack/react-query
 import { DetailsPanel } from '@/components/details-panel/details-panel';
 import type { AccountOptionChoices } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
-import type { CurrencyMinorUnits } from '@/lib/format-money';
+import { CURRENCIES_LOAD_ERROR, type CurrencyMinorUnitsLoad } from '@/lib/format-money';
 
 import { readTransactionLinkId } from '../api/selected-transaction';
 import { transactionQueries } from '../api/transaction-queries';
@@ -26,7 +26,7 @@ type TransactionDetailsProps = Readonly<{
   transactionId: string | undefined;
   isTransactionPending: boolean;
   baseCurrency: string;
-  currencyMinorUnits: CurrencyMinorUnits | undefined;
+  currencyMinorUnitsLoad: CurrencyMinorUnitsLoad;
   dictionaries: AccountingDictionaries | undefined;
   accountOptionChoices: AccountOptionChoices;
   readAccountLink: ReadAccountLink;
@@ -43,7 +43,7 @@ export function TransactionDetails({
   transactionId,
   isTransactionPending,
   baseCurrency,
-  currencyMinorUnits,
+  currencyMinorUnitsLoad,
   dictionaries,
   accountOptionChoices,
   readAccountLink,
@@ -67,6 +67,11 @@ export function TransactionDetails({
     placeholderData: keepPreviousData,
   });
   const isEmpty = transactionId === undefined && !isTransactionPending;
+  const currencyMinorUnits =
+    currencyMinorUnitsLoad.status === 'success'
+      ? currencyMinorUnitsLoad.currencyMinorUnits
+      : undefined;
+  const isCurrenciesFailed = currencyMinorUnitsLoad.status === 'error' && !isEmpty;
   return (
     <DetailsPanel
       label="Transaction details"
@@ -76,17 +81,23 @@ export function TransactionDetails({
           dictionaries !== undefined &&
           currencyMinorUnits !== undefined)
       }
-      isError={isError}
+      isError={isError || isCurrenciesFailed}
       isFetching={isFetching}
       isReplacing={isPlaceholderData && !isEmpty}
       isShownByDefault={isShownByDefault}
       isKeptOpenOnDesktop
-      errorMessage="Couldn't load the transaction"
+      errorMessage={isError ? "Couldn't load the transaction" : CURRENCIES_LOAD_ERROR}
       returnFocusId={readTransactionLinkId(transactionId ?? '')}
       back={undefined}
       arrowKeyList={TRANSACTION_ARROW_KEY_LIST}
       onRetry={() => {
-        void refetch();
+        if (isError) {
+          void refetch();
+        }
+
+        if (currencyMinorUnitsLoad.status === 'error') {
+          currencyMinorUnitsLoad.retry();
+        }
       }}
       onClose={onClose}
       onChoose={onChoose}

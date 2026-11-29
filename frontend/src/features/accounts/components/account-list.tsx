@@ -3,11 +3,17 @@ import { type ReactNode, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { EstimatedAmount } from '@/components/estimated-amount/estimated-amount';
+import { LoadError } from '@/components/load-error/load-error';
 import { Skeleton } from '@/components/skeleton/skeleton';
 import { listSkeletonKeys } from '@/components/skeleton/skeleton-keys';
 import { useArrowKeySelection } from '@/hooks/use-arrow-key-selection';
 import { MONEY_ACCOUNT_KINDS } from '@/lib/account-kinds';
-import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
+import {
+  CURRENCIES_LOAD_ERROR,
+  type CurrencyMinorUnitsLoad,
+  formatMoney,
+  readMinorUnits,
+} from '@/lib/format-money';
 
 import { ACCOUNT_PAGE_SIZE, accountQueries } from '../api/account-queries';
 import { readAccountLinkId, writeSelectedAccount } from '../api/selected-account';
@@ -22,7 +28,7 @@ const STRIP_PAGE_SHARE = 0.8;
 
 type AccountListProps = Readonly<{
   baseCurrency: string;
-  currencyMinorUnits: CurrencyMinorUnits;
+  currencyMinorUnitsLoad: CurrencyMinorUnitsLoad;
   chosenAccountId: string | undefined;
   defaultAccountId: string | undefined;
   header?: ReactNode;
@@ -30,7 +36,7 @@ type AccountListProps = Readonly<{
 
 export function AccountList({
   baseCurrency,
-  currencyMinorUnits,
+  currencyMinorUnitsLoad,
   chosenAccountId,
   defaultAccountId,
   header,
@@ -60,18 +66,29 @@ export function AccountList({
     strip?.scrollBy({ left: direction * strip.clientWidth * STRIP_PAGE_SHARE, behavior: 'smooth' });
   }
 
+  const currencyMinorUnits =
+    currencyMinorUnitsLoad.status === 'success'
+      ? currencyMinorUnitsLoad.currencyMinorUnits
+      : undefined;
   const accounts = (accountPage?.items ?? []).flatMap((account) =>
     account.currency === null ? [] : [{ ...account, currency: account.currency }],
   );
   return (
-    <section className={styles['accountList']} aria-label="Accounts" aria-busy={isPending}>
+    <section
+      className={styles['accountList']}
+      aria-label="Accounts"
+      aria-busy={isPending || currencyMinorUnitsLoad.status === 'pending'}
+    >
       <div className={styles['header']}>
         {header}
         <Link to="/accounts" className={styles['allLink']}>
           All
         </Link>
       </div>
-      {!isFailed && (
+      {!isFailed && currencyMinorUnitsLoad.status === 'error' && (
+        <LoadError message={CURRENCIES_LOAD_ERROR} onRetry={currencyMinorUnitsLoad.retry} />
+      )}
+      {!isFailed && currencyMinorUnitsLoad.status !== 'error' && (
         <div className={styles['strip']}>
           {accounts.length > 1 && !isFirstInView && (
             <button
@@ -86,7 +103,7 @@ export function AccountList({
             </button>
           )}
           <ul ref={accountsRef} className={styles['accounts']}>
-            {accountPage === undefined &&
+            {(accountPage === undefined || currencyMinorUnits === undefined) &&
               listSkeletonKeys(ACCOUNT_SKELETON_COUNT).map((key) => (
                 <li
                   key={key}
@@ -103,91 +120,92 @@ export function AccountList({
                   </span>
                 </li>
               ))}
-            {accounts.map((account, index) => {
-              const estimatedBaseBalance = readEstimatedBaseBalance(account);
-              return (
-                <li
-                  key={account.id}
-                  ref={
-                    index === 0
-                      ? observeFirst
-                      : index === accounts.length - 1
-                        ? observeLast
-                        : undefined
-                  }
-                  className={styles['accountItem']}
-                >
-                  <Link
-                    {...arrowKeySelection}
-                    data-shown-by-default={
-                      chosenAccountId === undefined && account.id === defaultAccountId
-                        ? ''
-                        : undefined
+            {currencyMinorUnits !== undefined &&
+              accounts.map((account, index) => {
+                const estimatedBaseBalance = readEstimatedBaseBalance(account);
+                return (
+                  <li
+                    key={account.id}
+                    ref={
+                      index === 0
+                        ? observeFirst
+                        : index === accounts.length - 1
+                          ? observeLast
+                          : undefined
                     }
-                    id={readAccountLinkId(account.id)}
-                    to={{
-                      search: writeSelectedAccount({
-                        searchParams,
-                        accountId: account.id,
-                      }).toString(),
-                    }}
-                    preventScrollReset
-                    aria-current={account.id === chosenAccountId ? 'true' : undefined}
-                    className={`${styles['account'] ?? ''} ${account.id === chosenAccountId ? (styles['selected'] ?? '') : ''} ${chosenAccountId === undefined && account.id === defaultAccountId ? (styles['shownByDefault'] ?? '') : ''}`}
+                    className={styles['accountItem']}
                   >
-                    <AccountMark account={account} />
-                    <span className={styles['identity']}>
-                      <span className={styles['name']}>{account.name}</span>
-                    </span>
-                    <span className={styles['detail']}>
-                      {account.currency}
-                      <span className={styles['rate']}>
-                        {readAccountRateText({ account, baseCurrency })}
-                      </span>
-                    </span>
-                    <span
-                      className={
-                        Number(account.balance) < 0 ? styles['debtAmounts'] : styles['amounts']
+                    <Link
+                      {...arrowKeySelection}
+                      data-shown-by-default={
+                        chosenAccountId === undefined && account.id === defaultAccountId
+                          ? ''
+                          : undefined
                       }
+                      id={readAccountLinkId(account.id)}
+                      to={{
+                        search: writeSelectedAccount({
+                          searchParams,
+                          accountId: account.id,
+                        }).toString(),
+                      }}
+                      preventScrollReset
+                      aria-current={account.id === chosenAccountId ? 'true' : undefined}
+                      className={`${styles['account'] ?? ''} ${account.id === chosenAccountId ? (styles['selected'] ?? '') : ''} ${chosenAccountId === undefined && account.id === defaultAccountId ? (styles['shownByDefault'] ?? '') : ''}`}
                     >
-                      <span className={styles['balance']}>
-                        {estimatedBaseBalance === null ? (
-                          formatMoney({
-                            amount: Number(account.base_currency_balance),
-                            currency: baseCurrency,
-                            minorUnits: readMinorUnits({
-                              currencyMinorUnits,
+                      <AccountMark account={account} />
+                      <span className={styles['identity']}>
+                        <span className={styles['name']}>{account.name}</span>
+                      </span>
+                      <span className={styles['detail']}>
+                        {account.currency}
+                        <span className={styles['rate']}>
+                          {readAccountRateText({ account, baseCurrency })}
+                        </span>
+                      </span>
+                      <span
+                        className={
+                          Number(account.balance) < 0 ? styles['debtAmounts'] : styles['amounts']
+                        }
+                      >
+                        <span className={styles['balance']}>
+                          {estimatedBaseBalance === null ? (
+                            formatMoney({
+                              amount: Number(account.base_currency_balance),
                               currency: baseCurrency,
-                            }),
-                          })
-                        ) : (
-                          <EstimatedAmount
-                            amount={estimatedBaseBalance}
-                            currency={baseCurrency}
-                            minorUnits={readMinorUnits({
-                              currencyMinorUnits,
-                              currency: baseCurrency,
+                              minorUnits: readMinorUnits({
+                                currencyMinorUnits,
+                                currency: baseCurrency,
+                              }),
+                            })
+                          ) : (
+                            <EstimatedAmount
+                              amount={estimatedBaseBalance}
+                              currency={baseCurrency}
+                              minorUnits={readMinorUnits({
+                                currencyMinorUnits,
+                                currency: baseCurrency,
+                              })}
+                            />
+                          )}
+                        </span>
+                        {account.currency !== baseCurrency && (
+                          <span className={styles['accountBalance']}>
+                            {formatMoney({
+                              amount: Number(account.balance),
+                              currency: account.currency,
+                              minorUnits: readMinorUnits({
+                                currencyMinorUnits,
+                                currency: account.currency,
+                              }),
                             })}
-                          />
+                          </span>
                         )}
                       </span>
-                      {account.currency !== baseCurrency && (
-                        <span className={styles['accountBalance']}>
-                          {formatMoney({
-                            amount: Number(account.balance),
-                            currency: account.currency,
-                            minorUnits: readMinorUnits({
-                              currencyMinorUnits,
-                              currency: account.currency,
-                            }),
-                          })}
-                        </span>
-                      )}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
+                    </Link>
+                  </li>
+                );
+              })}
           </ul>
           {accounts.length > 1 && !isLastInView && (
             <button

@@ -214,7 +214,9 @@ test('creates an account when the accounting dictionary fails', async () => {
   render(<Component />);
   expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument();
   // the balances wait for the minor units of their currencies, which the dictionary gives
-  expect(screen.queryByRole('region', { name: 'Account balances' })).not.toBeInTheDocument();
+  const balances = await screen.findByRole('region', { name: 'Account balances' });
+  expect(within(balances).getByText("Couldn't load the currencies")).toBeInTheDocument();
+  expect(within(balances).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   const newAccount = await screen.findByRole('button', { name: 'New account' });
   await waitFor(() => {
     expect(newAccount).toBeEnabled();

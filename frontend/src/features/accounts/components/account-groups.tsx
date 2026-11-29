@@ -1,12 +1,18 @@
 import { Link, useSearchParams } from 'react-router';
 
 import { EstimatedAmount } from '@/components/estimated-amount/estimated-amount';
+import { LoadError } from '@/components/load-error/load-error';
 import { Skeleton } from '@/components/skeleton/skeleton';
 import { listSkeletonKeys } from '@/components/skeleton/skeleton-keys';
 import { useArrowKeySelection } from '@/hooks/use-arrow-key-selection';
 import type { components } from '@/lib/api-schema';
 import { readClassificationLabel } from '@/lib/classification-label';
-import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
+import {
+  CURRENCIES_LOAD_ERROR,
+  type CurrencyMinorUnitsLoad,
+  formatMoney,
+  readMinorUnits,
+} from '@/lib/format-money';
 
 import {
   readAccountLinkId,
@@ -28,7 +34,7 @@ type AccountGroupsProps = Readonly<{
   classifications: readonly Classification[] | undefined;
   topAccountId: string | undefined;
   baseCurrency: string;
-  currencyMinorUnits: CurrencyMinorUnits | undefined;
+  currencyMinorUnitsLoad: CurrencyMinorUnitsLoad;
   listSearchParams: URLSearchParams;
   isParamIgnored: boolean;
 }>;
@@ -55,7 +61,7 @@ export function AccountGroups({
   classifications,
   topAccountId,
   baseCurrency,
-  currencyMinorUnits,
+  currencyMinorUnitsLoad,
   listSearchParams,
   isParamIgnored,
 }: AccountGroupsProps) {
@@ -66,7 +72,11 @@ export function AccountGroups({
     isFocusRequired: false,
   });
   const selectedAccountId = isParamIgnored ? undefined : readSelectedAccountId(searchParams);
-  const isLoading = accounts === undefined || currencyMinorUnits === undefined;
+  const currencyMinorUnits =
+    currencyMinorUnitsLoad.status === 'success'
+      ? currencyMinorUnitsLoad.currencyMinorUnits
+      : undefined;
+  const isLoading = accounts === undefined || currencyMinorUnitsLoad.status === 'pending';
   return (
     <section
       className={styles['accountGroups']}
@@ -77,7 +87,10 @@ export function AccountGroups({
         <span>Account</span>
         <span className={styles['amountColumn']}>In {baseCurrency}</span>
       </div>
-      {isLoading && (
+      {currencyMinorUnitsLoad.status === 'error' && (
+        <LoadError message={CURRENCIES_LOAD_ERROR} onRetry={currencyMinorUnitsLoad.retry} />
+      )}
+      {isLoading && currencyMinorUnitsLoad.status !== 'error' && (
         <ul className={styles['accounts']}>
           {listSkeletonKeys(ACCOUNT_SKELETON_COUNT).map((key) => (
             <li key={key} className={styles['account']}>

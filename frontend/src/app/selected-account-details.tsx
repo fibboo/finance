@@ -173,7 +173,7 @@ function SelectedAccount({
   const [renamedAccountId, setRenamedAccountId] = useState<string | undefined>(undefined);
   const [renamedListedRow, setRenamedListedRow] = useState<ListedAccountRow | undefined>(undefined);
   const transactionsLinkId = useId();
-  const currencyMinorUnits = useCurrencyMinorUnits();
+  const currencyMinorUnitsLoad = useCurrencyMinorUnits();
   const isDesktop = useIsDesktop();
   const isEditing = accountId !== undefined && editedAccountId === accountId;
   if (editedAccountId !== undefined && !isEditing) {
@@ -265,7 +265,7 @@ function SelectedAccount({
         form={form}
         accountId={accountId}
         baseCurrency={baseCurrency}
-        currencyMinorUnits={currencyMinorUnits}
+        currencyMinorUnitsLoad={currencyMinorUnitsLoad}
         dictionaries={dictionaries}
         accountOptionChoices={accountOptionChoices}
         readAdjustBalanceLink={(shownAccount) => ({

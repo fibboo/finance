@@ -1,17 +1,18 @@
 import { z } from 'zod';
 
-import { createAmountPattern, readSubmittedAmount } from '@/lib/amount-input';
+import { createAmountPattern, formatAmountExample, readSubmittedAmount } from '@/lib/amount-input';
 import { transactionTypeValues } from '@/lib/api-schema';
 import { DATE_TEXT_PLACEHOLDER, readIsoDate } from '@/lib/format-date';
-
-const AMOUNT_ERROR = 'Enter an amount such as 100 or 99.50.';
 
 function createOptionalAmountSchema(minorUnits: number) {
   const amountPattern = createAmountPattern({ isSigned: false, isDraft: false, minorUnits });
   const optionalAmountSchema = z
     .string()
     .overwrite((amountText) => readSubmittedAmount({ amountText, minorUnits }))
-    .regex(new RegExp(`^$|${amountPattern.source}`), AMOUNT_ERROR)
+    .regex(
+      new RegExp(`^$|${amountPattern.source}`),
+      `Enter an amount such as 100 or ${formatAmountExample({ amount: '99.50', minorUnits })}.`,
+    )
     .transform((amount) => (amount === '' ? undefined : amount))
     .refine((amount) => amount === undefined || Number(amount) > 0, 'Enter an amount over zero.');
   return optionalAmountSchema;

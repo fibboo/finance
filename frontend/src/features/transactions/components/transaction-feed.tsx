@@ -2,7 +2,7 @@ import { type ReactNode, useRef } from 'react';
 
 import { LoadError } from '@/components/load-error/load-error';
 import type { components } from '@/lib/api-schema';
-import type { CurrencyMinorUnits } from '@/lib/format-money';
+import { CURRENCIES_LOAD_ERROR, type CurrencyMinorUnitsLoad } from '@/lib/format-money';
 
 import { useAnchorScroll } from '../hooks/use-anchor-scroll';
 import type { TransactionFeedQuery } from '../hooks/use-transaction-feed';
@@ -45,7 +45,7 @@ function observeEdge({
 type TransactionFeedProps = Readonly<{
   feed: TransactionFeedQuery;
   baseCurrency: string;
-  currencyMinorUnits: CurrencyMinorUnits | undefined;
+  currencyMinorUnitsLoad: CurrencyMinorUnitsLoad;
   transactionTypes: readonly DictionaryItem[] | undefined;
   topTransactionId: string | undefined;
   label: string;
@@ -61,7 +61,7 @@ type TransactionFeedProps = Readonly<{
 export function TransactionFeed({
   feed,
   baseCurrency,
-  currencyMinorUnits,
+  currencyMinorUnitsLoad,
   transactionTypes,
   topTransactionId,
   label,
@@ -92,6 +92,10 @@ export function TransactionFeed({
     newerTransactionCount: newerTransactions.length,
     transactionCount: transactions.length,
   });
+  const currencyMinorUnits =
+    currencyMinorUnitsLoad.status === 'success'
+      ? currencyMinorUnitsLoad.currencyMinorUnits
+      : undefined;
   const isNewerFailed = newerQuery?.isError === true;
   const canLoadNewer =
     newerQuery !== undefined &&
@@ -105,7 +109,7 @@ export function TransactionFeed({
         isPending ||
         isFetchingNextPage ||
         transactionTypes === undefined ||
-        currencyMinorUnits === undefined
+        currencyMinorUnitsLoad.status === 'pending'
       }
       className={styles['transactions']}
     >
@@ -117,9 +121,11 @@ export function TransactionFeed({
           setIsScrolledDown(event.currentTarget.scrollTop > 0);
         }}
       >
-        {data === undefined ||
-        transactionTypes === undefined ||
-        currencyMinorUnits === undefined ? (
+        {currencyMinorUnitsLoad.status === 'error' ? (
+          <LoadError message={CURRENCIES_LOAD_ERROR} onRetry={currencyMinorUnitsLoad.retry} />
+        ) : data === undefined ||
+          transactionTypes === undefined ||
+          currencyMinorUnits === undefined ? (
           <TransactionSkeletonRows count={pageSize} />
         ) : transactions.length > 0 ? (
           <>

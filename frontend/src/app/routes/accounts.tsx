@@ -62,7 +62,7 @@ function readAccountCount(
 
 export function Component() {
   const baseCurrency = useBaseCurrency();
-  const currencyMinorUnits = useCurrencyMinorUnits();
+  const currencyMinorUnitsLoad = useCurrencyMinorUnits();
   const isWideDesktop = useIsWideDesktop();
   const [isCreating, setIsCreating] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -216,7 +216,7 @@ export function Component() {
                 classifications={classifications}
                 topAccountId={topAccountId}
                 baseCurrency={baseCurrency}
-                currencyMinorUnits={currencyMinorUnits}
+                currencyMinorUnitsLoad={currencyMinorUnitsLoad}
                 listSearchParams={listSearchParams}
                 isParamIgnored={isWideDesktop && chosenAccount === undefined}
               />

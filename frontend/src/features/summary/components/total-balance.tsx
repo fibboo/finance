@@ -1,35 +1,53 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { EstimatedAmount } from '@/components/estimated-amount/estimated-amount';
+import { LoadError } from '@/components/load-error/load-error';
 import { Skeleton } from '@/components/skeleton/skeleton';
-import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
+import {
+  CURRENCIES_LOAD_ERROR,
+  type CurrencyMinorUnitsLoad,
+  formatMoney,
+  readMinorUnits,
+} from '@/lib/format-money';
 
 import { summaryQueries } from '../api/summary-queries';
 import styles from './total-balance.module.css';
 
+const MIN_TWO_DECIMAL_RATE = 0.01;
+const RATE_FRACTION_DIGITS = 2;
 const SMALL_RATE_SIGNIFICANT_DIGITS = 15;
 const ESTIMATE_RATE_NOTICE = 'Unknown account rates use public market data.';
 
 type TotalBalanceProps = Readonly<{
   baseCurrency: string;
-  currencyMinorUnits: CurrencyMinorUnits;
+  currencyMinorUnitsLoad: CurrencyMinorUnitsLoad;
 }>;
 
-export function TotalBalance({ baseCurrency, currencyMinorUnits }: TotalBalanceProps) {
+export function TotalBalance({ baseCurrency, currencyMinorUnitsLoad }: TotalBalanceProps) {
   const { data: summary, isPending } = useQuery(summaryQueries.current());
   if (!isPending && summary === undefined) {
     return null;
   }
 
-  const estimateRates = summary?.estimate_rates ?? [];
-  const baseMinorUnits = readMinorUnits({ currencyMinorUnits, currency: baseCurrency });
-  const smallestBaseAmount = 10 ** -baseMinorUnits;
-  return summary === undefined ? (
-    <p className={styles['totalBalanceSkeleton']}>
-      <Skeleton className={styles['labelSkeleton']} />
-      <Skeleton className={styles['amountSkeleton']} />
-    </p>
-  ) : (
+  if (currencyMinorUnitsLoad.status === 'error') {
+    return <LoadError message={CURRENCIES_LOAD_ERROR} onRetry={currencyMinorUnitsLoad.retry} />;
+  }
+
+  if (summary === undefined || currencyMinorUnitsLoad.status === 'pending') {
+    return (
+      <p className={styles['totalBalanceSkeleton']}>
+        <Skeleton className={styles['labelSkeleton']} />
+        <Skeleton className={styles['amountSkeleton']} />
+      </p>
+    );
+  }
+
+  const estimateRates = summary.estimate_rates;
+  const baseMinorUnits = readMinorUnits({
+    currencyMinorUnits: currencyMinorUnitsLoad.currencyMinorUnits,
+    currency: baseCurrency,
+  });
+  return (
     <div className={styles['balanceWithRates']}>
       <p className={styles['totalBalance']}>
         <span className={styles['label']}>Total balance · {baseCurrency}</span>
@@ -60,9 +78,9 @@ export function TotalBalance({ baseCurrency, currencyMinorUnits }: TotalBalanceP
               const rateText = formatMoney({
                 amount,
                 currency: baseCurrency,
-                minorUnits: baseMinorUnits,
+                minorUnits: RATE_FRACTION_DIGITS,
                 maximumSignificantDigits:
-                  amount > 0 && amount < smallestBaseAmount
+                  amount > 0 && amount < MIN_TWO_DECIMAL_RATE
                     ? SMALL_RATE_SIGNIFICANT_DIGITS
                     : undefined,
               });

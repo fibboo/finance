@@ -12,7 +12,7 @@ import { readAccountColor } from '@/lib/account-colors';
 import type { AccountOptionChoices } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
 import { readIsoDate, toDateText } from '@/lib/format-date';
-import { readAmountNumber } from '@/lib/amount-input';
+import { readAmountNumber, reformatAmountText } from '@/lib/amount-input';
 import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import type { AdjustmentTransactionType } from '../api/new-transaction';
@@ -166,35 +166,32 @@ export function TransactionForm({
     });
     return zodResolver(adjustmentFormSchema)(values, context, options);
   };
-  const { control, register, handleSubmit, setError, setValue, clearErrors, formState } = useForm<
-    AdjustmentFormValues,
-    unknown,
-    AdjustmentFormOutput
-  >({
-    resolver,
-    ...(mode.kind === 'edit'
-      ? {
-          values: readAdjustmentValues({
-            transaction: mode.transaction,
-            isBaseCurrencyAmountEntered: isBaseCurrencyAmountNeeded({
-              account: accountOnSavedDate,
+  const { control, register, handleSubmit, getValues, setError, setValue, clearErrors, formState } =
+    useForm<AdjustmentFormValues, unknown, AdjustmentFormOutput>({
+      resolver,
+      ...(mode.kind === 'edit'
+        ? {
+            values: readAdjustmentValues({
+              transaction: mode.transaction,
+              isBaseCurrencyAmountEntered: isBaseCurrencyAmountNeeded({
+                account: accountOnSavedDate,
+                baseCurrency,
+              }),
               baseCurrency,
+              currencyMinorUnits,
             }),
-            baseCurrency,
-            currencyMinorUnits,
+            resetOptions: { keepDirtyValues: true },
+          }
+        : {
+            defaultValues: {
+              account_id: mode.presetAccountId ?? '',
+              amount: '',
+              base_currency_amount: '',
+              transaction_date: toDateText(today),
+              comment: '',
+            },
           }),
-          resetOptions: { keepDirtyValues: true },
-        }
-      : {
-          defaultValues: {
-            account_id: mode.presetAccountId ?? '',
-            amount: '',
-            base_currency_amount: '',
-            transaction_date: toDateText(today),
-            comment: '',
-          },
-        }),
-  });
+    });
   const [accountId, amountText, baseAmountText, transactionDate] = useWatch({
     control,
     name: ['account_id', 'amount', 'base_currency_amount', 'transaction_date'],
@@ -426,6 +423,20 @@ export function TransactionForm({
               setValue('base_currency_amount', '');
             }
             setValue('account_id', selectedAccountId, { shouldValidate: formState.isSubmitted });
+            const selectedAccount = accounts?.find(
+              (moneyAccount) => moneyAccount.id === selectedAccountId,
+            );
+            if (selectedAccount !== undefined) {
+              const reformattedText = reformatAmountText({
+                amountText: getValues('amount'),
+                minorUnits: readFieldMinorUnits({
+                  currencyMinorUnits,
+                  currency: readAccountCurrency(selectedAccount),
+                  baseCurrency,
+                }),
+              });
+              setValue('amount', reformattedText, { shouldValidate: formState.isSubmitted });
+            }
             closePicker();
           }}
           onBack={closePicker}

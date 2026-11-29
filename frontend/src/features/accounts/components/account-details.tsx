@@ -7,7 +7,11 @@ import { LoadError } from '@/components/load-error/load-error';
 import { isMoneyAccountKind } from '@/lib/account-kinds';
 import type { AccountOptionChoices } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
-import { type CurrencyMinorUnits, readMinorUnits } from '@/lib/format-money';
+import {
+  CURRENCIES_LOAD_ERROR,
+  type CurrencyMinorUnitsLoad,
+  readMinorUnits,
+} from '@/lib/format-money';
 
 import { accountQueries } from '../api/account-queries';
 import { type ListedAccountRow, readAccountLinkId } from '../api/selected-account';
@@ -31,7 +35,7 @@ type AccountDetailsProps = Readonly<{
   form: AccountDetailsForm;
   accountId: string | undefined;
   baseCurrency: string;
-  currencyMinorUnits: CurrencyMinorUnits | undefined;
+  currencyMinorUnitsLoad: CurrencyMinorUnitsLoad;
   dictionaries: AccountingDictionaries | undefined;
   accountOptionChoices: AccountOptionChoices;
   readAdjustBalanceLink: (account: Readonly<Account>) => To;
@@ -55,7 +59,7 @@ export function AccountDetails({
   form,
   accountId,
   baseCurrency,
-  currencyMinorUnits,
+  currencyMinorUnitsLoad,
   dictionaries,
   accountOptionChoices,
   readAdjustBalanceLink,
@@ -86,6 +90,22 @@ export function AccountDetails({
     placeholderData: keepPreviousData,
   });
 
+  const currencyMinorUnits =
+    currencyMinorUnitsLoad.status === 'success'
+      ? currencyMinorUnitsLoad.currencyMinorUnits
+      : undefined;
+  const isCurrenciesFailed = currencyMinorUnitsLoad.status === 'error';
+
+  function retry() {
+    if (isError) {
+      void refetch();
+    }
+
+    if (currencyMinorUnitsLoad.status === 'error') {
+      currencyMinorUnitsLoad.retry();
+    }
+  }
+
   const statusAction =
     account === undefined || currencyMinorUnits === undefined ? undefined : account.status ===
       'DELETED' ? (
@@ -112,13 +132,8 @@ export function AccountDetails({
     );
   if (form === 'summary') {
     if (account === undefined || currencyMinorUnits === undefined) {
-      return isError && !isFetching ? (
-        <LoadError
-          message={LOAD_ERROR_MESSAGE}
-          onRetry={() => {
-            void refetch();
-          }}
-        />
+      return (isError && !isFetching) || isCurrenciesFailed ? (
+        <LoadError message={isError ? LOAD_ERROR_MESSAGE : CURRENCIES_LOAD_ERROR} onRetry={retry} />
       ) : (
         <AccountSummarySkeleton />
       );
@@ -155,18 +170,16 @@ export function AccountDetails({
       isLoaded={
         account !== undefined && dictionaries !== undefined && currencyMinorUnits !== undefined
       }
-      isError={isError}
+      isError={isError || isCurrenciesFailed}
       isFetching={isFetching}
       isReplacing={isPlaceholderData}
       isShownByDefault={isShownByDefault}
       isKeptOpenOnDesktop={isKeptOpenOnDesktop}
-      errorMessage={LOAD_ERROR_MESSAGE}
+      errorMessage={isError ? LOAD_ERROR_MESSAGE : CURRENCIES_LOAD_ERROR}
       returnFocusId={readAccountLinkId(accountId ?? '')}
       arrowKeyList={undefined}
       back={back}
-      onRetry={() => {
-        void refetch();
-      }}
+      onRetry={retry}
       onClose={onClose}
       onChoose={onChoose}
       renderSkeleton={(closeButton) => (

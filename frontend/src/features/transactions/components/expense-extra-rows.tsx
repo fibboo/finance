@@ -1,7 +1,9 @@
+import type { ChangeEvent } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import { AmountCalculator } from '@/components/amount-calculator/amount-calculator';
 import type { components } from '@/lib/api-schema';
+import { reformatAmountText } from '@/lib/amount-input';
 import type { CurrencyMinorUnits } from '@/lib/format-money';
 
 import type { MovementFormValues } from '../schemas/transaction-form';
@@ -24,7 +26,7 @@ export function ExpenseExtraRows({
   baseCurrency,
   currencyMinorUnits,
 }: ExpenseExtraRowsProps) {
-  const { control, register, setValue, formState } = useFormContext<
+  const { control, register, getValues, setValue, formState } = useFormContext<
     MovementFormValues,
     unknown,
     MovementRequest
@@ -60,7 +62,22 @@ export function ExpenseExtraRows({
       currencyLabel="Seller’s currency"
       amountRegistration={register('destination_amount')}
       amountMinorUnits={amountMinorUnits}
-      currencyRegistration={register('destination_currency')}
+      currencyRegistration={register('destination_currency', {
+        onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+          setValue(
+            'destination_amount',
+            reformatAmountText({
+              amountText: getValues('destination_amount'),
+              minorUnits: readFieldMinorUnits({
+                currencyMinorUnits,
+                currency: event.target.value,
+                baseCurrency,
+              }),
+            }),
+            { shouldValidate: formState.isSubmitted },
+          );
+        },
+      })}
       currencies={currencies}
       hint={readExchangeRateEquation({
         amountText,

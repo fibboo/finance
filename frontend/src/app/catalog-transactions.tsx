@@ -66,7 +66,7 @@ export function CatalogTransactions({
 }: CatalogTransactionsProps) {
   const filterQuery = entryFeed?.filterQuery;
   const baseCurrency = useBaseCurrency();
-  const currencyMinorUnits = useCurrencyMinorUnits();
+  const currencyMinorUnitsLoad = useCurrencyMinorUnits();
   const isDetailsShown = useIsWideDesktop();
   useListFocusKeys({
     rightList: TRANSACTION_ARROW_KEY_LIST['data-arrow-key-list'],
@@ -111,7 +111,7 @@ export function CatalogTransactions({
           key={filterQuery === undefined ? undefined : hashKey([filterQuery])}
           feed={feed}
           baseCurrency={baseCurrency}
-          currencyMinorUnits={currencyMinorUnits}
+          currencyMinorUnitsLoad={currencyMinorUnitsLoad}
           transactionTypes={transactionTypes}
           topTransactionId={topTransactionId}
           label={entryFeed === undefined ? 'Transactions' : `Transactions of ${entryFeed.name}`}

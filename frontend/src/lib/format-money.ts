@@ -2,6 +2,13 @@ export const LOCALE = 'en-US';
 
 export type CurrencyMinorUnits = Readonly<Record<string, number>>;
 
+export type CurrencyMinorUnitsLoad =
+  | Readonly<{ status: 'pending' }>
+  | Readonly<{ status: 'error'; retry: () => void }>
+  | Readonly<{ status: 'success'; currencyMinorUnits: CurrencyMinorUnits }>;
+
+export const CURRENCIES_LOAD_ERROR = "Couldn't load the currencies";
+
 export function readMinorUnits({
   currencyMinorUnits,
   currency,

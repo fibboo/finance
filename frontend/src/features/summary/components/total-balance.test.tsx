@@ -29,7 +29,12 @@ test('shows the total balance in the base currency', async () => {
   );
 
   // act
-  render(<TotalBalance baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
+  render(
+    <TotalBalance
+      baseCurrency="USD"
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
+    />,
+  );
 
   // assert
   expect(await screen.findByText('$13,713.25')).toBeInTheDocument();
@@ -63,7 +68,12 @@ test.each([
   );
 
   // act
-  render(<TotalBalance baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
+  render(
+    <TotalBalance
+      baseCurrency="USD"
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
+    />,
+  );
 
   // assert
   expect(await screen.findByText(text)).toBeInTheDocument();
@@ -79,7 +89,12 @@ test('shows no total while the summary loads', () => {
   );
 
   // act
-  render(<TotalBalance baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
+  render(
+    <TotalBalance
+      baseCurrency="USD"
+      currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
+    />,
+  );
 
   // assert
   expect(screen.queryByText('Total balance · USD')).not.toBeInTheDocument();
@@ -126,7 +141,12 @@ test.each([
     );
 
     // act
-    render(<TotalBalance baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
+    render(
+      <TotalBalance
+        baseCurrency="USD"
+        currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
+      />,
+    );
 
     // assert
     const rateList = await screen.findByRole('list', { name: 'Applied exchange rates' });
@@ -165,7 +185,12 @@ test.each([
     );
 
     // act
-    render(<TotalBalance baseCurrency={baseCurrency} currencyMinorUnits={currencyMinorUnits} />);
+    render(
+      <TotalBalance
+        baseCurrency={baseCurrency}
+        currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
+      />,
+    );
 
     // assert
     expect(await screen.findByText(text)).toBeInTheDocument();
@@ -177,9 +202,9 @@ test.each([
     baseCurrency: 'JPY',
     estimate: '2044999.6',
     currency: 'EUR',
-    rate: '161.25',
+    rate: '150.37',
     estimateText: '≈ ¥2,045,000',
-    rateText: '1 EUR = ¥161',
+    rateText: '1 EUR = ¥150.37',
   },
   {
     baseCurrency: 'JPY',
@@ -187,7 +212,7 @@ test.each([
     currency: 'IDR',
     rate: '0.5',
     estimateText: '≈ ¥2,045,000',
-    rateText: '1 IDR = ¥0.5',
+    rateText: '1 IDR = ¥0.50',
   },
   {
     baseCurrency: 'KWD',
@@ -195,10 +220,10 @@ test.each([
     currency: 'EUR',
     rate: '0.3315',
     estimateText: '≈ KWD 4,201.100',
-    rateText: '1 EUR = KWD 0.332',
+    rateText: '1 EUR = KWD 0.33',
   },
 ])(
-  'shows the estimate and the $currency rate $rate of a $baseCurrency base with its minor units',
+  'shows the estimate of a $baseCurrency base with its minor units and the $currency rate $rate with two decimals',
   async ({ baseCurrency, estimate, currency, rate, estimateText, rateText }) => {
     // arrange
     server.use(
@@ -218,7 +243,12 @@ test.each([
     );
 
     // act
-    render(<TotalBalance baseCurrency={baseCurrency} currencyMinorUnits={currencyMinorUnits} />);
+    render(
+      <TotalBalance
+        baseCurrency={baseCurrency}
+        currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits }}
+      />,
+    );
 
     // assert
     expect(await screen.findByText(estimateText)).toBeInTheDocument();

@@ -128,6 +128,7 @@ beforeEach(() => {
       HttpResponse.json({
         currencies: [
           { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'JPY', label: 'Japanese Yen', minor_units: 0 },
           { key: 'USD', label: 'US Dollar', minor_units: 2 },
         ],
         category_purposes: [{ key: 'INCOME_COST', label: 'Income costs' }],
@@ -1013,6 +1014,52 @@ test('shows the rows without days and with their dates when sorted by amount', a
   expect(within(transactions).queryByRole('heading')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Edit filters: Largest first' })).toBeInTheDocument();
 });
+
+test.each([
+  { baseCurrency: 'JPY', param: '100.00', amount: '100', summary: 'Over ¥100' },
+  { baseCurrency: 'USD', param: '100', amount: '100.00', summary: 'Over $100' },
+  { baseCurrency: 'USD', param: '99.500', amount: '99.50', summary: 'Over $99.50' },
+])(
+  'requests the URL amount $param of a $baseCurrency base as $amount',
+  async ({ baseCurrency, param, amount, summary }) => {
+    // arrange
+    const requestedAmounts: (string | null)[] = [];
+    server.use(
+      http.get('http://localhost/api/user/me', () =>
+        HttpResponse.json({
+          id: '0b5c1f0e-1d7b-4a52-9f3a-2f1a6f0c8d11',
+          username: 'nikita',
+          avatar: null,
+          registration_provider: 'GOOGLE',
+          base_currency: baseCurrency,
+          external_users: [],
+        } satisfies components['schemas']['User']),
+      ),
+      http.get('http://localhost/api/accounting/transactions', ({ request }) => {
+        requestedAmounts.push(new URL(request.url).searchParams.get('base_currency_amount_from'));
+        return HttpResponse.json({
+          items: [expense],
+          total: 1,
+          page: 1,
+          size: 15,
+          pages: 1,
+        } satisfies components['schemas']['Page_Transaction_']);
+      }),
+    );
+
+    // act
+    render(<Component />, {
+      initialEntries: [`/transactions?base_currency_amount_from=${param}`],
+    });
+
+    // assert
+    expect(
+      await screen.findByRole('button', { name: `Edit filters: ${summary}` }),
+    ).toBeInTheDocument();
+    expect(requestedAmounts).toContain(amount);
+    expect(requestedAmounts).not.toContain(null);
+  },
+);
 
 test('resets the filters that match nothing', async () => {
   // arrange
@@ -2887,17 +2934,20 @@ test.each(['open', 'closed'])(
 );
 
 test('clears a typed From date after a pause and keeps the panel open', async () => {
+  // arrange
   const user = userEvent.setup();
+  const requestedDatesFrom: (string | null)[] = [];
   server.use(
-    http.get('http://localhost/api/accounting/transactions', () =>
-      HttpResponse.json({
+    http.get('http://localhost/api/accounting/transactions', ({ request }) => {
+      requestedDatesFrom.push(new URL(request.url).searchParams.get('date_from'));
+      return HttpResponse.json({
         items: [expense],
         total: 1,
         page: 1,
         size: 15,
         pages: 1,
-      } satisfies components['schemas']['Page_Transaction_']),
-    ),
+      } satisfies components['schemas']['Page_Transaction_']);
+    }),
   );
   const { router } = render(<Component />, {
     initialEntries: ['/transactions?date_from=2026-10-01'],
@@ -2912,8 +2962,16 @@ test('clears a typed From date after a pause and keeps the panel open', async ()
   await waitFor(() => {
     expect(router.state.location.search).toBe('');
   });
+  // the list asks without the cleared date once the page has rendered the new filters
+  await waitFor(() => {
+    expect(requestedDatesFrom.at(-1)).toBeNull();
+  });
   expect(screen.getByRole('dialog', { name: 'Filters' })).toBeInTheDocument();
+
+  // act
   await user.click(screen.getByRole('button', { name: 'Clear To' }));
+
+  // assert
   expect(screen.getByRole('textbox', { name: 'To' })).toHaveValue('');
   expect(screen.queryByRole('button', { name: 'Clear To' })).not.toBeInTheDocument();
 });

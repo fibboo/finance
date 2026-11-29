@@ -2110,7 +2110,10 @@ test('refreshes monthly net income when saving a changed category purpose', asyn
   render(
     <>
       <Component />
-      <MonthSummary baseCurrency="USD" currencyMinorUnits={{ USD: 2 }} />
+      <MonthSummary
+        baseCurrency="USD"
+        currencyMinorUnitsLoad={{ status: 'success', currencyMinorUnits: { USD: 2 } }}
+      />
     </>,
     { initialEntries: ['/categories'] },
   );

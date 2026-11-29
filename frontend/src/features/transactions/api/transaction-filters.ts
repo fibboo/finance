@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { createAmountPattern } from '@/lib/amount-input';
+import { createAmountPattern, readSubmittedAmount } from '@/lib/amount-input';
 import { type components, transactionTypeValues } from '@/lib/api-schema';
 import { readSearchTerm } from '@/lib/search-term';
 
@@ -34,24 +34,21 @@ function createTransactionFiltersSchema(baseMinorUnits: number) {
     isDraft: false,
     minorUnits: baseMinorUnits,
   });
+  const amountSchema = z
+    .string()
+    .transform((amountText) => readSubmittedAmount({ amountText, minorUnits: baseMinorUnits }))
+    .pipe(z.string().regex(amountPattern))
+    .refine((amount) => Number(amount) > 0)
+    .optional()
+    .catch(undefined);
   const transactionFiltersSchema = z.object({
     search: z.string().min(1).optional().catch(undefined),
     date_from: z.iso.date().optional().catch(undefined),
     transaction_types: z
       .array(z.string())
       .transform((types) => transactionTypeValues.filter((type) => types.includes(type))),
-    base_currency_amount_from: z
-      .string()
-      .regex(amountPattern)
-      .refine((amount) => Number(amount) > 0)
-      .optional()
-      .catch(undefined),
-    base_currency_amount_to: z
-      .string()
-      .regex(amountPattern)
-      .refine((amount) => Number(amount) > 0)
-      .optional()
-      .catch(undefined),
+    base_currency_amount_from: amountSchema,
+    base_currency_amount_to: amountSchema,
     order: z.string().optional(),
     account_ids: z.array(z.string()),
     category_ids: z.array(z.string()),
