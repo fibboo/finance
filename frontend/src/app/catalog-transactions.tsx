@@ -44,7 +44,7 @@ function readIsFilteredTransaction({
 
 export type CatalogEntryFeed = Readonly<{
   name: string;
-  isDeleted?: boolean;
+  isDeleted: boolean;
   description: string;
   filterQuery: Readonly<TransactionFilterQuery>;
   transactionsLink: To;
@@ -131,12 +131,10 @@ export function CatalogTransactions({
                   <div className={styles['heading']}>
                     <p className={styles['description']}>
                       {entryFeed.description}
-                      {entryFeed.isDeleted === true && (
-                        <span className={styles['badge']}>Deleted</span>
-                      )}
+                      {entryFeed.isDeleted && <span className={styles['badge']}>Deleted</span>}
                     </p>
                     <h2 className={styles['name']}>
-                      {entryFeed.isDeleted === true ? (
+                      {entryFeed.isDeleted ? (
                         <s className={styles['deletedName']}>{entryFeed.name}</s>
                       ) : (
                         entryFeed.name

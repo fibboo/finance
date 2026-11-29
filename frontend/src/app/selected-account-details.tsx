@@ -9,8 +9,9 @@ import { Sheet } from '@/components/sheet/sheet';
 import { accountQueries } from '@/features/accounts/api/account-queries';
 import { ACCOUNT_SEARCH_FIELD_ID } from '@/features/accounts/api/account-search';
 import {
+  type ListedAccountRow,
   readAccountLinkId,
-  readNeighbourAccountLinkId,
+  readListedAccountRow,
   readSelectedAccountId,
   writeSelectedAccount,
 } from '@/features/accounts/api/selected-account';
@@ -169,9 +170,7 @@ function SelectedAccount({
   const [searchParams, setSearchParams] = useSearchParams();
   const [editedAccountId, setEditedAccountId] = useState<string | undefined>(undefined);
   const [renamedAccountId, setRenamedAccountId] = useState<string | undefined>(undefined);
-  const [renamedNeighbourLinkId, setRenamedNeighbourLinkId] = useState<string | undefined>(
-    undefined,
-  );
+  const [renamedListedRow, setRenamedListedRow] = useState<ListedAccountRow | undefined>(undefined);
   const transactionsLinkId = useId();
   const isDesktop = useIsDesktop();
   const isEditing = accountId !== undefined && editedAccountId === accountId;
@@ -248,14 +247,14 @@ function SelectedAccount({
     });
   }
 
-  function finishRestore(neighbourLinkId: string | undefined) {
-    if (account === undefined || !isMoneyAccountKind(account.kind) || isOpened) {
+  function finishRestore(listedRow: ListedAccountRow | undefined) {
+    if (listedRow === undefined || isOpened) {
       focusTransactionsLink();
       return;
     }
 
     dropSelectedAccount({ isReplaced: true });
-    focusReturnTarget(neighbourLinkId ?? ACCOUNT_SEARCH_FIELD_ID);
+    focusReturnTarget(listedRow.neighbourLinkId ?? ACCOUNT_SEARCH_FIELD_ID);
   }
 
   return (
@@ -286,8 +285,8 @@ function SelectedAccount({
         onRestored={finishRestore}
         onRestoreNameTaken={() => {
           setRenamedAccountId(accountId);
-          setRenamedNeighbourLinkId(
-            accountId === undefined ? undefined : readNeighbourAccountLinkId(accountId),
+          setRenamedListedRow(
+            accountId === undefined ? undefined : readListedAccountRow(accountId),
           );
         }}
         onClose={() => {
@@ -335,7 +334,7 @@ function SelectedAccount({
             relatedQueryKeys={relatedQueryKeys}
             onRestored={() => {
               closeRestoreForm();
-              finishRestore(renamedNeighbourLinkId);
+              finishRestore(renamedListedRow);
             }}
             onBack={closeRestoreForm}
           />

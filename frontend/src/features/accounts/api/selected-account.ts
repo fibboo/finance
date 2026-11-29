@@ -41,3 +41,13 @@ export function readNeighbourAccountLinkId(accountId: string): string | undefine
   });
   return neighbourLinkId;
 }
+
+export type ListedAccountRow = Readonly<{ neighbourLinkId: string | undefined }>;
+
+export function readListedAccountRow(accountId: string): ListedAccountRow | undefined {
+  const listedRow =
+    document.getElementById(readAccountLinkId(accountId)) === null
+      ? undefined
+      : { neighbourLinkId: readNeighbourAccountLinkId(accountId) };
+  return listedRow;
+}

@@ -32,7 +32,7 @@ export function AccountActions({
 }: AccountActionsProps) {
   return (
     <ActionBar>
-      {isMoneyAccountKind(account.kind) && (
+      {isMoneyAccountKind(account.kind) && account.status !== 'DELETED' && (
         <ActionButton
           label="Adjust balance"
           iconPath={ADJUST_ICON_PATH}

@@ -273,9 +273,8 @@ test('narrows the list to the accounts matching a term of at least 3 characters'
   expect(
     screen.getByRole('heading', { level: 1, name: 'Accounts, 2 accounts' }),
   ).toBeInTheDocument();
-  // the header count and the active list are two requests until a term narrows the list
-  expect(searchTerms).toEqual([null, null, 'cre']);
-  expect(orders).toEqual(['recent_use', 'recent_use', 'recent_use']);
+  expect(searchTerms).toEqual([null, 'cre']);
+  expect(orders).toEqual(['recent_use', 'recent_use']);
 });
 
 test('reads the term from the URL and clears it into a focused field when nothing matches', async () => {
@@ -1611,6 +1610,7 @@ test('opens a deleted account with its balance and Restore, restores it and move
     'href',
     `/transactions?account_ids=${travelCard.id}`,
   );
+  expect(within(details).queryByRole('link', { name: 'Adjust balance' })).not.toBeInTheDocument();
   expect(within(details).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   expect(within(details).queryByRole('button', { name: 'Delete account' })).not.toBeInTheDocument();
 
@@ -1751,9 +1751,52 @@ test('shows a deleted account struck through with the Deleted badge and Restore 
     within(walletTransactions).queryByRole('button', { name: 'Edit' }),
   ).not.toBeInTheDocument();
   expect(
+    within(walletTransactions).queryByRole('link', { name: 'Adjust balance' }),
+  ).not.toBeInTheDocument();
+  expect(
     await within(walletTransactions).findByRole('link', { name: 'Groceries' }),
   ).toBeInTheDocument();
   expect(
     screen.getByRole('heading', { level: 1, name: 'Accounts, 1 account' }),
   ).toBeInTheDocument();
+});
+
+test('keeps a deleted account opened by its link with Deleted off open after Restore and moves the focus to Transactions', async () => {
+  // arrange
+  const user = userEvent.setup();
+  let shownTravelCard: components['schemas']['Account'] = deletedTravelCard;
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: [wallet, creditCard],
+        total: 2,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+    http.get(`http://localhost/api/accounting/accounts/${travelCard.id}`, () =>
+      HttpResponse.json(shownTravelCard),
+    ),
+    http.post(`http://localhost/api/accounting/accounts/${travelCard.id}/restore`, () => {
+      shownTravelCard = travelCard;
+      return HttpResponse.json(travelCard);
+    }),
+  );
+  const { router } = render(<Component />, { initialEntries: [`/?account=${travelCard.id}`] });
+  const details = await screen.findByRole('dialog', { name: 'Account details' });
+  await within(details).findByText('Deleted');
+
+  // act
+  await user.click(within(details).getByRole('button', { name: 'Restore' }));
+
+  // assert
+  expect(
+    await within(details).findByRole('button', { name: 'Delete account' }),
+  ).toBeInTheDocument();
+  expect(within(details).queryByText('Deleted')).not.toBeInTheDocument();
+  expect(new URLSearchParams(router.state.location.search).get('account')).toBe(travelCard.id);
+  await waitFor(() => {
+    expect(within(details).getByRole('link', { name: 'Transactions' })).toHaveFocus();
+  });
 });

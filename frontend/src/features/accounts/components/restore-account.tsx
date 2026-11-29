@@ -5,12 +5,12 @@ import { RESTORE_ICON_PATH } from '@/components/action-button/action-icons';
 import { ApiError } from '@/lib/api-error';
 
 import { accountMutations } from '../api/account-mutations';
-import { readNeighbourAccountLinkId } from '../api/selected-account';
+import { type ListedAccountRow, readListedAccountRow } from '../api/selected-account';
 
 type RestoreAccountProps = Readonly<{
   accountId: string;
   relatedQueryKeys: readonly QueryKey[];
-  onRestored: (neighbourLinkId: string | undefined) => void;
+  onRestored: (listedRow: ListedAccountRow | undefined) => void;
   onNameTaken: () => void;
 }>;
 
@@ -23,10 +23,10 @@ export function RestoreAccount({
   const restoreOptions = accountMutations.restore(relatedQueryKeys);
   const { mutate, isPending } = useMutation({
     ...restoreOptions,
-    onMutate: () => ({ neighbourLinkId: readNeighbourAccountLinkId(accountId) }),
+    onMutate: () => ({ listedRow: readListedAccountRow(accountId) }),
     onSuccess: async (account, restore, onMutateResult, context) => {
       await restoreOptions.onSuccess?.(account, restore, onMutateResult, context);
-      onRestored(onMutateResult.neighbourLinkId);
+      onRestored(onMutateResult.listedRow);
     },
   });
   return (

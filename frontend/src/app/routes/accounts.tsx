@@ -83,7 +83,7 @@ export function Component() {
     order: 'recent_use' as const,
   };
   const { data: allAccountPage } = useQuery({
-    ...accountQueries.list(accountQuery),
+    ...accountQueries.list({ ...accountQuery, statuses: ['ACTIVE'] }),
     throwOnError: isThrownWithoutData,
   });
   const { data: accountPage } = useQuery({
