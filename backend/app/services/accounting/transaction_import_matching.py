@@ -49,6 +49,7 @@ class EntityMatches:
     groups: list[ImportEntityGroup]
     assignments: dict[tuple[int, ImportColumn], EntityIdentity]
     planned: dict[EntityIdentity, ImportNewEntity]
+    group_row_numbers: dict[GroupKey, list[int]]
 
 
 @dataclass(frozen=True)
@@ -200,8 +201,19 @@ def match_entities(
 
         groups.append(group)
 
-    result = EntityMatches(groups=groups, assignments=assignments, planned=planned)
+    group_row_numbers: dict[GroupKey, list[int]] = {
+        key: sorted(roles_by_row) for key, roles_by_row in grouped_roles.items()
+    }
+    result = EntityMatches(groups=groups, assignments=assignments, planned=planned, group_row_numbers=group_row_numbers)
     return result
+
+
+def get_group_row_numbers(
+    *, matches: EntityMatches, kind: ImportEntityKind, name: str | None, currency: CurrencyCode | None
+) -> list[int]:
+    key: GroupKey = _group_key(kind=kind, name=name, currency=currency)
+    row_numbers: list[int] = matches.group_row_numbers.get(key, [])
+    return row_numbers
 
 
 def _decision_cells(

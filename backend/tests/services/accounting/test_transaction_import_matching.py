@@ -16,10 +16,12 @@ from app.schemas.accounting.transaction_import import (
     ImportEntityKind,
     ImportMatchIssue,
     ImportNewEntity,
+    ImportRowError,
+    ImportRowErrorCode,
     TransactionImportRow,
 )
 from app.schemas.base import EntityStatusType
-from app.services.accounting.transaction_import_matching import match_entities
+from app.services.accounting.transaction_import_matching import get_group_row_numbers, match_entities
 
 
 def test_groups_by_role_name_and_currency_and_proposes_each_kind():
@@ -198,3 +200,79 @@ def test_invalid_or_overlapping_blank_account_selections_are_rejected(row_number
             decisions=[first, first.model_copy(update={"row_numbers": row_numbers, "column": column})],
             validate_decisions=True,
         )
+
+
+@pytest.mark.parametrize(
+    ("kind", "name", "currency", "expected_rows"),
+    [
+        (ImportEntityKind.MONEY_ACCOUNT, None, "EUR", [2, 5]),
+        (ImportEntityKind.MONEY_ACCOUNT, None, "USD", [4]),
+        (ImportEntityKind.MONEY_ACCOUNT, "CARD", "USD", [3, 5]),
+        (ImportEntityKind.CATEGORY, " food ", None, [2, 3, 4, 6]),
+        (ImportEntityKind.LOCATION, None, None, [2, 3, 4, 6]),
+        (ImportEntityKind.INCOME_SOURCE, "Employer", None, []),
+    ],
+)
+def test_get_group_row_numbers_counts_the_rows_of_the_group(kind, name, currency, expected_rows):
+    # arrange
+    rows = [
+        TransactionImportRow.model_construct(
+            row_number=2,
+            transaction_type=TransactionType.EXPENSE,
+            from_name=None,
+            to_name="Food",
+            location_name=None,
+            currency="EUR",
+            errors=[],
+        ),
+        TransactionImportRow.model_construct(
+            row_number=3,
+            transaction_type=TransactionType.EXPENSE,
+            from_name="Card",
+            to_name="Food",
+            location_name=None,
+            currency="EUR",
+            errors=[],
+        ),
+        TransactionImportRow.model_construct(
+            row_number=4,
+            transaction_type=TransactionType.EXPENSE,
+            from_name=None,
+            to_name="Food",
+            location_name=None,
+            currency="USD",
+            errors=[],
+        ),
+        TransactionImportRow.model_construct(
+            row_number=5,
+            transaction_type=TransactionType.TRANSFER,
+            from_name=None,
+            to_name=" card",
+            currency="EUR",
+            to_currency="EUR",
+            errors=[],
+        ),
+        TransactionImportRow.model_construct(
+            row_number=6,
+            transaction_type=TransactionType.EXPENSE,
+            from_name=None,
+            to_name="Food",
+            location_name=None,
+            currency="EUR",
+            errors=[
+                ImportRowError(
+                    column=ImportColumn.FROM,
+                    code=ImportRowErrorCode.FORMULA_NOT_ALLOWED,
+                    message="From contains a formula",
+                    correction="Paste values",
+                )
+            ],
+        ),
+    ]
+    matches = match_entities(rows=rows, accounts=[], locations=[], classifications=[], decisions=[])
+
+    # act
+    row_numbers = get_group_row_numbers(matches=matches, kind=kind, name=name, currency=currency)
+
+    # assert
+    assert row_numbers == expected_rows

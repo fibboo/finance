@@ -333,7 +333,7 @@ export interface paths {
         };
         /**
          * Get Transaction Import Rows
-         * @description List import rows in file order, optionally filtered by errors or suspected duplicates.
+         * @description List import rows in file order, optionally filtered by errors, suspected duplicates or one entity group.
          */
         get: operations["get_transaction_import_rows_accounting_transaction_imports__import_id__rows_get"];
         put?: never;
@@ -2675,6 +2675,9 @@ export interface operations {
                 size?: number;
                 has_errors?: boolean | null;
                 is_duplicate?: boolean | null;
+                entity_kind?: components["schemas"]["ImportEntityKind"] | null;
+                entity_name?: string | null;
+                entity_currency?: string | null;
             };
             header?: never;
             path: {
