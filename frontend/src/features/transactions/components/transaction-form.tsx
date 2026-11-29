@@ -12,7 +12,8 @@ import { readAccountColor } from '@/lib/account-colors';
 import type { AccountOptionChoices } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
 import { readIsoDate, toDateText } from '@/lib/format-date';
-import { formatMoney } from '@/lib/format-money';
+import { readAmountNumber } from '@/lib/amount-input';
+import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import type { AdjustmentTransactionType } from '../api/new-transaction';
 import { transactionMutations } from '../api/transaction-mutations';
@@ -23,7 +24,6 @@ import {
   createAdjustmentFormSchema,
   isBaseCurrencyAmountNeeded,
   readAccountCurrency,
-  readAmountText,
 } from '../schemas/transaction-form';
 import { readAdjustmentPosting, readAdjustmentValues } from './adjustment-values';
 import { AmountField } from './amount-field';
@@ -32,7 +32,7 @@ import { CalendarButton } from './calendar-button';
 import { readDateInputProps } from './date-input';
 import { FormHeader, NEW_TRANSACTION_TITLE, type TypeChoice } from './form-header';
 import { InputRow } from './input-row';
-import { readBaseCurrencyHint, readEnteredRate } from './movement-config';
+import { readBaseCurrencyHint, readEnteredRate, readFieldMinorUnits } from './movement-config';
 import { toAccountPickerItem } from './account-picker-item';
 import { readMoneyAccountNote } from './money-account-item';
 import { addOwnChoices } from './movement-values';
@@ -57,15 +57,22 @@ function readBalanceHint({
   account,
   amountText,
   savedAmount,
-}: Readonly<{ account: Readonly<Account>; amountText: string; savedAmount: number }>): string {
+  currencyMinorUnits,
+}: Readonly<{
+  account: Readonly<Account>;
+  amountText: string;
+  savedAmount: number;
+  currencyMinorUnits: CurrencyMinorUnits;
+}>): string {
   const currency = readAccountCurrency(account);
+  const minorUnits = readMinorUnits({ currencyMinorUnits, currency });
   const balance = Number(account.balance);
-  const amount = readAmountText(amountText);
+  const amount = readAmountNumber(amountText);
   const newBalance =
-    amount === undefined || Number(amount) === savedAmount
+    amount === undefined || amount === savedAmount
       ? ''
-      : ` → ${formatMoney({ amount: balance - savedAmount + Number(amount), currency })}`;
-  const hint = `Now ${formatMoney({ amount: balance, currency })}${newBalance}`;
+      : ` → ${formatMoney({ amount: balance - savedAmount + amount, currency, minorUnits })}`;
+  const hint = `Now ${formatMoney({ amount: balance, currency, minorUnits })}${newBalance}`;
   return hint;
 }
 
@@ -93,6 +100,7 @@ type TransactionFormProps = Readonly<{
   transactionType: AdjustmentTransactionType;
   moneyAccounts: readonly Account[] | undefined;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
   relatedQueryKeys: readonly QueryKey[];
   onClose: () => void;
 }>;
@@ -103,6 +111,7 @@ export function TransactionForm({
   moneyAccounts,
   optionChoices,
   baseCurrency,
+  currencyMinorUnits,
   relatedQueryKeys,
   onClose,
 }: TransactionFormProps) {
@@ -114,6 +123,7 @@ export function TransactionForm({
   const editedPosting = mode.kind === 'edit' ? readAdjustmentPosting(mode.transaction) : undefined;
   const editedTransactionId = mode.kind === 'edit' ? mode.transaction.id : undefined;
   const accounts = addOwnChoices({ choices: moneyAccounts, ownChoices: [editedPosting?.account] });
+  const baseMinorUnits = readMinorUnits({ currencyMinorUnits, currency: baseCurrency });
   const { data: accountOnSavedDate } = useQuery({
     ...transactionQueries.accountOnDate({
       accountId: editedPosting?.account.id,
@@ -146,6 +156,12 @@ export function TransactionForm({
           baseCurrency,
         }),
       baseCurrency,
+      amountMinorUnits: readFieldMinorUnits({
+        currencyMinorUnits,
+        currency: listedAccount?.currency ?? undefined,
+        baseCurrency,
+      }),
+      baseMinorUnits,
       today,
     });
     return zodResolver(adjustmentFormSchema)(values, context, options);
@@ -164,6 +180,8 @@ export function TransactionForm({
               account: accountOnSavedDate,
               baseCurrency,
             }),
+            baseCurrency,
+            currencyMinorUnits,
           }),
           resetOptions: { keepDirtyValues: true },
         }
@@ -201,11 +219,22 @@ export function TransactionForm({
   const balanceHint =
     account === undefined
       ? undefined
-      : readBalanceHint({ account, amountText, savedAmount: Number(editedPosting?.amount ?? 0) });
+      : readBalanceHint({
+          account,
+          amountText,
+          savedAmount: Number(editedPosting?.amount ?? 0),
+          currencyMinorUnits,
+        });
+  const amountMinorUnits = readFieldMinorUnits({
+    currencyMinorUnits,
+    currency: account?.currency ?? undefined,
+    baseCurrency,
+  });
   const baseCurrencyHint = readBaseCurrencyHint({
     account: accountOnDate,
     amountText,
     baseCurrency,
+    baseMinorUnits,
   });
   const requestError = formState.errors.root?.['server']?.message;
 
@@ -266,6 +295,7 @@ export function TransactionForm({
               label="adjustment amount"
               value={amountText}
               currency={account?.currency ?? undefined}
+              minorUnits={amountMinorUnits}
               isNegativeAllowed
               onApply={(amount) => {
                 setValue('amount', amount, { shouldDirty: true, shouldValidate: true });
@@ -275,6 +305,7 @@ export function TransactionForm({
           label="Amount"
           registration={register('amount')}
           isNegativeAllowed
+          minorUnits={amountMinorUnits}
           currency={account === undefined ? undefined : readAccountCurrency(account)}
           balanceHint={balanceHint}
           baseCurrencyHint={baseCurrencyHint}
@@ -287,6 +318,7 @@ export function TransactionForm({
                 label={`amount in ${baseCurrency}`}
                 value={baseAmountText}
                 currency={baseCurrency}
+                minorUnits={baseMinorUnits}
                 onApply={(amount) => {
                   setValue('base_currency_amount', amount, {
                     shouldDirty: true,
@@ -296,6 +328,7 @@ export function TransactionForm({
               />
             }
             baseCurrency={baseCurrency}
+            baseMinorUnits={baseMinorUnits}
             registration={register('base_currency_amount')}
             hint={readEnteredRate({ amountText, referenceText: baseAmountText })}
             error={formState.errors.base_currency_amount?.message}
@@ -308,7 +341,11 @@ export function TransactionForm({
             value={account?.name}
             placeholder="Choose an account"
             color={account === undefined ? undefined : readAccountColor(account)}
-            note={account === undefined ? undefined : readMoneyAccountNote(account)}
+            note={
+              account === undefined
+                ? undefined
+                : readMoneyAccountNote({ account, currencyMinorUnits })
+            }
             error={formState.errors.account_id?.message}
             onOpen={
               mode.kind === 'edit'

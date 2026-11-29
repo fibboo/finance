@@ -7,6 +7,7 @@ import { LoadError } from '@/components/load-error/load-error';
 import { isMoneyAccountKind } from '@/lib/account-kinds';
 import type { AccountOptionChoices } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
+import { type CurrencyMinorUnits, readMinorUnits } from '@/lib/format-money';
 
 import { accountQueries } from '../api/account-queries';
 import { type ListedAccountRow, readAccountLinkId } from '../api/selected-account';
@@ -30,6 +31,7 @@ type AccountDetailsProps = Readonly<{
   form: AccountDetailsForm;
   accountId: string | undefined;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits | undefined;
   dictionaries: AccountingDictionaries | undefined;
   accountOptionChoices: AccountOptionChoices;
   readAdjustBalanceLink: (account: Readonly<Account>) => To;
@@ -53,6 +55,7 @@ export function AccountDetails({
   form,
   accountId,
   baseCurrency,
+  currencyMinorUnits,
   dictionaries,
   accountOptionChoices,
   readAdjustBalanceLink,
@@ -84,7 +87,8 @@ export function AccountDetails({
   });
 
   const statusAction =
-    account === undefined ? undefined : account.status === 'DELETED' ? (
+    account === undefined || currencyMinorUnits === undefined ? undefined : account.status ===
+      'DELETED' ? (
       <RestoreAccount
         key={account.id}
         accountId={account.id}
@@ -97,13 +101,17 @@ export function AccountDetails({
         key={account.id}
         account={account}
         currency={account.currency ?? baseCurrency}
+        minorUnits={readMinorUnits({
+          currencyMinorUnits,
+          currency: account.currency ?? baseCurrency,
+        })}
         isOnlyAccount={isOnlyAccount}
         relatedQueryKeys={relatedQueryKeys}
         onDeleted={isMoneyAccountKind(account.kind) ? onDeleted : onStatusChanged}
       />
     );
   if (form === 'summary') {
-    if (account === undefined) {
+    if (account === undefined || currencyMinorUnits === undefined) {
       return isError && !isFetching ? (
         <LoadError
           message={LOAD_ERROR_MESSAGE}
@@ -118,7 +126,12 @@ export function AccountDetails({
 
     return (
       <div className={`${styles['summary'] ?? ''} ${styles['squareActions'] ?? ''}`}>
-        <AccountBalance account={account} baseCurrency={baseCurrency} isInline />
+        <AccountBalance
+          account={account}
+          baseCurrency={baseCurrency}
+          currencyMinorUnits={currencyMinorUnits}
+          isInline
+        />
         {account.description !== undefined &&
           account.description !== null &&
           account.description !== '' && (
@@ -139,7 +152,9 @@ export function AccountDetails({
   return (
     <DetailsPanel
       label="Account details"
-      isLoaded={account !== undefined && dictionaries !== undefined}
+      isLoaded={
+        account !== undefined && dictionaries !== undefined && currencyMinorUnits !== undefined
+      }
       isError={isError}
       isFetching={isFetching}
       isReplacing={isPlaceholderData}
@@ -163,11 +178,13 @@ export function AccountDetails({
       )}
       renderContent={(closeButton) =>
         account !== undefined &&
-        dictionaries !== undefined && (
+        dictionaries !== undefined &&
+        currencyMinorUnits !== undefined && (
           <AccountOverview
             isCompact={form === 'compact-panel'}
             account={account}
             baseCurrency={baseCurrency}
+            currencyMinorUnits={currencyMinorUnits}
             accountOptionChoices={accountOptionChoices}
             adjustBalanceLink={readAdjustBalanceLink(account)}
             transactionsLink={readTransactionsLink(account)}

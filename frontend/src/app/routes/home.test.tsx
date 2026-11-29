@@ -129,7 +129,10 @@ beforeEach(() => {
     ),
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [{ key: 'EXPENSE', label: 'Expense' }],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
@@ -191,7 +194,7 @@ afterEach(() => {
   document.documentElement.removeAttribute('style');
 });
 
-test('hides Recent when the accounting dictionary fails to load', async () => {
+test('hides the amounts when the accounting dictionary fails to load', async () => {
   // arrange
   server.use(
     http.get('http://localhost/api/dictionaries/accounting', () =>
@@ -203,10 +206,10 @@ test('hides Recent when the accounting dictionary fails to load', async () => {
   render(<Component />);
 
   // assert
-  expect(await screen.findByRole('region', { name: 'Accounts' })).toBeInTheDocument();
-  await vi.waitFor(() => {
-    expect(screen.queryByRole('region', { name: 'Recent transactions' })).not.toBeInTheDocument();
-  });
+  // every amount waits for the minor units of its currency, which the dictionary gives
+  expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Accounts' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Recent transactions' })).not.toBeInTheDocument();
 });
 
 test('shows the first account and the top recent transaction while none is chosen', async () => {

@@ -9,6 +9,8 @@ import { server } from '@/test/setup';
 
 import { AccountList } from './account-list';
 
+const currencyMinorUnits = { EUR: 2, JPY: 0, KWD: 3, USD: 2 };
+
 const mainCard = {
   name: 'Main card',
   id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a02',
@@ -73,7 +75,12 @@ test('shows every account in the order of their recent use, in the base currency
 
   // act
   render(
-    <AccountList baseCurrency="USD" chosenAccountId={undefined} defaultAccountId={undefined} />,
+    <AccountList
+      baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
+      chosenAccountId={undefined}
+      defaultAccountId={undefined}
+    />,
   );
 
   // assert
@@ -124,7 +131,12 @@ test('shows the estimate of a balance with unvalued amounts in its place, ', asy
 
   // act
   render(
-    <AccountList baseCurrency="USD" chosenAccountId={undefined} defaultAccountId={undefined} />,
+    <AccountList
+      baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
+      chosenAccountId={undefined}
+      defaultAccountId={undefined}
+    />,
   );
 
   // assert
@@ -154,7 +166,12 @@ test('shows an account without a color in the first palette color', async () => 
 
   // act
   render(
-    <AccountList baseCurrency="USD" chosenAccountId={undefined} defaultAccountId={undefined} />,
+    <AccountList
+      baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
+      chosenAccountId={undefined}
+      defaultAccountId={undefined}
+    />,
   );
 
   // assert
@@ -172,7 +189,12 @@ test('shows a busy accounts panel while the accounts load', () => {
 
   // act
   render(
-    <AccountList baseCurrency="USD" chosenAccountId={undefined} defaultAccountId={undefined} />,
+    <AccountList
+      baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
+      chosenAccountId={undefined}
+      defaultAccountId={undefined}
+    />,
   );
 
   // assert
@@ -191,6 +213,7 @@ test('keeps the header when the accounts fail to load', async () => {
   render(
     <AccountList
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       chosenAccountId={undefined}
       defaultAccountId={undefined}
       header={<p>Total balance · USD</p>}
@@ -223,6 +246,7 @@ test('links every card to its account, marks the selected one and links All to t
   render(
     <AccountList
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       chosenAccountId="7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a03"
       defaultAccountId={undefined}
     />,
@@ -259,7 +283,12 @@ test('moves through the cards with the Left and Right arrow keys', async () => {
     ),
   );
   render(
-    <AccountList baseCurrency="USD" chosenAccountId={undefined} defaultAccountId={undefined} />,
+    <AccountList
+      baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
+      chosenAccountId={undefined}
+      defaultAccountId={undefined}
+    />,
   );
   await screen.findByRole('link', { name: /^Main card/ });
   await user.tab();

@@ -44,6 +44,7 @@ type AmountCalculatorPanelProps = Readonly<{
   initialExpression: string;
   label: string;
   currency: string | undefined;
+  minorUnits: number;
   isNegativeAllowed: boolean;
   onApply: (amount: string) => void;
   onCancel: () => void;
@@ -65,6 +66,7 @@ export function AmountCalculatorPanel({
   initialExpression,
   label,
   currency,
+  minorUnits,
   isNegativeAllowed,
   onApply,
   onCancel,
@@ -76,9 +78,12 @@ export function AmountCalculatorPanel({
   const calculation = calculateAmount({
     expression: readPlainCalculation(expression),
     isNegativeAllowed,
+    minorUnits,
   });
   const amount =
-    calculation.status === 'success' ? formatAmountText(calculation.amount) : undefined;
+    calculation.status === 'success'
+      ? formatAmountText({ plainAmount: calculation.amount, minorUnits })
+      : undefined;
 
   function pressKey(key: string) {
     const input = inputRef.current;

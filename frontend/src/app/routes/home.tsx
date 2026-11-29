@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { DetailsColumn, TRANSACTION_FULL_MENU_MIN_WIDTH } from '@/app/details-column';
 import { useBaseCurrency } from '@/app/use-base-currency';
+import { useCurrencyMinorUnits } from '@/app/use-currency-minor-units';
 import { useShownAccount } from '@/app/use-shown-account';
 import { Page } from '@/components/page/page';
 import { ACCOUNT_PAGE_SIZE, accountQueries } from '@/features/accounts/api/account-queries';
@@ -23,6 +24,7 @@ export const handle = {
 
 export function Component() {
   const baseCurrency = useBaseCurrency();
+  const currencyMinorUnits = useCurrencyMinorUnits();
   const { data: accountPage } = useQuery(
     accountQueries.list({
       size: ACCOUNT_PAGE_SIZE,
@@ -50,22 +52,26 @@ export function Component() {
     !(isDictionaryFailed && dictionaries === undefined);
   return (
     <Page title="Home">
-      {baseCurrency !== undefined && (
+      {baseCurrency !== undefined && currencyMinorUnits !== undefined && (
         <div className={styles['home']}>
           <div className={styles['summaries']}>
             <AccountList
               baseCurrency={baseCurrency}
+              currencyMinorUnits={currencyMinorUnits}
               chosenAccountId={shownAccount.chosenAccountId}
               defaultAccountId={shownAccount.defaultAccountId}
-              header={<TotalBalance baseCurrency={baseCurrency} />}
+              header={
+                <TotalBalance baseCurrency={baseCurrency} currencyMinorUnits={currencyMinorUnits} />
+              }
             />
-            <MonthSummary baseCurrency={baseCurrency} />
+            <MonthSummary baseCurrency={baseCurrency} currencyMinorUnits={currencyMinorUnits} />
           </div>
           {isRecentShown && (
             <RecentTransactions
               feed={feed}
               topTransactionId={topTransactionId}
               baseCurrency={baseCurrency}
+              currencyMinorUnits={currencyMinorUnits}
               transactionTypes={dictionaries?.transaction_types}
             />
           )}

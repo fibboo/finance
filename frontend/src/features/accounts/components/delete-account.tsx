@@ -20,12 +20,13 @@ type Account = components['schemas']['Account'];
 function readDeleteCopy({
   account,
   currency,
-}: Readonly<{ account: Readonly<Account>; currency: string }>): DeleteCopy {
+  minorUnits,
+}: Readonly<{ account: Readonly<Account>; currency: string; minorUnits: number }>): DeleteCopy {
   const deleteCopy = isMoneyAccountKind(account.kind)
     ? {
         label: 'Delete account',
         title: 'Delete this account?',
-        text: `${account.name}, ${formatMoney({ amount: Number(account.balance), currency })}. It leaves your accounts and the pickers, and its past transactions keep showing it.`,
+        text: `${account.name}, ${formatMoney({ amount: Number(account.balance), currency, minorUnits })}. It leaves your accounts and the pickers, and its past transactions keep showing it.`,
       }
     : readCatalogDeleteCopy(account);
   return deleteCopy;
@@ -48,6 +49,7 @@ function readBlockingHint({
 type DeleteAccountProps = Readonly<{
   account: Readonly<Account>;
   currency: string;
+  minorUnits: number;
   isOnlyAccount: boolean;
   relatedQueryKeys: readonly QueryKey[];
   onDeleted: () => void;
@@ -56,6 +58,7 @@ type DeleteAccountProps = Readonly<{
 export function DeleteAccount({
   account,
   currency,
+  minorUnits,
   isOnlyAccount,
   relatedQueryKeys,
   onDeleted,
@@ -74,7 +77,7 @@ export function DeleteAccount({
   });
   const buttonId = useId();
   const blockingHint = readBlockingHint({ account, isOnlyAccount });
-  const deleteCopy = readDeleteCopy({ account, currency });
+  const deleteCopy = readDeleteCopy({ account, currency, minorUnits });
 
   function closeConfirmation() {
     setIsConfirming(false);

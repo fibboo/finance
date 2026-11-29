@@ -126,7 +126,10 @@ beforeEach(() => {
     ),
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         category_purposes: [{ key: 'INCOME_COST', label: 'Income costs' }],
         transaction_types: [
           { key: 'EXPENSE', label: 'Expense' },
@@ -2420,7 +2423,7 @@ test('saves the edited expense and refreshes the list and its details', async ()
       return HttpResponse.json(editedExpense);
     }),
     http.get('http://localhost/api/accounting/currencies', () =>
-      HttpResponse.json([{ key: 'USD', label: 'US dollar' }]),
+      HttpResponse.json([{ key: 'USD', label: 'US dollar', minor_units: 2 }]),
     ),
     http.get('http://localhost/api/accounting/locations', () =>
       HttpResponse.json({
@@ -2520,7 +2523,7 @@ test('saves the adjustment edited from its details and refreshes its details', a
       },
     ),
     http.get('http://localhost/api/accounting/currencies', () =>
-      HttpResponse.json([{ key: 'USD', label: 'US dollar' }]),
+      HttpResponse.json([{ key: 'USD', label: 'US dollar', minor_units: 2 }]),
     ),
   );
   render(<Component />, { initialEntries: [`/transactions?transaction=${expense.id}`] });

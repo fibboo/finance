@@ -8,6 +8,8 @@ import { server } from '@/test/setup';
 
 import { MonthSummary } from './month-summary';
 
+const currencyMinorUnits = { EUR: 2, JPY: 0, KWD: 3, RSD: 2, USD: 2 };
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 9, 26, 12, 0));
@@ -36,7 +38,7 @@ test('shows what the month earned, spent and left against the days gone', async 
   );
 
   // act
-  render(<MonthSummary baseCurrency="USD" />);
+  render(<MonthSummary baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
 
   // assert
   const month = screen.getByRole('region', { name: 'This month' });
@@ -71,7 +73,7 @@ test('shows the unvalued spending of every currency apart, with its estimate as 
   );
 
   // act
-  render(<MonthSummary baseCurrency="USD" />);
+  render(<MonthSummary baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
 
   // assert
   const month = screen.getByRole('region', { name: 'This month' });
@@ -103,7 +105,7 @@ test('keeps the unvalued spending without an estimate and says it is left out of
   );
 
   // act
-  render(<MonthSummary baseCurrency="USD" />);
+  render(<MonthSummary baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
 
   // assert
   const month = screen.getByRole('region', { name: 'This month' });
@@ -133,7 +135,7 @@ test('shows a negative left over with its minus', async () => {
   );
 
   // act
-  render(<MonthSummary baseCurrency="USD" />);
+  render(<MonthSummary baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
 
   // assert
   expect(await screen.findAllByText('-$200.00')).toHaveLength(3);
@@ -160,7 +162,7 @@ test('counts no days gone for a month the backend has started before the local t
   );
 
   // act
-  render(<MonthSummary baseCurrency="USD" />);
+  render(<MonthSummary baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
 
   // assert
   expect(
@@ -177,7 +179,7 @@ test('shows a busy month while the summary loads', () => {
   );
 
   // act
-  render(<MonthSummary baseCurrency="USD" />);
+  render(<MonthSummary baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
 
   // assert
   expect(screen.getByRole('region', { name: 'This month' })).toHaveAttribute('aria-busy', 'true');
@@ -212,7 +214,7 @@ test.each([
     );
 
     // act
-    render(<MonthSummary baseCurrency="EUR" />);
+    render(<MonthSummary baseCurrency="EUR" currencyMinorUnits={currencyMinorUnits} />);
 
     // assert
     expect(await screen.findByText('Net income')).toBeInTheDocument();

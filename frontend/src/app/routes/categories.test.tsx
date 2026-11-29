@@ -142,7 +142,10 @@ beforeEach(() => {
     ),
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         category_purposes: [
           { key: 'PERSONAL', label: 'Personal' },
           { key: 'INCOME_COST', label: 'Income costs' },
@@ -1256,7 +1259,10 @@ test('keeps the transactions column and the card in place while another category
   server.use(
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [{ key: 'EXPENSE', label: 'Expense' }],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
@@ -1321,7 +1327,10 @@ test('shows the details of the top transaction beside the transactions of a cate
   server.use(
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [{ key: 'EXPENSE', label: 'Expense' }],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
@@ -1422,7 +1431,10 @@ test('keeps the frame of the transaction card while another transaction loads on
   server.use(
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [{ key: 'EXPENSE', label: 'Expense' }],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
@@ -1490,7 +1502,10 @@ test('moves the focus between the category and its top transaction with Left and
   server.use(
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [{ key: 'EXPENSE', label: 'Expense' }],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
@@ -1556,7 +1571,10 @@ test('keeps the focus in the delete confirmation with Right on a wide desktop', 
   server.use(
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [{ key: 'EXPENSE', label: 'Expense' }],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
@@ -1680,7 +1698,10 @@ test('keeps the chosen category when the keys are pressed in the details of a tr
   server.use(
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [{ key: 'EXPENSE', label: 'Expense' }],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
@@ -1730,7 +1751,10 @@ test('drops a chosen transaction that is not of the shown category on a wide des
   server.use(
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [{ key: 'EXPENSE', label: 'Expense' }],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
@@ -2086,7 +2110,7 @@ test('refreshes monthly net income when saving a changed category purpose', asyn
   render(
     <>
       <Component />
-      <MonthSummary baseCurrency="USD" />
+      <MonthSummary baseCurrency="USD" currencyMinorUnits={{ USD: 2 }} />
     </>,
     { initialEntries: ['/categories'] },
   );

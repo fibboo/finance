@@ -8,6 +8,8 @@ import { server } from '@/test/setup';
 
 import { TotalBalance } from './total-balance';
 
+const currencyMinorUnits = { EUR: 2, GBP: 2, INR: 2, JPY: 0, KWD: 3, USD: 2, VND: 0 };
+
 test('shows the total balance in the base currency', async () => {
   // arrange
   server.use(
@@ -27,7 +29,7 @@ test('shows the total balance in the base currency', async () => {
   );
 
   // act
-  render(<TotalBalance baseCurrency="USD" />);
+  render(<TotalBalance baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
 
   // assert
   expect(await screen.findByText('$13,713.25')).toBeInTheDocument();
@@ -61,7 +63,7 @@ test.each([
   );
 
   // act
-  render(<TotalBalance baseCurrency="USD" />);
+  render(<TotalBalance baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
 
   // assert
   expect(await screen.findByText(text)).toBeInTheDocument();
@@ -77,7 +79,7 @@ test('shows no total while the summary loads', () => {
   );
 
   // act
-  render(<TotalBalance baseCurrency="USD" />);
+  render(<TotalBalance baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
 
   // assert
   expect(screen.queryByText('Total balance · USD')).not.toBeInTheDocument();
@@ -124,7 +126,7 @@ test.each([
     );
 
     // act
-    render(<TotalBalance baseCurrency="USD" />);
+    render(<TotalBalance baseCurrency="USD" currencyMinorUnits={currencyMinorUnits} />);
 
     // assert
     const rateList = await screen.findByRole('list', { name: 'Applied exchange rates' });
@@ -136,5 +138,91 @@ test.each([
     const notice = screen.getByTitle('Unknown account rates use public market data.');
     expect(notice).toHaveTextContent('Unknown account rates use public market data.');
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  },
+);
+
+test.each([
+  { baseCurrency: 'JPY', total: '2045000', text: '¥2,045,000' },
+  { baseCurrency: 'KWD', total: '4201.125', text: 'KWD 4,201.125' },
+])(
+  'shows the total of a $baseCurrency base with its minor units',
+  async ({ baseCurrency, total, text }) => {
+    // arrange
+    server.use(
+      http.get('http://localhost/api/accounting/summary', () =>
+        HttpResponse.json({
+          month: '2026-10-01',
+          total_balance: total,
+          estimated_total_balance: null,
+          earned: '0',
+          spent: '0',
+          left_over: '0',
+          unvalued_spent: [],
+          estimated_unvalued_spent: null,
+          estimate_rates: [],
+        } satisfies components['schemas']['Summary']),
+      ),
+    );
+
+    // act
+    render(<TotalBalance baseCurrency={baseCurrency} currencyMinorUnits={currencyMinorUnits} />);
+
+    // assert
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  },
+);
+
+test.each([
+  {
+    baseCurrency: 'JPY',
+    estimate: '2044999.6',
+    currency: 'EUR',
+    rate: '161.25',
+    estimateText: '≈ ¥2,045,000',
+    rateText: '1 EUR = ¥161',
+  },
+  {
+    baseCurrency: 'JPY',
+    estimate: '2044999.6',
+    currency: 'IDR',
+    rate: '0.5',
+    estimateText: '≈ ¥2,045,000',
+    rateText: '1 IDR = ¥0.5',
+  },
+  {
+    baseCurrency: 'KWD',
+    estimate: '4201.1',
+    currency: 'EUR',
+    rate: '0.3315',
+    estimateText: '≈ KWD 4,201.100',
+    rateText: '1 EUR = KWD 0.332',
+  },
+])(
+  'shows the estimate and the $currency rate $rate of a $baseCurrency base with its minor units',
+  async ({ baseCurrency, estimate, currency, rate, estimateText, rateText }) => {
+    // arrange
+    server.use(
+      http.get('http://localhost/api/accounting/summary', () =>
+        HttpResponse.json({
+          month: '2026-10-01',
+          total_balance: '0',
+          estimated_total_balance: estimate,
+          earned: '0',
+          spent: '0',
+          left_over: '0',
+          unvalued_spent: [],
+          estimated_unvalued_spent: null,
+          estimate_rates: [{ currency, rate }],
+        } satisfies components['schemas']['Summary']),
+      ),
+    );
+
+    // act
+    render(<TotalBalance baseCurrency={baseCurrency} currencyMinorUnits={currencyMinorUnits} />);
+
+    // assert
+    expect(await screen.findByText(estimateText)).toBeInTheDocument();
+    const rateList = screen.getByRole('list', { name: 'Applied exchange rates' });
+    expect(within(rateList).getByRole('listitem')).toHaveTextContent(rateText);
   },
 );

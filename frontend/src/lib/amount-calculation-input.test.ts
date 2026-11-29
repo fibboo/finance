@@ -85,7 +85,7 @@ test('pastes grouped operands without changing their decimal values', () => {
   });
   expect(change?.text).toBe(pasted);
   const expression = readPlainCalculation(change?.text ?? '');
-  expect(calculateAmount({ expression, isNegativeAllowed: false })).toEqual({
+  expect(calculateAmount({ expression, isNegativeAllowed: false, minorUnits: 2 })).toEqual({
     status: 'success',
     amount: '3235.00',
   });
@@ -95,6 +95,10 @@ test('keeps malformed decimal drafts visible for validation', () => {
   const expression = formatCalculation('1234..5 + 1000');
   expect(expression).toBe('1234..5 + 1,000');
   expect(
-    calculateAmount({ expression: readPlainCalculation(expression), isNegativeAllowed: false }),
+    calculateAmount({
+      expression: readPlainCalculation(expression),
+      isNegativeAllowed: false,
+      minorUnits: 2,
+    }),
   ).toEqual({ status: 'error', message: 'Check the calculation' });
 });

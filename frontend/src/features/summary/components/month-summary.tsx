@@ -3,7 +3,7 @@ import { useId } from 'react';
 
 import { Skeleton } from '@/components/skeleton/skeleton';
 import { useToday } from '@/hooks/use-today';
-import { formatMoney } from '@/lib/format-money';
+import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import { summaryQueries } from '../api/summary-queries';
 import styles from './month-summary.module.css';
@@ -46,9 +46,12 @@ function readPercent(share: number): string {
   return percent;
 }
 
-type MonthSummaryProps = Readonly<{ baseCurrency: string }>;
+type MonthSummaryProps = Readonly<{
+  baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
+}>;
 
-export function MonthSummary({ baseCurrency }: MonthSummaryProps) {
+export function MonthSummary({ baseCurrency, currencyMinorUnits }: MonthSummaryProps) {
   const { data: summary, isPending } = useQuery(summaryQueries.current());
   const today = useToday();
   const titleId = useId();
@@ -80,6 +83,7 @@ export function MonthSummary({ baseCurrency }: MonthSummaryProps) {
   const netIncome = Number(summary.net_income ?? summary.earned);
   const personalSpending = Number(summary.personal_spending ?? summary.spent);
   const left = Number(summary.left_over);
+  const baseMinorUnits = readMinorUnits({ currencyMinorUnits, currency: baseCurrency });
   const { spentShare, elapsedShare, pace } = readMonthProgress({
     month: summary.month,
     today,
@@ -96,7 +100,7 @@ export function MonthSummary({ baseCurrency }: MonthSummaryProps) {
         <p className={styles['left']}>
           Left{' '}
           <span className={left < 0 ? styles['danger'] : styles['amount']}>
-            {formatMoney({ amount: left, currency: baseCurrency })}
+            {formatMoney({ amount: left, currency: baseCurrency, minorUnits: baseMinorUnits })}
           </span>
         </p>
       </div>
@@ -112,13 +116,23 @@ export function MonthSummary({ baseCurrency }: MonthSummaryProps) {
         <div className={styles['figure']}>
           <dt>Spent</dt>
           <dd className={styles['amount']}>
-            {formatMoney({ amount: -spent, currency: baseCurrency, signDisplay: 'exceptZero' })}
+            {formatMoney({
+              amount: -spent,
+              currency: baseCurrency,
+              minorUnits: baseMinorUnits,
+              signDisplay: 'exceptZero',
+            })}
           </dd>
         </div>
         <div className={styles['figure']}>
           <dt>Gross</dt>
           <dd className={earned > 0 ? styles['accent'] : styles['amount']}>
-            {formatMoney({ amount: earned, currency: baseCurrency, signDisplay: 'exceptZero' })}
+            {formatMoney({
+              amount: earned,
+              currency: baseCurrency,
+              minorUnits: baseMinorUnits,
+              signDisplay: 'exceptZero',
+            })}
           </dd>
         </div>
       </dl>
@@ -129,6 +143,7 @@ export function MonthSummary({ baseCurrency }: MonthSummaryProps) {
             {formatMoney({
               amount: -incomeCosts,
               currency: baseCurrency,
+              minorUnits: baseMinorUnits,
               signDisplay: 'exceptZero',
             })}
           </dd>
@@ -136,7 +151,7 @@ export function MonthSummary({ baseCurrency }: MonthSummaryProps) {
         <div className={styles['incomeLine']}>
           <dt>Net income</dt>
           <dd className={netIncome < 0 ? styles['danger'] : styles['accent']}>
-            {formatMoney({ amount: netIncome, currency: baseCurrency })}
+            {formatMoney({ amount: netIncome, currency: baseCurrency, minorUnits: baseMinorUnits })}
           </dd>
         </div>
         <div className={styles['incomeLine']}>
@@ -145,6 +160,7 @@ export function MonthSummary({ baseCurrency }: MonthSummaryProps) {
             {formatMoney({
               amount: -personalSpending,
               currency: baseCurrency,
+              minorUnits: baseMinorUnits,
               signDisplay: 'exceptZero',
             })}
           </dd>
@@ -160,6 +176,7 @@ export function MonthSummary({ baseCurrency }: MonthSummaryProps) {
           unvaluedSpent={summary.unvalued_spent}
           estimatedUnvaluedSpent={summary.estimated_unvalued_spent}
           baseCurrency={baseCurrency}
+          currencyMinorUnits={currencyMinorUnits}
         />
       )}
     </section>

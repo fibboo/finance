@@ -11,6 +11,7 @@ type AmountCalculatorProps = Readonly<{
   label: string;
   value: string;
   currency: string | undefined;
+  minorUnits: number;
   isNegativeAllowed?: boolean;
   onApply: (amount: string) => void;
 }>;
@@ -19,6 +20,7 @@ export function AmountCalculator({
   label,
   value,
   currency,
+  minorUnits,
   isNegativeAllowed = false,
   onApply,
 }: AmountCalculatorProps) {
@@ -55,6 +57,7 @@ export function AmountCalculator({
               initialExpression={readPlainAmount(value)}
               label={label}
               currency={currency}
+              minorUnits={minorUnits}
               isNegativeAllowed={isNegativeAllowed}
               onCancel={close}
               onApply={(amount) => {

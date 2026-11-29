@@ -18,7 +18,13 @@ test.each(['Escape', 'swipe', 'backdrop'])(
     render(
       <Sheet label="New transaction" onClose={onCloseTransaction}>
         <input aria-label="Comment" defaultValue="Unsaved transaction" />
-        <AmountCalculator label="amount" value="12.00" currency="USD" onApply={onApply} />
+        <AmountCalculator
+          label="amount"
+          value="12.00"
+          currency="USD"
+          minorUnits={2}
+          onApply={onApply}
+        />
       </Sheet>,
     );
     const trigger = screen.getByRole('button', { name: 'Calculate amount' });
@@ -48,7 +54,14 @@ test.each(['Escape', 'swipe', 'backdrop'])(
 test('negates the whole calculation and restores its grouping', async () => {
   const user = userEvent.setup();
   render(
-    <AmountCalculator label="amount" value="" currency="USD" isNegativeAllowed onApply={vi.fn()} />,
+    <AmountCalculator
+      label="amount"
+      value=""
+      currency="USD"
+      minorUnits={2}
+      isNegativeAllowed
+      onApply={vi.fn()}
+    />,
   );
   await user.click(screen.getByRole('button', { name: 'Calculate amount' }));
   await user.type(screen.getByLabelText('Calculation'), '-(1)+(2)');
@@ -62,7 +75,15 @@ test('negates the whole calculation and restores its grouping', async () => {
 test('discards the draft on backdrop dismissal and returns focus', async () => {
   const user = userEvent.setup();
   const onApply = vi.fn();
-  render(<AmountCalculator label="amount" value="12.00" currency="USD" onApply={onApply} />);
+  render(
+    <AmountCalculator
+      label="amount"
+      value="12.00"
+      currency="USD"
+      minorUnits={2}
+      onApply={onApply}
+    />,
+  );
   const trigger = screen.getByRole('button', { name: 'Calculate amount' });
   await user.click(trigger);
   await user.type(screen.getByLabelText('Calculation'), '+1');
@@ -81,7 +102,13 @@ test('applies only the calculated amount and isolates events from its parent for
   });
   render(
     <form onChange={onChange} onSubmit={onSubmit}>
-      <AmountCalculator label="amount" value="1,234.00" currency="USD" onApply={onApply} />
+      <AmountCalculator
+        label="amount"
+        value="1,234.00"
+        currency="USD"
+        minorUnits={2}
+        onApply={onApply}
+      />
     </form>,
   );
   const trigger = screen.getByRole('button', { name: 'Calculate amount' });
@@ -105,7 +132,15 @@ test.each(['Cancel', 'Cancel calculation', 'Escape'])(
   async (dismissal) => {
     const user = userEvent.setup();
     const onApply = vi.fn();
-    render(<AmountCalculator label="amount" value="42.80" currency="USD" onApply={onApply} />);
+    render(
+      <AmountCalculator
+        label="amount"
+        value="42.80"
+        currency="USD"
+        minorUnits={2}
+        onApply={onApply}
+      />,
+    );
     const trigger = screen.getByRole('button', { name: 'Calculate amount' });
     await user.click(trigger);
     await user.type(screen.getByLabelText('Calculation'), '+10');
@@ -121,7 +156,15 @@ test.each(['Cancel', 'Cancel calculation', 'Escape'])(
 test('edits selections with the keypad and recovers from division by zero', async () => {
   const user = userEvent.setup();
   const onApply = vi.fn();
-  render(<AmountCalculator label="amount" value="" currency={undefined} onApply={onApply} />);
+  render(
+    <AmountCalculator
+      label="amount"
+      value=""
+      currency={undefined}
+      minorUnits={2}
+      onApply={onApply}
+    />,
+  );
   await user.click(screen.getByRole('button', { name: 'Calculate amount' }));
   expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
   for (const key of ['8', '÷', '0']) await user.click(screen.getByRole('button', { name: key }));
@@ -150,6 +193,7 @@ test.each([false, true])(
         label="adjustment"
         value="12.00"
         currency="USD"
+        minorUnits={2}
         isNegativeAllowed={isNegativeAllowed}
         onApply={onApply}
       />,
@@ -174,7 +218,9 @@ test.each([false, true])(
 test('rejects forbidden typing and paste while grouping every operand', async () => {
   const user = userEvent.setup();
   const onApply = vi.fn();
-  render(<AmountCalculator label="amount" value="" currency="USD" onApply={onApply} />);
+  render(
+    <AmountCalculator label="amount" value="" currency="USD" minorUnits={2} onApply={onApply} />,
+  );
   await user.click(screen.getByRole('button', { name: 'Calculate amount' }));
   const expression = screen.getByLabelText('Calculation');
   await user.type(expression, '12abc@%9');
@@ -187,3 +233,33 @@ test('rejects forbidden typing and paste while grouping every operand', async ()
   await user.keyboard('{Enter}');
   expect(onApply).toHaveBeenCalledExactlyOnceWith('3,235.00');
 });
+
+test.each([
+  { currency: 'JPY', minorUnits: 0, expression: '1000/3', amount: '333' },
+  { currency: 'USD', minorUnits: 2, expression: '1000/3', amount: '333.33' },
+  { currency: 'KWD', minorUnits: 3, expression: '1000/3', amount: '333.333' },
+])(
+  'rounds the result to the $minorUnits decimals of $currency',
+  async ({ currency, minorUnits, expression, amount }) => {
+    // arrange
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+    render(
+      <AmountCalculator
+        label="amount"
+        value=""
+        currency={currency}
+        minorUnits={minorUnits}
+        onApply={onApply}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Calculate amount' }));
+    await user.type(screen.getByLabelText('Calculation'), expression);
+
+    // act
+    await user.click(screen.getByRole('button', { name: `Apply ${amount}` }));
+
+    // assert
+    expect(onApply).toHaveBeenCalledExactlyOnceWith(amount);
+  },
+);

@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/skeleton/skeleton';
 import { listSkeletonKeys } from '@/components/skeleton/skeleton-keys';
 import { useArrowKeySelection } from '@/hooks/use-arrow-key-selection';
 import { MONEY_ACCOUNT_KINDS } from '@/lib/account-kinds';
-import { formatMoney } from '@/lib/format-money';
+import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import { ACCOUNT_PAGE_SIZE, accountQueries } from '../api/account-queries';
 import { readAccountLinkId, writeSelectedAccount } from '../api/selected-account';
@@ -22,6 +22,7 @@ const STRIP_PAGE_SHARE = 0.8;
 
 type AccountListProps = Readonly<{
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
   chosenAccountId: string | undefined;
   defaultAccountId: string | undefined;
   header?: ReactNode;
@@ -29,6 +30,7 @@ type AccountListProps = Readonly<{
 
 export function AccountList({
   baseCurrency,
+  currencyMinorUnits,
   chosenAccountId,
   defaultAccountId,
   header,
@@ -153,9 +155,20 @@ export function AccountList({
                           formatMoney({
                             amount: Number(account.base_currency_balance),
                             currency: baseCurrency,
+                            minorUnits: readMinorUnits({
+                              currencyMinorUnits,
+                              currency: baseCurrency,
+                            }),
                           })
                         ) : (
-                          <EstimatedAmount amount={estimatedBaseBalance} currency={baseCurrency} />
+                          <EstimatedAmount
+                            amount={estimatedBaseBalance}
+                            currency={baseCurrency}
+                            minorUnits={readMinorUnits({
+                              currencyMinorUnits,
+                              currency: baseCurrency,
+                            })}
+                          />
                         )}
                       </span>
                       {account.currency !== baseCurrency && (
@@ -163,6 +176,10 @@ export function AccountList({
                           {formatMoney({
                             amount: Number(account.balance),
                             currency: account.currency,
+                            minorUnits: readMinorUnits({
+                              currencyMinorUnits,
+                              currency: account.currency,
+                            }),
                           })}
                         </span>
                       )}

@@ -54,7 +54,12 @@ export function readItemFilterLabel({
 function readAmountFilterLabel({
   filters,
   baseCurrency,
-}: Readonly<{ filters: TransactionFilters; baseCurrency: string }>): string | undefined {
+  baseMinorUnits,
+}: Readonly<{
+  filters: TransactionFilters;
+  baseCurrency: string;
+  baseMinorUnits: number;
+}>): string | undefined {
   const [from, to] = [filters.base_currency_amount_from, filters.base_currency_amount_to].map(
     (amount) =>
       amount === undefined
@@ -62,6 +67,7 @@ function readAmountFilterLabel({
         : formatMoney({
             amount: Number(amount),
             currency: baseCurrency,
+            minorUnits: baseMinorUnits,
             trailingZeroDisplay: 'stripIfInteger',
           }),
   );
@@ -79,12 +85,14 @@ function readAmountFilterLabel({
 export function readFilterSummary({
   filters,
   baseCurrency,
+  baseMinorUnits,
   transactionTypes,
   transactionOrders,
   items,
 }: Readonly<{
   filters: TransactionFilters;
   baseCurrency: string;
+  baseMinorUnits: number;
   transactionTypes: readonly components['schemas']['DictionaryItem'][];
   transactionOrders: readonly components['schemas']['DictionaryItem'][];
   items: FilterItems;
@@ -98,7 +106,7 @@ export function readFilterSummary({
     ...itemFilters.map(({ name }) =>
       readItemFilterLabel({ itemIds: filters[name], items: items[name] }),
     ),
-    readAmountFilterLabel({ filters, baseCurrency }),
+    readAmountFilterLabel({ filters, baseCurrency, baseMinorUnits }),
     transactionOrders.find((order) => order.key === filters.order)?.label,
   ];
   const summary = labels.filter((label) => label !== undefined).join(' · ');

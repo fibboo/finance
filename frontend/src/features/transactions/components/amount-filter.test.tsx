@@ -18,6 +18,7 @@ test('keeps calculation drafts private and applies one validated bound', async (
         location_ids: [],
       }}
       baseCurrency="USD"
+      baseMinorUnits={2}
       onApply={onApply}
     />,
   );
@@ -65,6 +66,7 @@ test('applies grouped amounts after typing pauses without Apply', async () => {
         location_ids: [],
       }}
       baseCurrency="USD"
+      baseMinorUnits={2}
       onApply={onApply}
     />,
   );
@@ -94,6 +96,7 @@ test('shows an invalid range and leaves applied amounts unchanged', async () => 
         location_ids: [],
       }}
       baseCurrency="USD"
+      baseMinorUnits={2}
       onApply={onApply}
     />,
   );

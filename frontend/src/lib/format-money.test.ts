@@ -1,32 +1,57 @@
 import { expect, test } from 'vitest';
 
-import { formatMoney } from './format-money';
+import { formatMoney, readMinorUnits } from './format-money';
 
 test.each([
-  { currency: 'RSD', amount: 204929.17, money: 'RSD\u00a0204,929.17' },
-  { currency: 'RSD', amount: 204929, money: 'RSD\u00a0204,929.00' },
-  { currency: 'JPY', amount: 204929.17, money: '¥204,929.17' },
-  { currency: 'KWD', amount: 204929.17, money: 'KWD\u00a0204,929.17' },
-  { currency: 'USD', amount: 204929.17, money: '$204,929.17' },
-])('shows $amount $currency with two decimals', ({ currency, amount, money }) => {
+  { currency: 'RSD', minorUnits: 2, amount: 204929.17, money: 'RSD 204,929.17' },
+  { currency: 'RSD', minorUnits: 2, amount: 204929, money: 'RSD 204,929.00' },
+  { currency: 'JPY', minorUnits: 0, amount: 204929.5, money: '¥204,930' },
+  { currency: 'JPY', minorUnits: 0, amount: 204929, money: '¥204,929' },
+  { currency: 'KWD', minorUnits: 3, amount: 204929.175, money: 'KWD 204,929.175' },
+  { currency: 'KWD', minorUnits: 3, amount: 204929.1, money: 'KWD 204,929.100' },
+  { currency: 'USD', minorUnits: 2, amount: 204929.17, money: '$204,929.17' },
+])(
+  'shows $amount $currency with $minorUnits decimals',
+  ({ currency, minorUnits, amount, money }) => {
+    // act
+    const formattedMoney = formatMoney({ amount, currency, minorUnits });
+
+    // assert
+    expect(formattedMoney).toBe(money);
+  },
+);
+
+test.each([
+  { currency: 'RSD', minorUnits: 2, amount: 204929, money: 'RSD 204,929' },
+  { currency: 'RSD', minorUnits: 2, amount: 204929.1, money: 'RSD 204,929.10' },
+  { currency: 'KWD', minorUnits: 3, amount: 204929.1, money: 'KWD 204,929.100' },
+])(
+  'drops the zeros of a whole amount only: $amount $currency',
+  ({ currency, minorUnits, amount, money }) => {
+    // act
+    const formattedMoney = formatMoney({
+      amount,
+      currency,
+      minorUnits,
+      trailingZeroDisplay: 'stripIfInteger',
+    });
+
+    // assert
+    expect(formattedMoney).toBe(money);
+  },
+);
+
+test('reads the minor units of a currency', () => {
   // act
-  const formattedMoney = formatMoney({ amount, currency });
+  const minorUnits = readMinorUnits({ currencyMinorUnits: { JPY: 0, KWD: 3 }, currency: 'JPY' });
 
   // assert
-  expect(formattedMoney).toBe(money);
+  expect(minorUnits).toBe(0);
 });
 
-test.each([
-  { amount: 204929, money: 'RSD\u00a0204,929' },
-  { amount: 204929.1, money: 'RSD\u00a0204,929.10' },
-])('drops the zeros of a whole amount only: $amount', ({ amount, money }) => {
-  // act
-  const formattedMoney = formatMoney({
-    amount,
-    currency: 'RSD',
-    trailingZeroDisplay: 'stripIfInteger',
-  });
-
-  // assert
-  expect(formattedMoney).toBe(money);
+test('refuses a currency without minor units', () => {
+  // act / assert
+  expect(() => readMinorUnits({ currencyMinorUnits: { JPY: 0 }, currency: 'KWD' })).toThrow(
+    'The currency KWD has no minor units.',
+  );
 });

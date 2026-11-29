@@ -8,9 +8,11 @@ const acceptedTexts = new WeakMap<HTMLInputElement, string>();
 export function readAmountInputProps({
   registration,
   isNegativeAllowed,
+  minorUnits,
 }: Readonly<{
   registration: UseFormRegisterReturn;
   isNegativeAllowed: boolean;
+  minorUnits: number;
 }>): ComponentProps<'input'> {
   const amountInputProps = {
     ...registration,
@@ -20,7 +22,7 @@ export function readAmountInputProps({
     autoCorrect: 'off',
     autoCapitalize: 'off',
     spellCheck: false,
-    placeholder: '0.00',
+    placeholder: formatAmountText({ plainAmount: '0', minorUnits }),
     onFocus: (event: FocusEvent<HTMLInputElement>) => {
       acceptedTexts.set(event.target, event.target.value);
     },
@@ -36,6 +38,7 @@ export function readAmountInputProps({
           event.nativeEvent instanceof InputEvent &&
           event.nativeEvent.inputType === 'deleteContentForward',
         isNegativeAllowed,
+        minorUnits,
       });
       const nextText = editedText?.text ?? previousText;
       const nextCaret =
@@ -46,7 +49,10 @@ export function readAmountInputProps({
       void registration.onChange(event);
     },
     onBlur: (event: FocusEvent<HTMLInputElement>) => {
-      event.target.value = formatAmountText(readPlainAmount(event.target.value));
+      event.target.value = formatAmountText({
+        plainAmount: readPlainAmount(event.target.value),
+        minorUnits,
+      });
       void registration.onBlur(event);
     },
   } satisfies ComponentProps<'input'>;

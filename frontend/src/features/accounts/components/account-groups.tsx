@@ -6,7 +6,7 @@ import { listSkeletonKeys } from '@/components/skeleton/skeleton-keys';
 import { useArrowKeySelection } from '@/hooks/use-arrow-key-selection';
 import type { components } from '@/lib/api-schema';
 import { readClassificationLabel } from '@/lib/classification-label';
-import { formatMoney } from '@/lib/format-money';
+import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import {
   readAccountLinkId,
@@ -28,6 +28,7 @@ type AccountGroupsProps = Readonly<{
   classifications: readonly Classification[] | undefined;
   topAccountId: string | undefined;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits | undefined;
   listSearchParams: URLSearchParams;
   isParamIgnored: boolean;
 }>;
@@ -54,6 +55,7 @@ export function AccountGroups({
   classifications,
   topAccountId,
   baseCurrency,
+  currencyMinorUnits,
   listSearchParams,
   isParamIgnored,
 }: AccountGroupsProps) {
@@ -64,17 +66,18 @@ export function AccountGroups({
     isFocusRequired: false,
   });
   const selectedAccountId = isParamIgnored ? undefined : readSelectedAccountId(searchParams);
+  const isLoading = accounts === undefined || currencyMinorUnits === undefined;
   return (
     <section
       className={styles['accountGroups']}
-      aria-label={accounts === undefined ? undefined : 'Account balances'}
-      aria-busy={accounts === undefined}
+      aria-label={isLoading ? undefined : 'Account balances'}
+      aria-busy={isLoading}
     >
       <div className={styles['columns']} aria-hidden="true">
         <span>Account</span>
         <span className={styles['amountColumn']}>In {baseCurrency}</span>
       </div>
-      {accounts === undefined && (
+      {isLoading && (
         <ul className={styles['accounts']}>
           {listSkeletonKeys(ACCOUNT_SKELETON_COUNT).map((key) => (
             <li key={key} className={styles['account']}>
@@ -87,7 +90,7 @@ export function AccountGroups({
           ))}
         </ul>
       )}
-      {accounts !== undefined && (
+      {accounts !== undefined && currencyMinorUnits !== undefined && (
         <ul className={styles['accounts']}>
           {accounts.map((account) => {
             if (account.currency === null) return null;
@@ -163,9 +166,14 @@ export function AccountGroups({
                     formatMoney({
                       amount: Number(account.base_currency_balance),
                       currency: baseCurrency,
+                      minorUnits: readMinorUnits({ currencyMinorUnits, currency: baseCurrency }),
                     })
                   ) : (
-                    <EstimatedAmount amount={estimatedBaseBalance} currency={baseCurrency} />
+                    <EstimatedAmount
+                      amount={estimatedBaseBalance}
+                      currency={baseCurrency}
+                      minorUnits={readMinorUnits({ currencyMinorUnits, currency: baseCurrency })}
+                    />
                   )}
                 </span>
                 {account.currency !== baseCurrency && (
@@ -173,6 +181,10 @@ export function AccountGroups({
                     {formatMoney({
                       amount: Number(account.balance),
                       currency: account.currency,
+                      minorUnits: readMinorUnits({
+                        currencyMinorUnits,
+                        currency: account.currency,
+                      }),
                     })}
                   </span>
                 )}

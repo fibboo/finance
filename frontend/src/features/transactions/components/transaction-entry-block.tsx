@@ -5,7 +5,7 @@ import { readAccountColor } from '@/lib/account-colors';
 import { isMoneyAccountKind } from '@/lib/account-kinds';
 import { type AccountOptionChoices, readAccountMetaText } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
-import { formatMoney } from '@/lib/format-money';
+import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import { DeletedAccountName } from './deleted-account-name';
 import styles from './transaction-entry-block.module.css';
@@ -23,11 +23,30 @@ function readBaseAmount(posting: Posting): number | undefined {
   return baseAmount;
 }
 
-function readBalanceText(account: Readonly<Account>): string | undefined {
-  const balanceText =
+function readBalanceCurrency(account: Readonly<Account>): string | undefined {
+  const balanceCurrency =
     !isMoneyAccountKind(account.kind) || isDeletedAccount(account) || account.currency === null
       ? undefined
-      : `Balance ${formatMoney({ amount: Number(account.balance), currency: account.currency })}`;
+      : account.currency;
+  return balanceCurrency;
+}
+
+function readBalanceText({
+  account,
+  currencyMinorUnits,
+}: Readonly<{
+  account: Readonly<Account>;
+  currencyMinorUnits: CurrencyMinorUnits;
+}>): string | undefined {
+  const currency = readBalanceCurrency(account);
+  const balanceText =
+    currency === undefined
+      ? undefined
+      : `Balance ${formatMoney({
+          amount: Number(account.balance),
+          currency,
+          minorUnits: readMinorUnits({ currencyMinorUnits, currency }),
+        })}`;
   return balanceText;
 }
 
@@ -74,7 +93,7 @@ export function readTransactionEntryFrame({
   const entryFrame = {
     role: entry.role,
     isMoneyAccount: isMoneyAccountKind(account.kind),
-    hasBalance: readBalanceText(account) !== undefined,
+    hasBalance: readBalanceCurrency(account) !== undefined,
     hasBaseAmount:
       entry.posting.currency !== baseCurrency &&
       baseAmount !== undefined &&
@@ -86,6 +105,7 @@ export function readTransactionEntryFrame({
 type TransactionEntryBlockProps = Readonly<{
   entry: TransactionEntry;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
   referenceBaseAmount?: number | undefined;
   accountOptionChoices: AccountOptionChoices;
   readAccountLink: ReadAccountLink;
@@ -94,6 +114,7 @@ type TransactionEntryBlockProps = Readonly<{
 export function TransactionEntryBlock({
   entry,
   baseCurrency,
+  currencyMinorUnits,
   referenceBaseAmount,
   accountOptionChoices,
   readAccountLink,
@@ -104,7 +125,7 @@ export function TransactionEntryBlock({
   const baseAmount = readBaseAmount(entry.posting);
   const amount = Number(entry.posting.amount);
   const frame = readTransactionEntryFrame({ entry, baseCurrency, referenceBaseAmount });
-  const balanceText = readBalanceText(account);
+  const balanceText = readBalanceText({ account, currencyMinorUnits });
   return (
     <section aria-labelledby={titleId} className={styles['transactionEntryBlock']}>
       <h3 id={titleId} className={styles['role']}>
@@ -134,6 +155,7 @@ export function TransactionEntryBlock({
             {formatMoney({
               amount,
               currency: entry.posting.currency,
+              minorUnits: readMinorUnits({ currencyMinorUnits, currency: entry.posting.currency }),
               signDisplay: 'exceptZero',
             })}
           </span>
@@ -143,6 +165,7 @@ export function TransactionEntryBlock({
               {formatMoney({
                 amount: baseAmount,
                 currency: baseCurrency,
+                minorUnits: readMinorUnits({ currencyMinorUnits, currency: baseCurrency }),
                 signDisplay: 'exceptZero',
               })}
             </span>

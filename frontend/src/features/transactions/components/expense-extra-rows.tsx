@@ -2,10 +2,11 @@ import { useFormContext, useWatch } from 'react-hook-form';
 
 import { AmountCalculator } from '@/components/amount-calculator/amount-calculator';
 import type { components } from '@/lib/api-schema';
+import type { CurrencyMinorUnits } from '@/lib/format-money';
 
 import type { MovementFormValues } from '../schemas/transaction-form';
 import { ForeignAmountRow } from './foreign-amount-row';
-import { readExchangeRateEquation } from './movement-config';
+import { readExchangeRateEquation, readFieldMinorUnits } from './movement-config';
 
 type DictionaryItem = components['schemas']['DictionaryItem'];
 type MovementRequest = components['schemas']['MovementRequest'];
@@ -13,9 +14,16 @@ type MovementRequest = components['schemas']['MovementRequest'];
 type ExpenseExtraRowsProps = Readonly<{
   currencies: readonly DictionaryItem[];
   accountCurrency: string | undefined;
+  baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
 }>;
 
-export function ExpenseExtraRows({ currencies, accountCurrency }: ExpenseExtraRowsProps) {
+export function ExpenseExtraRows({
+  currencies,
+  accountCurrency,
+  baseCurrency,
+  currencyMinorUnits,
+}: ExpenseExtraRowsProps) {
   const { control, register, setValue, formState } = useFormContext<
     MovementFormValues,
     unknown,
@@ -34,6 +42,7 @@ export function ExpenseExtraRows({ currencies, accountCurrency }: ExpenseExtraRo
     return null;
   }
 
+  const amountMinorUnits = readFieldMinorUnits({ currencyMinorUnits, currency, baseCurrency });
   return (
     <ForeignAmountRow
       action={
@@ -41,6 +50,7 @@ export function ExpenseExtraRows({ currencies, accountCurrency }: ExpenseExtraRo
           label="original amount"
           value={amountText}
           currency={currency === '' ? undefined : currency}
+          minorUnits={amountMinorUnits}
           onApply={(amount) => {
             setValue('destination_amount', amount, { shouldDirty: true, shouldValidate: true });
           }}
@@ -49,6 +59,7 @@ export function ExpenseExtraRows({ currencies, accountCurrency }: ExpenseExtraRo
       label="Original amount"
       currencyLabel="Seller’s currency"
       amountRegistration={register('destination_amount')}
+      amountMinorUnits={amountMinorUnits}
       currencyRegistration={register('destination_currency')}
       currencies={currencies}
       hint={readExchangeRateEquation({

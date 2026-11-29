@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { PLAIN_AMOUNT_PATTERN } from '@/lib/amount-input';
+import { createAmountPattern } from '@/lib/amount-input';
 import { type components, transactionTypeValues } from '@/lib/api-schema';
 import { readSearchTerm } from '@/lib/search-term';
 
@@ -28,40 +28,50 @@ const uuidSchema = z.uuid();
 export type AccountIdParam = (typeof ACCOUNT_ID_PARAMS)[number];
 export type ItemIdParam = AccountIdParam | typeof LOCATION_ID_PARAM;
 
-const transactionFiltersSchema = z.object({
-  search: z.string().min(1).optional().catch(undefined),
-  date_from: z.iso.date().optional().catch(undefined),
-  transaction_types: z
-    .array(z.string())
-    .transform((types) => transactionTypeValues.filter((type) => types.includes(type))),
-  base_currency_amount_from: z
-    .string()
-    .regex(PLAIN_AMOUNT_PATTERN)
-    .refine((amount) => Number(amount) > 0)
-    .optional()
-    .catch(undefined),
-  base_currency_amount_to: z
-    .string()
-    .regex(PLAIN_AMOUNT_PATTERN)
-    .refine((amount) => Number(amount) > 0)
-    .optional()
-    .catch(undefined),
-  order: z.string().optional(),
-  account_ids: z.array(z.string()),
-  category_ids: z.array(z.string()),
-  income_source_ids: z.array(z.string()),
-  location_ids: z
-    .array(z.string())
-    .transform((locationIds) => [
-      ...new Set(
-        locationIds
-          .map((locationId) => locationId.toLowerCase())
-          .filter((locationId) => uuidSchema.safeParse(locationId).success),
-      ),
-    ]),
-});
+function createTransactionFiltersSchema(baseMinorUnits: number) {
+  const amountPattern = createAmountPattern({
+    isSigned: false,
+    isDraft: false,
+    minorUnits: baseMinorUnits,
+  });
+  const transactionFiltersSchema = z.object({
+    search: z.string().min(1).optional().catch(undefined),
+    date_from: z.iso.date().optional().catch(undefined),
+    transaction_types: z
+      .array(z.string())
+      .transform((types) => transactionTypeValues.filter((type) => types.includes(type))),
+    base_currency_amount_from: z
+      .string()
+      .regex(amountPattern)
+      .refine((amount) => Number(amount) > 0)
+      .optional()
+      .catch(undefined),
+    base_currency_amount_to: z
+      .string()
+      .regex(amountPattern)
+      .refine((amount) => Number(amount) > 0)
+      .optional()
+      .catch(undefined),
+    order: z.string().optional(),
+    account_ids: z.array(z.string()),
+    category_ids: z.array(z.string()),
+    income_source_ids: z.array(z.string()),
+    location_ids: z
+      .array(z.string())
+      .transform((locationIds) => [
+        ...new Set(
+          locationIds
+            .map((locationId) => locationId.toLowerCase())
+            .filter((locationId) => uuidSchema.safeParse(locationId).success),
+        ),
+      ]),
+  });
+  return transactionFiltersSchema;
+}
 
-export type TransactionFilters = Readonly<z.output<typeof transactionFiltersSchema>>;
+export type TransactionFilters = Readonly<
+  z.output<ReturnType<typeof createTransactionFiltersSchema>>
+>;
 
 export function readAppliedFilterCount(filters: TransactionFilters): number {
   const count =
@@ -82,14 +92,16 @@ export function readTransactionFilters({
   searchParams,
   orders,
   accounts,
+  baseMinorUnits,
   today,
 }: Readonly<{
   searchParams: URLSearchParams;
   orders: readonly DictionaryItem[];
   accounts: Readonly<Record<AccountIdParam, readonly Readonly<{ id: string }>[]>> | undefined;
+  baseMinorUnits: number;
   today: string;
 }>): TransactionFilters {
-  const parsedFilters = transactionFiltersSchema.parse({
+  const parsedFilters = createTransactionFiltersSchema(baseMinorUnits).parse({
     ...Object.fromEntries(SINGLE_PARAMS.map((name) => [name, searchParams.get(name) ?? undefined])),
     ...Object.fromEntries(LIST_PARAMS.map((name) => [name, searchParams.getAll(name)])),
   });

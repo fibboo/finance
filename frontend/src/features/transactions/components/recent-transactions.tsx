@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 
 import type { components } from '@/lib/api-schema';
+import type { CurrencyMinorUnits } from '@/lib/format-money';
 
 import type { TransactionFeedQuery } from '../hooks/use-transaction-feed';
 import styles from './recent-transactions.module.css';
@@ -12,6 +13,7 @@ type RecentTransactionsProps = Readonly<{
   feed: TransactionFeedQuery;
   topTransactionId: string | undefined;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits | undefined;
   transactionTypes: readonly DictionaryItem[] | undefined;
 }>;
 
@@ -19,6 +21,7 @@ export function RecentTransactions({
   feed,
   topTransactionId,
   baseCurrency,
+  currencyMinorUnits,
   transactionTypes,
 }: RecentTransactionsProps) {
   return (
@@ -26,6 +29,7 @@ export function RecentTransactions({
       <TransactionFeed
         feed={feed}
         baseCurrency={baseCurrency}
+        currencyMinorUnits={currencyMinorUnits}
         transactionTypes={transactionTypes}
         topTransactionId={topTransactionId}
         label="Recent transactions"

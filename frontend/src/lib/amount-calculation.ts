@@ -1,5 +1,4 @@
-import { PLAIN_BALANCE_PATTERN } from './amount-input';
-import { AMOUNT_DECIMAL_DIGITS } from './format-money';
+import { createAmountPattern } from './amount-input';
 
 export const CALCULATION_MAX_LENGTH = 256;
 const INCOMPLETE_CALCULATION = 'Finish the calculation';
@@ -123,31 +122,42 @@ function readFraction(postfix: readonly string[]): Fraction {
   return fraction;
 }
 
-function roundAmount({ numerator, denominator }: Fraction): string {
+function roundAmount({
+  fraction: { numerator, denominator },
+  minorUnits,
+}: Readonly<{ fraction: Fraction; minorUnits: number }>): string {
   const isNegative = numerator !== 0n && numerator < 0n !== denominator < 0n;
   const magnitude = numerator < 0n ? -numerator : numerator;
   const divisor = denominator < 0n ? -denominator : denominator;
-  const scale = 10n ** BigInt(AMOUNT_DECIMAL_DIGITS);
+  const scale = 10n ** BigInt(minorUnits);
   const scaled = magnitude * scale;
   const rounded = scaled / divisor + ((scaled % divisor) * 2n >= divisor ? 1n : 0n);
   const sign = isNegative && rounded !== 0n ? '-' : '';
-  const amount = `${sign}${String(rounded / scale)}.${String(rounded % scale).padStart(AMOUNT_DECIMAL_DIGITS, '0')}`;
+  const fractionDigits =
+    minorUnits > 0 ? `.${String(rounded % scale).padStart(minorUnits, '0')}` : '';
+  const amount = `${sign}${String(rounded / scale)}${fractionDigits}`;
   return amount;
 }
 
 export function calculateAmount({
   expression,
   isNegativeAllowed,
-}: Readonly<{ expression: string; isNegativeAllowed: boolean }>): AmountCalculation {
+  minorUnits,
+}: Readonly<{
+  expression: string;
+  isNegativeAllowed: boolean;
+  minorUnits: number;
+}>): AmountCalculation {
   if (expression.length > CALCULATION_MAX_LENGTH)
     return { status: 'error', message: `Use at most ${String(CALCULATION_MAX_LENGTH)} characters` };
   try {
     const postfix = readPostfix(expression);
     const fraction = readFraction(postfix);
-    const amount = roundAmount(fraction);
-    if (!PLAIN_BALANCE_PATTERN.test(amount))
+    const amount = roundAmount({ fraction, minorUnits });
+    if (!createAmountPattern({ isSigned: true, isDraft: false, minorUnits }).test(amount))
       return { status: 'error', message: 'The result is too large' };
-    if (amount === '0.00') return { status: 'error', message: 'Enter an amount other than zero' };
+    if (Number(amount) === 0)
+      return { status: 'error', message: 'Enter an amount other than zero' };
     if (!isNegativeAllowed && amount.startsWith('-'))
       return { status: 'error', message: 'Enter an amount over zero' };
     return { status: 'success', amount };

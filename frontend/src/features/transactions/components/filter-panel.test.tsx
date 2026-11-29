@@ -11,7 +11,15 @@ test('keeps the filter open while interacting with and dismissing its calculator
   const onApply = vi.fn();
   render(
     <FilterPanel count={0} isOpen onOpenChange={onOpenChange}>
-      {() => <AmountCalculator label="upper bound" value="100" currency="USD" onApply={onApply} />}
+      {() => (
+        <AmountCalculator
+          label="upper bound"
+          value="100"
+          currency="USD"
+          minorUnits={2}
+          onApply={onApply}
+        />
+      )}
     </FilterPanel>,
   );
   await user.click(screen.getByRole('button', { name: 'Calculate upper bound' }));

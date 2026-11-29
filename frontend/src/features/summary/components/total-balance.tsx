@@ -2,24 +2,28 @@ import { useQuery } from '@tanstack/react-query';
 
 import { EstimatedAmount } from '@/components/estimated-amount/estimated-amount';
 import { Skeleton } from '@/components/skeleton/skeleton';
-import { formatMoney } from '@/lib/format-money';
+import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import { summaryQueries } from '../api/summary-queries';
 import styles from './total-balance.module.css';
 
-const MIN_TWO_DECIMAL_RATE = 0.01;
 const SMALL_RATE_SIGNIFICANT_DIGITS = 15;
 const ESTIMATE_RATE_NOTICE = 'Unknown account rates use public market data.';
 
-type TotalBalanceProps = Readonly<{ baseCurrency: string }>;
+type TotalBalanceProps = Readonly<{
+  baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
+}>;
 
-export function TotalBalance({ baseCurrency }: TotalBalanceProps) {
+export function TotalBalance({ baseCurrency, currencyMinorUnits }: TotalBalanceProps) {
   const { data: summary, isPending } = useQuery(summaryQueries.current());
   if (!isPending && summary === undefined) {
     return null;
   }
 
   const estimateRates = summary?.estimate_rates ?? [];
+  const baseMinorUnits = readMinorUnits({ currencyMinorUnits, currency: baseCurrency });
+  const smallestBaseAmount = 10 ** -baseMinorUnits;
   return summary === undefined ? (
     <p className={styles['totalBalanceSkeleton']}>
       <Skeleton className={styles['labelSkeleton']} />
@@ -31,13 +35,18 @@ export function TotalBalance({ baseCurrency }: TotalBalanceProps) {
         <span className={styles['label']}>Total balance · {baseCurrency}</span>
         {summary.estimated_total_balance === null ? (
           <span className={styles['amount']}>
-            {formatMoney({ amount: Number(summary.total_balance), currency: baseCurrency })}
+            {formatMoney({
+              amount: Number(summary.total_balance),
+              currency: baseCurrency,
+              minorUnits: baseMinorUnits,
+            })}
           </span>
         ) : (
           <span className={styles['amount']}>
             <EstimatedAmount
               amount={Number(summary.estimated_total_balance)}
               currency={baseCurrency}
+              minorUnits={baseMinorUnits}
               isMuted={false}
             />
           </span>
@@ -51,8 +60,9 @@ export function TotalBalance({ baseCurrency }: TotalBalanceProps) {
               const rateText = formatMoney({
                 amount,
                 currency: baseCurrency,
+                minorUnits: baseMinorUnits,
                 maximumSignificantDigits:
-                  amount > 0 && amount < MIN_TWO_DECIMAL_RATE
+                  amount > 0 && amount < smallestBaseAmount
                     ? SMALL_RATE_SIGNIFICANT_DIGITS
                     : undefined,
               });

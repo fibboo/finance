@@ -15,6 +15,7 @@ import { readMoneyAccountColor } from '@/lib/account-colors';
 import type { AccountOptionChoices } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
 import { toDateText } from '@/lib/format-date';
+import { type CurrencyMinorUnits, readMinorUnits } from '@/lib/format-money';
 
 import type { MovementTransactionType } from '../api/new-transaction';
 import { transactionMutations } from '../api/transaction-mutations';
@@ -44,6 +45,7 @@ import {
   type MovementPickerField,
   readBaseCurrencyHint,
   readEnteredRate,
+  readFieldMinorUnits,
   readMovementCurrencies,
   readMovementPickers,
 } from './movement-config';
@@ -75,6 +77,7 @@ type MovementFormProps = Readonly<{
   incomeSources: readonly Account[] | undefined;
   locations: readonly Location[] | undefined;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
   relatedQueryKeys: readonly QueryKey[];
   renderCategoryForm: CreateFormRenderer;
   renderIncomeSourceForm: CreateFormRenderer;
@@ -93,6 +96,7 @@ export function MovementForm({
   incomeSources,
   locations,
   baseCurrency,
+  currencyMinorUnits,
   relatedQueryKeys,
   renderCategoryForm,
   renderIncomeSourceForm,
@@ -115,6 +119,7 @@ export function MovementForm({
     ownChoices: [ownChoices?.toAccount, isTransfer ? ownChoices?.fromAccount : undefined],
   });
   const places = addOwnChoices({ choices: locations, ownChoices: [ownChoices?.location] });
+  const baseMinorUnits = readMinorUnits({ currencyMinorUnits, currency: baseCurrency });
   const resolver: Resolver<MovementFormValues, unknown, MovementRequest> = (
     values,
     context,
@@ -134,6 +139,16 @@ export function MovementForm({
         createExpenseFormSchema({
           sourceCurrency: source,
           isPaidInAnotherCurrency: values.is_paid_in_another_currency,
+          sourceMinorUnits: readFieldMinorUnits({
+            currencyMinorUnits,
+            currency: source,
+            baseCurrency,
+          }),
+          destinationMinorUnits: readFieldMinorUnits({
+            currencyMinorUnits,
+            currency: values.destination_currency,
+            baseCurrency,
+          }),
           today,
         }),
       INCOME: () =>
@@ -142,6 +157,17 @@ export function MovementForm({
           isPaidInAnotherCurrency: values.is_paid_in_another_currency,
           isBaseCurrencyAmountAsked,
           baseCurrency,
+          sourceMinorUnits: readFieldMinorUnits({
+            currencyMinorUnits,
+            currency: values.source_currency,
+            baseCurrency,
+          }),
+          destinationMinorUnits: readFieldMinorUnits({
+            currencyMinorUnits,
+            currency: destination,
+            baseCurrency,
+          }),
+          baseMinorUnits,
           today,
         }),
       TRANSFER: () =>
@@ -149,6 +175,16 @@ export function MovementForm({
           sourceCurrency: source,
           destinationCurrency: destination,
           isDestinationAmountAsked,
+          sourceMinorUnits: readFieldMinorUnits({
+            currencyMinorUnits,
+            currency: source,
+            baseCurrency,
+          }),
+          destinationMinorUnits: readFieldMinorUnits({
+            currencyMinorUnits,
+            currency: destination,
+            baseCurrency,
+          }),
           today,
         }),
     };
@@ -163,6 +199,7 @@ export function MovementForm({
             transaction: mode.transaction,
             transactionType,
             baseCurrency,
+            currencyMinorUnits,
           }),
           resetOptions: { keepDirtyValues: true },
         }
@@ -226,6 +263,11 @@ export function MovementForm({
   const amountAccount = isIncome ? toAccount : fromAccount;
   const accountCurrency =
     amountAccount === undefined ? undefined : readAccountCurrency(amountAccount);
+  const amountMinorUnits = readFieldMinorUnits({
+    currencyMinorUnits,
+    currency: accountCurrency,
+    baseCurrency,
+  });
   const isExtraAmountShown = isTransfer ? isDestinationAmountAsked : isPaidInAnotherCurrency;
   const pickers = readMovementPickers({
     transactionType,
@@ -304,6 +346,7 @@ export function MovementForm({
               label={copy.amountLabel.toLowerCase()}
               value={isIncome ? destinationAmount : sourceAmount}
               currency={accountCurrency}
+              minorUnits={amountMinorUnits}
               onApply={(amount) => {
                 setValue(isIncome ? 'destination_amount' : 'source_amount', amount, {
                   shouldDirty: true,
@@ -315,6 +358,7 @@ export function MovementForm({
           label={copy.amountLabel}
           registration={register(isIncome ? 'destination_amount' : 'source_amount')}
           isNegativeAllowed={false}
+          minorUnits={amountMinorUnits}
           currency={accountCurrency}
           baseCurrencyHint={
             isIncome && isPaidInAnotherCurrency
@@ -323,6 +367,7 @@ export function MovementForm({
                   account: amountAccount,
                   amountText: isIncome ? destinationAmount : sourceAmount,
                   baseCurrency,
+                  baseMinorUnits,
                 })
           }
           error={
@@ -335,6 +380,7 @@ export function MovementForm({
             sourceCurrency={accountCurrency}
             destinationCurrency={destination}
             isDestinationAmountAsked={isDestinationAmountAsked}
+            currencyMinorUnits={currencyMinorUnits}
           />
         ) : (
           <div className={[styles['rows'], styles['currencyGroup']].join(' ')}>
@@ -344,6 +390,7 @@ export function MovementForm({
                 input={readAmountInputProps({
                   registration: register('base_currency_amount'),
                   isNegativeAllowed: false,
+                  minorUnits: baseMinorUnits,
                 })}
                 suffix={
                   <>
@@ -351,6 +398,7 @@ export function MovementForm({
                       label={`amount in ${baseCurrency}`}
                       value={baseCurrencyAmount}
                       currency={baseCurrency}
+                      minorUnits={baseMinorUnits}
                       onApply={(amount) => {
                         setValue('base_currency_amount', amount, {
                           shouldDirty: true,
@@ -378,10 +426,20 @@ export function MovementForm({
               />
             </label>
             {transactionType === 'EXPENSE' && (
-              <ExpenseExtraRows currencies={currencies} accountCurrency={accountCurrency} />
+              <ExpenseExtraRows
+                currencies={currencies}
+                accountCurrency={accountCurrency}
+                baseCurrency={baseCurrency}
+                currencyMinorUnits={currencyMinorUnits}
+              />
             )}
             {isIncome && (
-              <IncomeExtraRows currencies={currencies} accountCurrency={accountCurrency} />
+              <IncomeExtraRows
+                currencies={currencies}
+                accountCurrency={accountCurrency}
+                baseCurrency={baseCurrency}
+                currencyMinorUnits={currencyMinorUnits}
+              />
             )}
           </div>
         )}
@@ -393,7 +451,9 @@ export function MovementForm({
             placeholder={copy.from.placeholder}
             color={fromAccount === undefined ? undefined : readMoneyAccountColor(fromAccount)}
             note={
-              fromAccount === undefined || isIncome ? undefined : readMoneyAccountNote(fromAccount)
+              fromAccount === undefined || isIncome
+                ? undefined
+                : readMoneyAccountNote({ account: fromAccount, currencyMinorUnits })
             }
             error={formState.errors.from_account_id?.message}
             onOpen={() => {
@@ -409,7 +469,7 @@ export function MovementForm({
             note={
               toAccount === undefined || transactionType === 'EXPENSE'
                 ? undefined
-                : readMoneyAccountNote(toAccount)
+                : readMoneyAccountNote({ account: toAccount, currencyMinorUnits })
             }
             error={formState.errors.to_account_id?.message}
             onOpen={() => {

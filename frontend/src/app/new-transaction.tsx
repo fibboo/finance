@@ -14,6 +14,7 @@ import { MovementForm } from '@/features/transactions/components/movement-form';
 import { TransactionForm } from '@/features/transactions/components/transaction-form';
 
 import { TransactionFormSkeleton } from './transaction-form-skeleton';
+import { useCurrencyMinorUnits } from './use-currency-minor-units';
 import { useMovementChoices } from './use-movement-choices';
 
 export function NewTransaction() {
@@ -30,6 +31,7 @@ export function NewTransaction() {
     locations,
     createForms,
   } = useMovementChoices(transactionType);
+  const currencyMinorUnits = useCurrencyMinorUnits();
   if (transactionType === undefined) {
     return null;
   }
@@ -50,7 +52,10 @@ export function NewTransaction() {
   const relatedQueryKeys = [accountQueries.all().queryKey, summaryQueries.current().queryKey];
   return (
     <Sheet label="New transaction" onClose={close}>
-      {dictionaries === undefined || currencies === undefined || baseCurrency === undefined ? (
+      {dictionaries === undefined ||
+      currencies === undefined ||
+      baseCurrency === undefined ||
+      currencyMinorUnits === undefined ? (
         <TransactionFormSkeleton />
       ) : transactionType === 'ADJUSTMENT' ? (
         <TransactionForm
@@ -67,6 +72,7 @@ export function NewTransaction() {
           optionChoices={optionChoices}
           moneyAccounts={moneyAccounts}
           baseCurrency={baseCurrency}
+          currencyMinorUnits={currencyMinorUnits}
           relatedQueryKeys={relatedQueryKeys}
           onClose={close}
         />
@@ -88,6 +94,7 @@ export function NewTransaction() {
           incomeSources={incomeSources}
           locations={locations}
           baseCurrency={baseCurrency}
+          currencyMinorUnits={currencyMinorUnits}
           relatedQueryKeys={[...relatedQueryKeys, locationQueries.all().queryKey]}
           {...createForms}
           onClose={close}

@@ -55,7 +55,10 @@ beforeEach(() => {
     ),
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [{ key: 'USD', label: 'US Dollar', minor_units: 2 }],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
@@ -210,9 +213,8 @@ test('creates an account when the accounting dictionary fails', async () => {
   );
   render(<Component />);
   expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument();
-  expect(await screen.findByRole('region', { name: 'Account balances' })).toHaveTextContent(
-    'Wallet',
-  );
+  // the balances wait for the minor units of their currencies, which the dictionary gives
+  expect(screen.queryByRole('region', { name: 'Account balances' })).not.toBeInTheDocument();
   const newAccount = await screen.findByRole('button', { name: 'New account' });
   await waitFor(() => {
     expect(newAccount).toBeEnabled();
@@ -230,12 +232,14 @@ test('creates an account when the accounting dictionary fails', async () => {
   await user.click(create);
 
   // assert
-  expect(await screen.findByRole('link', { name: 'Travel card' })).toBeInTheDocument();
-  expect(created).toMatchObject({
-    name: 'Travel card',
-    currency: 'USD',
-    classification_id: defaultMoneyTypeId,
+  await waitFor(() => {
+    expect(created).toMatchObject({
+      name: 'Travel card',
+      currency: 'USD',
+      classification_id: defaultMoneyTypeId,
+    });
   });
+  expect(screen.queryByRole('form', { name: 'New account' })).not.toBeInTheDocument();
 });
 
 test('narrows the list to the accounts matching a term of at least 3 characters', async () => {
@@ -1177,7 +1181,10 @@ function serveAccountTransactions() {
   server.use(
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [{ key: 'USD', label: 'US Dollar', minor_units: 2 }],
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
         transaction_types: [
           { key: 'EXPENSE', label: 'Expense' },
           { key: 'TRANSFER', label: 'Transfer' },

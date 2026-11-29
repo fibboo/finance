@@ -7,6 +7,8 @@ import { render } from '@/test/render';
 
 import { TransactionDayList } from './transaction-day-list';
 
+const currencyMinorUnits = { EUR: 2, JPY: 0, KWD: 3, USD: 2 };
+
 const wallet = {
   name: 'Wallet',
   id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a03',
@@ -195,6 +197,7 @@ test('groups the transactions by day with each day total in the base currency', 
     <TransactionDayList
       transactions={transactions}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       transactionTypes={[
         { key: 'TRANSFER', label: 'Transfer' },
         { key: 'ADJUSTMENT', label: 'Adjustment' },
@@ -243,6 +246,7 @@ test('names the day again after midnight', () => {
     <TransactionDayList
       transactions={transactions}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       transactionTypes={[
         { key: 'TRANSFER', label: 'Transfer' },
         { key: 'ADJUSTMENT', label: 'Adjustment' },
@@ -304,6 +308,7 @@ test('moves the selection through the rows of every day with the arrow keys', as
     <TransactionDayList
       transactions={transactions}
       baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
       transactionTypes={[
         { key: 'TRANSFER', label: 'Transfer' },
         { key: 'ADJUSTMENT', label: 'Adjustment' },

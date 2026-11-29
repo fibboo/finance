@@ -4,7 +4,7 @@ import { Link, type To } from 'react-router';
 import { ActionBar } from '@/components/action-bar/action-bar';
 import type { AccountOptionChoices } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
-import { formatMoney } from '@/lib/format-money';
+import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import { DeletedAccountName } from './deleted-account-name';
 import {
@@ -101,6 +101,7 @@ export function readTransactionFrame({
 type TransactionOverviewProps = Readonly<{
   transaction: Readonly<Transaction>;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
   transactionTypes: readonly DictionaryItem[];
   accountOptionChoices: AccountOptionChoices;
   readAccountLink: ReadAccountLink;
@@ -113,6 +114,7 @@ type TransactionOverviewProps = Readonly<{
 export function TransactionOverview({
   transaction,
   baseCurrency,
+  currencyMinorUnits,
   transactionTypes,
   accountOptionChoices,
   readAccountLink,
@@ -126,6 +128,7 @@ export function TransactionOverview({
   const baseAmount = readBaseAmount({ transaction, ...view });
   const exchangeDifference = readExchangeDifference(transaction);
   const rates = readTransactionRates({ transaction, baseCurrency, view, baseAmount });
+  const baseMinorUnits = readMinorUnits({ currencyMinorUnits, currency: baseCurrency });
   return (
     <article aria-labelledby={titleId} className={styles['transactionOverview']}>
       <div className={styles['header']} data-sheet-drag-area>
@@ -145,6 +148,7 @@ export function TransactionOverview({
           {formatMoney({
             amount: view.amount,
             currency: view.currency,
+            minorUnits: readMinorUnits({ currencyMinorUnits, currency: view.currency }),
             signDisplay: view.signDisplay,
           })}
         </span>
@@ -154,6 +158,7 @@ export function TransactionOverview({
             {formatMoney({
               amount: baseAmount,
               currency: baseCurrency,
+              minorUnits: baseMinorUnits,
               signDisplay: view.signDisplay,
             })}
           </span>
@@ -164,6 +169,7 @@ export function TransactionOverview({
           key={entry.posting.id}
           entry={entry}
           baseCurrency={baseCurrency}
+          currencyMinorUnits={currencyMinorUnits}
           referenceBaseAmount={view.currency === baseCurrency ? view.amount : baseAmount}
           accountOptionChoices={accountOptionChoices}
           readAccountLink={readAccountLink}
@@ -190,6 +196,7 @@ export function TransactionOverview({
               {formatMoney({
                 amount: exchangeDifference,
                 currency: baseCurrency,
+                minorUnits: baseMinorUnits,
                 signDisplay: 'exceptZero',
               })}
             </dd>

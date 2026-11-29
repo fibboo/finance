@@ -4,6 +4,7 @@ import { Link, Navigate, type To, useSearchParams } from 'react-router';
 
 import { DetailsColumn } from '@/app/details-column';
 import { useBaseCurrency } from '@/app/use-base-currency';
+import { useCurrencyMinorUnits } from '@/app/use-currency-minor-units';
 import { SkeletonLine } from '@/components/skeleton/skeleton-line';
 import {
   readSelectedTransactionId,
@@ -65,6 +66,7 @@ export function CatalogTransactions({
 }: CatalogTransactionsProps) {
   const filterQuery = entryFeed?.filterQuery;
   const baseCurrency = useBaseCurrency();
+  const currencyMinorUnits = useCurrencyMinorUnits();
   const isDetailsShown = useIsWideDesktop();
   useListFocusKeys({
     rightList: TRANSACTION_ARROW_KEY_LIST['data-arrow-key-list'],
@@ -109,6 +111,7 @@ export function CatalogTransactions({
           key={filterQuery === undefined ? undefined : hashKey([filterQuery])}
           feed={feed}
           baseCurrency={baseCurrency}
+          currencyMinorUnits={currencyMinorUnits}
           transactionTypes={transactionTypes}
           topTransactionId={topTransactionId}
           label={entryFeed === undefined ? 'Transactions' : `Transactions of ${entryFeed.name}`}

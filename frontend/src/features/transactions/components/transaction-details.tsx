@@ -3,6 +3,7 @@ import { keepPreviousData, type QueryKey, useQuery } from '@tanstack/react-query
 import { DetailsPanel } from '@/components/details-panel/details-panel';
 import type { AccountOptionChoices } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
+import type { CurrencyMinorUnits } from '@/lib/format-money';
 
 import { readTransactionLinkId } from '../api/selected-transaction';
 import { transactionQueries } from '../api/transaction-queries';
@@ -25,6 +26,7 @@ type TransactionDetailsProps = Readonly<{
   transactionId: string | undefined;
   isTransactionPending: boolean;
   baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits | undefined;
   dictionaries: AccountingDictionaries | undefined;
   accountOptionChoices: AccountOptionChoices;
   readAccountLink: ReadAccountLink;
@@ -41,6 +43,7 @@ export function TransactionDetails({
   transactionId,
   isTransactionPending,
   baseCurrency,
+  currencyMinorUnits,
   dictionaries,
   accountOptionChoices,
   readAccountLink,
@@ -67,7 +70,12 @@ export function TransactionDetails({
   return (
     <DetailsPanel
       label="Transaction details"
-      isLoaded={isEmpty || (transaction !== undefined && dictionaries !== undefined)}
+      isLoaded={
+        isEmpty ||
+        (transaction !== undefined &&
+          dictionaries !== undefined &&
+          currencyMinorUnits !== undefined)
+      }
       isError={isError}
       isFetching={isFetching}
       isReplacing={isPlaceholderData && !isEmpty}
@@ -101,10 +109,12 @@ export function TransactionDetails({
           <TransactionOverviewEmpty closeButton={closeButton} />
         ) : (
           transaction !== undefined &&
-          dictionaries !== undefined && (
+          dictionaries !== undefined &&
+          currencyMinorUnits !== undefined && (
             <TransactionOverview
               transaction={transaction}
               baseCurrency={baseCurrency}
+              currencyMinorUnits={currencyMinorUnits}
               transactionTypes={dictionaries.transaction_types}
               accountOptionChoices={accountOptionChoices}
               readAccountLink={readAccountLink}
@@ -118,6 +128,7 @@ export function TransactionDetails({
                   key={transactionId}
                   transaction={transaction}
                   transactionTypes={dictionaries.transaction_types}
+                  currencyMinorUnits={currencyMinorUnits}
                   relatedQueryKeys={relatedQueryKeys}
                   onDeleted={onClose}
                 />

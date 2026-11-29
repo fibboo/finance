@@ -9,6 +9,7 @@ type AmountFieldProps = Readonly<{
   label: string;
   registration: UseFormRegisterReturn;
   isNegativeAllowed: boolean;
+  minorUnits: number;
   currency: string | undefined;
   balanceHint?: string | undefined;
   baseCurrencyHint: BaseCurrencyHint | undefined;
@@ -20,6 +21,7 @@ export function AmountField({
   label,
   registration,
   isNegativeAllowed,
+  minorUnits,
   currency,
   balanceHint,
   baseCurrencyHint,
@@ -35,7 +37,7 @@ export function AmountField({
       </label>
       <span className={styles['control']}>
         <input
-          {...readAmountInputProps({ registration, isNegativeAllowed })}
+          {...readAmountInputProps({ registration, isNegativeAllowed, minorUnits })}
           id={inputId}
           className={styles['input']}
           aria-invalid={error !== undefined}

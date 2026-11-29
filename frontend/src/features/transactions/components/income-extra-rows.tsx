@@ -2,10 +2,11 @@ import { useFormContext, useWatch } from 'react-hook-form';
 
 import { AmountCalculator } from '@/components/amount-calculator/amount-calculator';
 import type { components } from '@/lib/api-schema';
+import type { CurrencyMinorUnits } from '@/lib/format-money';
 
 import type { MovementFormValues } from '../schemas/transaction-form';
 import { ForeignAmountRow } from './foreign-amount-row';
-import { readExchangeRateEquation } from './movement-config';
+import { readExchangeRateEquation, readFieldMinorUnits } from './movement-config';
 
 type DictionaryItem = components['schemas']['DictionaryItem'];
 type MovementRequest = components['schemas']['MovementRequest'];
@@ -13,9 +14,16 @@ type MovementRequest = components['schemas']['MovementRequest'];
 type IncomeExtraRowsProps = Readonly<{
   currencies: readonly DictionaryItem[];
   accountCurrency: string | undefined;
+  baseCurrency: string;
+  currencyMinorUnits: CurrencyMinorUnits;
 }>;
 
-export function IncomeExtraRows({ currencies, accountCurrency }: IncomeExtraRowsProps) {
+export function IncomeExtraRows({
+  currencies,
+  accountCurrency,
+  baseCurrency,
+  currencyMinorUnits,
+}: IncomeExtraRowsProps) {
   const { control, register, setValue, formState } = useFormContext<
     MovementFormValues,
     unknown,
@@ -29,6 +37,7 @@ export function IncomeExtraRows({ currencies, accountCurrency }: IncomeExtraRows
     return null;
   }
 
+  const amountMinorUnits = readFieldMinorUnits({ currencyMinorUnits, currency, baseCurrency });
   return (
     <ForeignAmountRow
       action={
@@ -36,6 +45,7 @@ export function IncomeExtraRows({ currencies, accountCurrency }: IncomeExtraRows
           label="original amount"
           value={amountText}
           currency={currency === '' ? undefined : currency}
+          minorUnits={amountMinorUnits}
           onApply={(amount) => {
             setValue('source_amount', amount, { shouldDirty: true, shouldValidate: true });
           }}
@@ -44,6 +54,7 @@ export function IncomeExtraRows({ currencies, accountCurrency }: IncomeExtraRows
       label="Original amount"
       currencyLabel="Paid currency"
       amountRegistration={register('source_amount')}
+      amountMinorUnits={amountMinorUnits}
       currencyRegistration={register('source_currency')}
       currencies={currencies}
       hint={readExchangeRateEquation({

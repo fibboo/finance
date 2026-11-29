@@ -9,7 +9,7 @@ This file holds the decisions the code cannot state and their reasons. What a sc
 
 ## Composition across features
 
-Features do not import each other (`.claude/rules/react.md` **Structure**), so everything that needs two of them lives in `src/app/`. A route module or the app layout reads one feature's query and passes the result into another feature's component as props: the provider labels of the user dictionary into the user summary, the currencies and the copy of the accounting dictionary into the base-currency form, the currencies by recent use into the currency choices of a form, the base currency (`use-base-currency.ts`) into every feature that shows amounts, and the query keys a delete or a save must invalidate into the component that runs it. A picker creates its entry with a form the route passes in, for the same reason. `use-movement-choices.tsx` reads what a transaction form chooses from, each list only for the type it is given, so the New transaction sheet and the edit form share one source.
+Features do not import each other (`.claude/rules/react.md` **Structure**), so everything that needs two of them lives in `src/app/`. A route module or the app layout reads one feature's query and passes the result into another feature's component as props: the provider labels of the user dictionary into the user summary, the currencies and the copy of the accounting dictionary into the base-currency form, the currencies by recent use into the currency choices of a form, the base currency (`use-base-currency.ts`) and the minor units of each currency from the accounting dictionary (`use-currency-minor-units.ts`) into every feature that shows or takes amounts, and the query keys a delete or a save must invalidate into the component that runs it. A picker creates its entry with a form the route passes in, for the same reason. `use-movement-choices.tsx` reads what a transaction form chooses from, each list only for the type it is given, so the New transaction sheet and the edit form share one source.
 
 ## Session
 
@@ -54,7 +54,7 @@ The feed is an infinite query whose page holds the rows the screen height fits. 
 
 ## Formats
 
-One module per format, which every use goes through: `lib/format-money.ts` (two decimals whatever the currency), `lib/format-date.ts` (dd.mm.yyyy), `lib/amount-input.ts` (what may be typed as an amount, matching what the backend accepts) and `lib/account-colors.ts` (the palette; only money accounts have a color).
+One module per format, which every use goes through: `lib/format-money.ts` (the decimals of the currency's minor units, which only the backend's currencies give), `lib/format-date.ts` (dd.mm.yyyy), `lib/amount-input.ts` (what may be typed as an amount, matching what the backend accepts) and `lib/account-colors.ts` (the palette; only money accounts have a color).
 
 ## Boot screen and tests
 
