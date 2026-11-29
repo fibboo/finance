@@ -1,4 +1,5 @@
 .loadError {
+  flex: 1;
   min-height: var(--size-transaction-row);
   margin: 0;
   display: flex;
