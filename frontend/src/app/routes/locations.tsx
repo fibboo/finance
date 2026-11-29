@@ -18,6 +18,7 @@ import {
 import { readCatalogSearch, writeCatalogSearch } from '@/components/catalog-list/catalog-search';
 import {
   readIsDeletedShown,
+  readListedStatuses,
   storeIsDeletedShown,
   useStoredIsDeletedShown,
   writeIsDeletedShown,
@@ -74,6 +75,9 @@ export function Component() {
   const isDesktop = useIsDesktop();
   const [isCreating, setIsCreating] = useState(false);
   const [focusedLocationId, setFocusedLocationId] = useState<string | undefined>(undefined);
+  const [renamedNeighbourLinkId, setRenamedNeighbourLinkId] = useState<string | undefined>(
+    undefined,
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const listSearchParams = writeSelectedTransaction({ searchParams, transactionId: undefined });
   const search = readCatalogSearch(searchParams);
@@ -93,7 +97,7 @@ export function Component() {
     ...locationQueries.list({
       size: LOCATION_PAGE_SIZE,
       order: 'recent_use',
-      statuses: isDeletedShown ? ['ACTIVE', 'DELETED'] : ['ACTIVE'],
+      statuses: readListedStatuses(isDeletedShown),
       ...(searchTerm !== undefined && { search_term: searchTerm }),
     }),
     throwOnError: isThrownWithoutData,
@@ -201,8 +205,12 @@ export function Component() {
           ) : hasNoEntries ? (
             <NoEntries
               iconPath={LOCATION_ICON_PATH}
-              title="No locations yet"
-              text="Add the places you pay at, like a shop or a café."
+              title={isDeletedShown ? 'No deleted locations' : 'No locations yet'}
+              text={
+                isDeletedShown
+                  ? 'Locations you delete show up here.'
+                  : 'Add the places you pay at, like a shop or a café.'
+              }
             />
           ) : (
             <CatalogList
@@ -247,11 +255,14 @@ export function Component() {
                     setConfirmedLocationId(location.id);
                   }}
                   onRestore={() => {
+                    const neighbourLinkId = readNeighbourCatalogRowLinkId(location.id);
                     locationRestore.mutate(
                       { location_id: location.id },
                       {
                         onSuccess: () => {
-                          setFocusedLocationId(location.id);
+                          document
+                            .getElementById(neighbourLinkId ?? LOCATION_SEARCH_FIELD_ID)
+                            ?.focus();
                         },
                         onError: (error) => {
                           if (
@@ -259,6 +270,7 @@ export function Component() {
                             error.error_code === 'NAME_ALREADY_EXISTS'
                           ) {
                             setRenamedLocationId(location.id);
+                            setRenamedNeighbourLinkId(neighbourLinkId);
                           }
                         },
                       },
@@ -320,7 +332,7 @@ export function Component() {
             relatedQueryKeys={relatedQueryKeys}
             onRestored={() => {
               closeRestoreForm();
-              setFocusedLocationId(renamedLocation.id);
+              document.getElementById(renamedNeighbourLinkId ?? LOCATION_SEARCH_FIELD_ID)?.focus();
             }}
             onBack={closeRestoreForm}
           />

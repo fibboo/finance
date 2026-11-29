@@ -51,36 +51,36 @@ test('takes the stored value when the deleted param is not one it knows', () => 
   expect(isDeletedShown).toBe(false);
 });
 
-test('writes off to the URL when Deleted is turned off', () => {
+test('writes on to the URL when Deleted is turned on', () => {
   // act
   const searchParams = writeIsDeletedShown({
     searchParams: new URLSearchParams('search=spar'),
-    isDeletedShown: false,
-    isStoredDeletedShown: true,
-  });
-
-  // assert
-  expect(searchParams.toString()).toBe('search=spar&deleted=off');
-});
-
-test('writes on to the URL when Deleted is turned on over a stored off', () => {
-  // act
-  const searchParams = writeIsDeletedShown({
-    searchParams: new URLSearchParams('deleted=off'),
     isDeletedShown: true,
     isStoredDeletedShown: false,
   });
 
   // assert
-  expect(searchParams.get('deleted')).toBe('on');
+  expect(searchParams.toString()).toBe('search=spar&deleted=on');
 });
 
-test('drops the deleted param when Deleted is turned on over a stored on', () => {
+test('writes off to the URL when Deleted is turned off over a stored on', () => {
   // act
   const searchParams = writeIsDeletedShown({
-    searchParams: new URLSearchParams('deleted=off'),
-    isDeletedShown: true,
+    searchParams: new URLSearchParams('deleted=on'),
+    isDeletedShown: false,
     isStoredDeletedShown: true,
+  });
+
+  // assert
+  expect(searchParams.get('deleted')).toBe('off');
+});
+
+test('drops the deleted param when Deleted is turned off over a stored off', () => {
+  // act
+  const searchParams = writeIsDeletedShown({
+    searchParams: new URLSearchParams('deleted=on'),
+    isDeletedShown: false,
+    isStoredDeletedShown: false,
   });
 
   // assert
@@ -89,35 +89,46 @@ test('drops the deleted param when Deleted is turned on over a stored on', () =>
 
 test('reads the stored value of the page only and follows what is stored later', () => {
   // arrange
-  localStorage.setItem('deleted:locations', 'off');
+  localStorage.setItem('deleted-only:locations', 'on');
   const { result: locations } = renderHook(() => useStoredIsDeletedShown('locations'));
   const { result: categories } = renderHook(() => useStoredIsDeletedShown('categories'));
-  expect(locations.current).toBe(false);
-  expect(categories.current).toBe(true);
+  expect(locations.current).toBe(true);
+  expect(categories.current).toBe(false);
 
   // act
   act(() => {
-    storeIsDeletedShown({ page: 'locations', isDeletedShown: true });
+    storeIsDeletedShown({ page: 'locations', isDeletedShown: false });
   });
 
   // assert
-  expect(locations.current).toBe(true);
-  expect(localStorage.getItem('deleted:locations')).toBe('on');
-  expect(localStorage.getItem('deleted:categories')).toBeNull();
+  expect(locations.current).toBe(false);
+  expect(localStorage.getItem('deleted-only:locations')).toBe('off');
+  expect(localStorage.getItem('deleted-only:categories')).toBeNull();
 });
 
-test('shows deleted entries when the stored value is not one it knows', () => {
+test('shows active entries when the stored value is not one it knows', () => {
   // arrange
-  localStorage.setItem('deleted:locations', 'hidden');
+  localStorage.setItem('deleted-only:locations', 'shown');
 
   // act
   const { result } = renderHook(() => useStoredIsDeletedShown('locations'));
 
   // assert
-  expect(result.current).toBe(true);
+  expect(result.current).toBe(false);
 });
 
-test('shows deleted entries and stores nothing when the browser blocks storage', () => {
+test('ignores a choice stored under the key of the list that added deleted entries to the active ones', () => {
+  // arrange
+  localStorage.setItem('deleted:locations', 'on');
+
+  // act
+  const { result } = renderHook(() => useStoredIsDeletedShown('locations'));
+
+  // assert
+  expect(result.current).toBe(false);
+});
+
+test('shows active entries and stores nothing when the browser blocks storage', () => {
   // arrange
   vi.stubGlobal('localStorage', {
     getItem: () => {
@@ -131,9 +142,9 @@ test('shows deleted entries and stores nothing when the browser blocks storage',
 
   // act
   act(() => {
-    storeIsDeletedShown({ page: 'locations', isDeletedShown: false });
+    storeIsDeletedShown({ page: 'locations', isDeletedShown: true });
   });
 
   // assert
-  expect(result.current).toBe(true);
+  expect(result.current).toBe(false);
 });

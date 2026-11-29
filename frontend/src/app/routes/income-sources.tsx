@@ -20,6 +20,7 @@ import {
 import { readCatalogSearch, writeCatalogSearch } from '@/components/catalog-list/catalog-search';
 import {
   readIsDeletedShown,
+  readListedStatuses,
   storeIsDeletedShown,
   useStoredIsDeletedShown,
   writeIsDeletedShown,
@@ -72,6 +73,9 @@ export function Component() {
   const isDesktop = useIsDesktop();
   const [isCreating, setIsCreating] = useState(false);
   const [focusedIncomeSourceId, setFocusedIncomeSourceId] = useState<string | undefined>(undefined);
+  const [renamedNeighbourLinkId, setRenamedNeighbourLinkId] = useState<string | undefined>(
+    undefined,
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const listSearchParams = writeSelectedTransaction({ searchParams, transactionId: undefined });
   const search = readCatalogSearch(searchParams);
@@ -92,7 +96,7 @@ export function Component() {
       size: ACCOUNT_PAGE_SIZE,
       kinds: ['INCOME'],
       order: 'recent_use',
-      statuses: isDeletedShown ? ['ACTIVE', 'DELETED'] : ['ACTIVE'],
+      statuses: readListedStatuses(isDeletedShown),
       ...(searchTerm !== undefined && { search_term: searchTerm }),
     }),
     throwOnError: isThrownWithoutData,
@@ -205,8 +209,12 @@ export function Component() {
           ) : hasNoEntries ? (
             <NoEntries
               iconPath={INCOME_SOURCE_ICON_PATH}
-              title="No income sources yet"
-              text="Add where your money comes from, like a salary or a client."
+              title={isDeletedShown ? 'No deleted income sources' : 'No income sources yet'}
+              text={
+                isDeletedShown
+                  ? 'Income sources you delete show up here.'
+                  : 'Add where your money comes from, like a salary or a client.'
+              }
             />
           ) : (
             <CatalogList
@@ -245,11 +253,14 @@ export function Component() {
                     setConfirmedIncomeSourceId(incomeSource.id);
                   }}
                   onRestore={() => {
+                    const neighbourLinkId = readNeighbourCatalogRowLinkId(incomeSource.id);
                     incomeSourceRestore.mutate(
                       { account_id: incomeSource.id },
                       {
                         onSuccess: () => {
-                          setFocusedIncomeSourceId(incomeSource.id);
+                          document
+                            .getElementById(neighbourLinkId ?? INCOME_SOURCE_SEARCH_FIELD_ID)
+                            ?.focus();
                         },
                         onError: (error) => {
                           if (
@@ -257,6 +268,7 @@ export function Component() {
                             error.error_code === 'NAME_ALREADY_EXISTS'
                           ) {
                             setRenamedIncomeSourceId(incomeSource.id);
+                            setRenamedNeighbourLinkId(neighbourLinkId);
                           }
                         },
                       },
@@ -319,7 +331,9 @@ export function Component() {
             relatedQueryKeys={relatedQueryKeys}
             onRestored={() => {
               closeRestoreForm();
-              setFocusedIncomeSourceId(renamedIncomeSource.id);
+              document
+                .getElementById(renamedNeighbourLinkId ?? INCOME_SOURCE_SEARCH_FIELD_ID)
+                ?.focus();
             }}
             onBack={closeRestoreForm}
           />

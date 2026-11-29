@@ -20,6 +20,7 @@ import {
 import { readCatalogSearch, writeCatalogSearch } from '@/components/catalog-list/catalog-search';
 import {
   readIsDeletedShown,
+  readListedStatuses,
   storeIsDeletedShown,
   useStoredIsDeletedShown,
   writeIsDeletedShown,
@@ -84,6 +85,9 @@ export function Component() {
   const isDesktop = useIsDesktop();
   const [isCreating, setIsCreating] = useState(false);
   const [focusedCategoryId, setFocusedCategoryId] = useState<string | undefined>(undefined);
+  const [renamedNeighbourLinkId, setRenamedNeighbourLinkId] = useState<string | undefined>(
+    undefined,
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const listSearchParams = writeSelectedTransaction({ searchParams, transactionId: undefined });
   const search = readCatalogSearch(searchParams);
@@ -94,7 +98,7 @@ export function Component() {
     throwOnError: true,
   });
   const { data: classifications } = useQuery(classificationQueries.list('EXPENSE_CATEGORY'));
-  const classificationId = readClassificationFilter({
+  const classificationIds = readClassificationFilter({
     searchParams,
     param: 'category_type',
     classifications,
@@ -118,14 +122,14 @@ export function Component() {
       size: ACCOUNT_PAGE_SIZE,
       kinds: ['EXPENSE'],
       order: 'recent_use',
-      statuses: isDeletedShown ? ['ACTIVE', 'DELETED'] : ['ACTIVE'],
+      statuses: readListedStatuses(isDeletedShown),
       ...(searchTerm !== undefined && { search_term: searchTerm }),
-      ...(classificationId !== undefined && { classification_ids: [classificationId] }),
+      ...(classificationIds.length > 0 && { classification_ids: [...classificationIds] }),
       ...(categoryPurpose !== undefined && { category_purposes: [categoryPurpose] }),
     }),
     throwOnError: isThrownWithoutData,
   });
-  const isFiltered = classificationId !== undefined || categoryPurpose !== undefined;
+  const isFiltered = classificationIds.length > 0 || categoryPurpose !== undefined;
   const isNothingMatched =
     (searchTerm !== undefined || isFiltered) && categoryPage?.items.length === 0;
   const hasNoEntries = searchTerm === undefined && !isFiltered && categoryPage?.items.length === 0;
@@ -148,12 +152,12 @@ export function Component() {
   const categoryDelete = useMutation(accountMutations.delete(relatedQueryKeys));
   const categoryRestore = useMutation(accountMutations.restore(relatedQueryKeys));
 
-  function chooseClassification(nextClassificationId: string | undefined) {
+  function chooseClassifications(nextClassificationIds: readonly string[]) {
     setSearchParams(
       writeClassificationFilter({
         searchParams: listSearchParams,
         param: 'category_type',
-        classificationId: nextClassificationId,
+        classificationIds: nextClassificationIds,
       }),
       { replace: true },
     );
@@ -178,8 +182,7 @@ export function Component() {
 
   const isClassificationParamUnknown =
     classifications !== undefined &&
-    searchParams.has('category_type') &&
-    classificationId === undefined;
+    searchParams.getAll('category_type').length !== classificationIds.length;
   if (isClassificationParamUnknown) {
     return (
       <Navigate
@@ -187,7 +190,7 @@ export function Component() {
           search: writeClassificationFilter({
             searchParams,
             param: 'category_type',
-            classificationId: undefined,
+            classificationIds,
           }).toString(),
         }}
         replace
@@ -237,8 +240,8 @@ export function Component() {
                     kind: 'shown',
                     legend: 'Category type',
                     options: classifications.map(({ id, name }) => ({ key: id, label: name })),
-                    chosenKey: classificationId,
-                    onChoose: chooseClassification,
+                    chosenKeys: classificationIds,
+                    onChoose: chooseClassifications,
                   }
                 : undefined
             }
@@ -296,7 +299,7 @@ export function Component() {
                         search: '',
                       }),
                       param: 'category_type',
-                      classificationId: undefined,
+                      classificationIds: [],
                     }),
                     categoryPurpose: undefined,
                   }),
@@ -309,8 +312,12 @@ export function Component() {
           ) : hasNoEntries ? (
             <NoEntries
               iconPath={CATEGORY_ICON_PATH}
-              title="No categories yet"
-              text="Add what you spend on, like groceries or rent."
+              title={isDeletedShown ? 'No deleted categories' : 'No categories yet'}
+              text={
+                isDeletedShown
+                  ? 'Categories you delete show up here.'
+                  : 'Add what you spend on, like groceries or rent.'
+              }
             />
           ) : (
             <CatalogList
@@ -371,11 +378,14 @@ export function Component() {
                     setConfirmedCategoryId(category.id);
                   }}
                   onRestore={() => {
+                    const neighbourLinkId = readNeighbourCatalogRowLinkId(category.id);
                     categoryRestore.mutate(
                       { account_id: category.id },
                       {
                         onSuccess: () => {
-                          setFocusedCategoryId(category.id);
+                          document
+                            .getElementById(neighbourLinkId ?? CATEGORY_SEARCH_FIELD_ID)
+                            ?.focus();
                         },
                         onError: (error) => {
                           if (
@@ -383,6 +393,7 @@ export function Component() {
                             error.error_code === 'NAME_ALREADY_EXISTS'
                           ) {
                             setRenamedCategoryId(category.id);
+                            setRenamedNeighbourLinkId(neighbourLinkId);
                           }
                         },
                       },
@@ -454,7 +465,7 @@ export function Component() {
             relatedQueryKeys={relatedQueryKeys}
             onRestored={() => {
               closeRestoreForm();
-              setFocusedCategoryId(renamedCategory.id);
+              document.getElementById(renamedNeighbourLinkId ?? CATEGORY_SEARCH_FIELD_ID)?.focus();
             }}
             onBack={closeRestoreForm}
           />

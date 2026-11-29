@@ -10,8 +10,8 @@ type CatalogSegment<Key extends string> =
       kind: 'shown';
       legend: string;
       options: readonly Readonly<{ key: Key; label: string }>[];
-      chosenKey: Key | undefined;
-      onChoose: (key: Key | undefined) => void;
+      chosenKeys: readonly Key[];
+      onChoose: (keys: readonly Key[]) => void;
     }>;
 
 type CatalogFiltersProps<Key extends string> = Readonly<{
@@ -32,7 +32,33 @@ export function CatalogFilters<Key extends string>({
     <div className={styles['catalogFilters']}>
       {children !== undefined && <div className={styles['additionalFilters']}>{children}</div>}
       {segment?.kind === 'pending' && <Skeleton className={styles['segmentSkeleton']} />}
-      {segment?.kind === 'shown' && (
+      {segment?.kind === 'shown' && segment.options.length > 2 && (
+        <fieldset className={`${styles['segment'] ?? ''} ${styles['checks'] ?? ''}`}>
+          <legend className="visually-hidden">{segment.legend}</legend>
+          {segment.options.map((option) => (
+            <label key={option.key} className={styles['check']}>
+              <input
+                type="checkbox"
+                className={styles['checkbox']}
+                checked={segment.chosenKeys.includes(option.key)}
+                onChange={(event) => {
+                  segment.onChoose(
+                    segment.options
+                      .map(({ key }) => key)
+                      .filter((key) =>
+                        key === option.key
+                          ? event.target.checked
+                          : segment.chosenKeys.includes(key),
+                      ),
+                  );
+                }}
+              />
+              {option.label}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {segment?.kind === 'shown' && segment.options.length <= 2 && (
         <fieldset className={styles['segment']}>
           <legend className="visually-hidden">{segment.legend}</legend>
           {[{ key: undefined, label: 'All' }, ...segment.options].map((option) => (
@@ -41,9 +67,13 @@ export function CatalogFilters<Key extends string>({
                 type="radio"
                 name={name}
                 className={styles['input']}
-                checked={segment.chosenKey === option.key}
+                checked={
+                  segment.chosenKeys.length === 1
+                    ? segment.chosenKeys[0] === option.key
+                    : option.key === undefined
+                }
                 onChange={() => {
-                  segment.onChoose(option.key);
+                  segment.onChoose(option.key === undefined ? [] : [option.key]);
                 }}
               />
               {option.label}

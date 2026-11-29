@@ -120,15 +120,15 @@ beforeEach(() => {
   );
 });
 
-test('shows the number of active income sources and lists them without groups or a type filter', async () => {
+test('shows the number of active income sources and lists only the active ones without groups or a type filter', async () => {
   // arrange
-  const requestedKinds: string[] = [];
+  const requestedQueries: URLSearchParams[] = [];
   server.use(
     http.get('http://localhost/api/accounting/accounts', ({ request }) => {
       const query = new URL(request.url).searchParams;
-      requestedKinds.push(query.getAll('kinds').join());
+      requestedQueries.push(query);
       const items = query.getAll('statuses').includes('DELETED')
-        ? [salary, freelance, scholarship]
+        ? [scholarship]
         : [salary, freelance];
       return HttpResponse.json(readAccountPage(items));
     }),
@@ -143,18 +143,21 @@ test('shows the number of active income sources and lists them without groups or
   ).toBeInTheDocument();
   const list = await screen.findByRole('region', { name: 'Income sources' });
   await within(list).findByText('Salary');
-  expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+  expect(within(list).getAllByRole('listitem')).toHaveLength(2);
   expect(within(list).getByText('Main job, paid on the 1st')).toBeInTheDocument();
-  expect(within(list).getByText('(deleted)', { exact: false }).closest('s')).toHaveTextContent(
-    'Scholarship',
-  );
+  expect(within(list).queryByText('Scholarship')).not.toBeInTheDocument();
   expect(within(list).queryByRole('heading')).not.toBeInTheDocument();
   expect(screen.queryByRole('group', { name: 'Category type' })).not.toBeInTheDocument();
-  expect(screen.getByRole('switch', { name: 'Deleted' })).toBeChecked();
-  expect(new Set(requestedKinds)).toEqual(new Set(['INCOME']));
+  expect(screen.getByRole('switch', { name: 'Deleted' })).not.toBeChecked();
+  expect(new Set(requestedQueries.map((query) => query.getAll('kinds').join()))).toEqual(
+    new Set(['INCOME']),
+  );
+  expect(requestedQueries.some((query) => query.getAll('statuses').includes('DELETED'))).toBe(
+    false,
+  );
 });
 
-test('requests only the active income sources with Deleted off and keeps it in the URL', async () => {
+test('lists only the deleted income sources with Deleted on and keeps it in the URL', async () => {
   // arrange
   const user = userEvent.setup();
   const requestedStatuses: string[] = [];
@@ -162,49 +165,52 @@ test('requests only the active income sources with Deleted off and keeps it in t
     http.get('http://localhost/api/accounting/accounts', ({ request }) => {
       const statuses = new URL(request.url).searchParams.getAll('statuses');
       requestedStatuses.push(statuses.join());
-      const items = statuses.includes('DELETED') ? [salary, scholarship] : [salary];
-      return HttpResponse.json(readAccountPage(items));
-    }),
-  );
-  const { router } = render(<Component />, { initialEntries: ['/income-sources'] });
-  const list = await screen.findByRole('region', { name: 'Income sources' });
-  expect(await within(list).findByText('Scholarship')).toBeInTheDocument();
-
-  // act
-  await user.click(screen.getByRole('switch', { name: 'Deleted' }));
-
-  // assert
-  await waitFor(() => {
-    expect(within(list).queryByText('Scholarship')).not.toBeInTheDocument();
-  });
-  expect(requestedStatuses).toContain('ACTIVE');
-  expect(new URLSearchParams(router.state.location.search).get('deleted')).toBe('off');
-});
-
-test('opens with Deleted off when it was turned off on an earlier visit and stores turning it on', async () => {
-  // arrange
-  const user = userEvent.setup();
-  localStorage.setItem('deleted:income_sources', 'off');
-  server.use(
-    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
-      const statuses = new URL(request.url).searchParams.getAll('statuses');
-      const items = statuses.includes('DELETED') ? [salary, scholarship] : [salary];
+      const items = statuses.includes('DELETED') ? [scholarship] : [salary];
       return HttpResponse.json(readAccountPage(items));
     }),
   );
   const { router } = render(<Component />, { initialEntries: ['/income-sources'] });
   const list = await screen.findByRole('region', { name: 'Income sources' });
   expect(await within(list).findByText('Salary')).toBeInTheDocument();
-  expect(within(list).queryByText('Scholarship')).not.toBeInTheDocument();
-  expect(screen.getByRole('switch', { name: 'Deleted' })).not.toBeChecked();
 
   // act
   await user.click(screen.getByRole('switch', { name: 'Deleted' }));
 
   // assert
-  expect(await within(list).findByText('Scholarship')).toBeInTheDocument();
-  expect(localStorage.getItem('deleted:income_sources')).toBe('on');
+  await waitFor(() => {
+    expect(within(list).queryByText('Salary')).not.toBeInTheDocument();
+  });
+  expect(within(list).getByText('(deleted)', { exact: false }).closest('s')).toHaveTextContent(
+    'Scholarship',
+  );
+  expect(requestedStatuses).toContain('DELETED');
   expect(new URLSearchParams(router.state.location.search).get('deleted')).toBe('on');
+});
+
+test('opens with Deleted on when it was turned on on an earlier visit and stores turning it off', async () => {
+  // arrange
+  const user = userEvent.setup();
+  localStorage.setItem('deleted-only:income_sources', 'on');
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const statuses = new URL(request.url).searchParams.getAll('statuses');
+      const items = statuses.includes('DELETED') ? [scholarship] : [salary];
+      return HttpResponse.json(readAccountPage(items));
+    }),
+  );
+  const { router } = render(<Component />, { initialEntries: ['/income-sources'] });
+  const list = await screen.findByRole('region', { name: 'Income sources' });
+  expect(await within(list).findByText('Scholarship')).toBeInTheDocument();
+  expect(within(list).queryByText('Salary')).not.toBeInTheDocument();
+  expect(screen.getByRole('switch', { name: 'Deleted' })).toBeChecked();
+
+  // act
+  await user.click(screen.getByRole('switch', { name: 'Deleted' }));
+
+  // assert
+  expect(await within(list).findByText('Salary')).toBeInTheDocument();
+  expect(localStorage.getItem('deleted-only:income_sources')).toBe('off');
+  expect(new URLSearchParams(router.state.location.search).get('deleted')).toBe('off');
 });
 
 test('opens filtered transactions from an active entry and offers Restore on a deleted row on a phone', async () => {
@@ -508,6 +514,64 @@ test('shows an empty state instead of the list when there are no income sources'
     screen.getByText('Add where your money comes from, like a salary or a client.'),
   ).toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'Income sources' })).not.toBeInTheDocument();
+});
+
+test('shows an empty state of its own when there are no deleted income sources', async () => {
+  // arrange
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', ({ request }) =>
+      HttpResponse.json(
+        readAccountPage(
+          new URL(request.url).searchParams.getAll('statuses').includes('DELETED') ? [] : [salary],
+        ),
+      ),
+    ),
+  );
+
+  // act
+  render(<Component />, { initialEntries: ['/income-sources?deleted=on'] });
+
+  // assert
+  expect(await screen.findByText('No deleted income sources')).toBeInTheDocument();
+  expect(screen.getByText('Income sources you delete show up here.')).toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Income sources' })).not.toBeInTheDocument();
+});
+
+test('restores a deleted income source, drops it from the list and moves the focus to the next row', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const deletedFreelance = {
+    ...freelance,
+    status: 'DELETED',
+  } satisfies components['schemas']['Account'];
+  let deletedIncomeSources: components['schemas']['Account'][] = [scholarship, deletedFreelance];
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json(readAccountPage(deletedIncomeSources)),
+    ),
+    http.post(`http://localhost/api/accounting/accounts/${scholarship.id}/restore`, () => {
+      deletedIncomeSources = [deletedFreelance];
+      return HttpResponse.json({
+        ...scholarship,
+        status: 'ACTIVE',
+      } satisfies components['schemas']['Account']);
+    }),
+  );
+  render(<Component />, { initialEntries: ['/income-sources?deleted=on'] });
+  const list = await screen.findByRole('region', { name: 'Income sources', busy: false });
+  const [scholarshipRow, freelanceRow] = within(list).getAllByRole('listitem');
+  if (scholarshipRow === undefined || freelanceRow === undefined) {
+    throw new Error('Both income sources have a row.');
+  }
+
+  // act
+  await user.click(within(scholarshipRow).getByRole('button', { name: 'Restore' }));
+
+  // assert
+  await waitFor(() => {
+    expect(within(list).queryByText('Scholarship')).not.toBeInTheDocument();
+  });
+  expect(within(freelanceRow).getByRole('button', { name: 'Restore' })).toHaveFocus();
 });
 
 test.each([

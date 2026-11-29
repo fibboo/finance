@@ -61,7 +61,7 @@ export function Component() {
   const searchTerm = readSearchTerm(search);
   const { data: classifications } = useQuery(classificationQueries.list('MONEY_ACCOUNT'));
   const hasTypeFilters = classifications !== undefined && classifications.length > 1;
-  const classificationId = readClassificationFilter({
+  const classificationIds = readClassificationFilter({
     searchParams,
     param: 'account_type',
     classifications,
@@ -79,12 +79,12 @@ export function Component() {
     ...accountQueries.list({
       ...accountQuery,
       ...(searchTerm !== undefined && { search_term: searchTerm }),
-      ...(classificationId !== undefined && { classification_ids: [classificationId] }),
+      ...(classificationIds.length > 0 && { classification_ids: [...classificationIds] }),
     }),
     throwOnError: isThrownWithoutData,
   });
   const isNothingMatched =
-    (searchTerm !== undefined || classificationId !== undefined) && accountPage?.items.length === 0;
+    (searchTerm !== undefined || classificationIds.length > 0) && accountPage?.items.length === 0;
   const topAccountId = accountPage?.items[0]?.id;
   const listedAccounts = isNothingMatched ? [] : (accountPage?.items ?? []);
   const selectedAccountId = readSelectedAccountId(searchParams);
@@ -94,12 +94,12 @@ export function Component() {
   const { data: dictionaries } = useQuery(dictionaryQueries.accounting());
   const { data: currencies } = useQuery(currencyQueries.recentUse());
 
-  function selectClassification(nextClassificationId: string | undefined) {
+  function selectClassifications(nextClassificationIds: readonly string[]) {
     setSearchParams(
       writeClassificationFilter({
         searchParams: listSearchParams,
         param: 'account_type',
-        classificationId: nextClassificationId,
+        classificationIds: nextClassificationIds,
       }),
       { replace: true },
     );
@@ -151,15 +151,15 @@ export function Component() {
                   kind: 'shown',
                   legend: 'Account type',
                   options: classifications.map(({ id, name }) => ({ key: id, label: name })),
-                  chosenKey: classificationId,
-                  onChoose: selectClassification,
+                  chosenKeys: classificationIds,
+                  onChoose: selectClassifications,
                 }}
               />
             )}
             {isNothingMatched ? (
               <NoMatchingEntries
                 entityNames="accounts"
-                isFiltered={classificationId !== undefined}
+                isFiltered={classificationIds.length > 0}
                 onClear={() => {
                   searchField.focusAfterClear();
                   setSearchParams(
@@ -169,7 +169,7 @@ export function Component() {
                         search: '',
                       }),
                       param: 'account_type',
-                      classificationId: undefined,
+                      classificationIds: [],
                     }),
                     { replace: true },
                   );
