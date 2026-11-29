@@ -53,7 +53,7 @@ async def get_account(
     db: AsyncSession = Depends(get_db),
 ) -> Account:
     """
-    A deleted category or income source is answered with its status DELETED, while a deleted money account answers 404.
+    A deleted account is answered with its status DELETED, except the EQUITY account, which answers 404 once deleted.
 
     With `date`, `balance`, `base_currency_balance` and `base_currency_rate` are the sums that decide whether the account
     has a rate for a balance adjustment on that date: its postings up to that date, without the expenses still waiting

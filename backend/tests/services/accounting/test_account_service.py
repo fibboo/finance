@@ -516,23 +516,49 @@ async def test_get_account_deleted_category_or_income_source(
     assert account.base_currency_rate == Decimal("0")
 
 
-@pytest.mark.parametrize(
-    ("kind", "currency"),
-    [(AccountKind.ASSET, "USD"), (AccountKind.EQUITY, None)],
-)
 @pytest.mark.parametrize("balance_date", [None, date(2026, 3, 10)])
-async def test_get_account_deleted_ledger_account(
-    db: AsyncSession, kind: AccountKind, currency: str | None, balance_date: date | None
-):
+async def test_get_account_deleted_money_account(db: AsyncSession, balance_date: date | None):
     # Arrange
     user_id: UUID = uuid4()
     account_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
-            "kind": kind,
+            "kind": AccountKind.ASSET,
             "user_id": user_id,
             "name": "Old wallet",
-            "currency": currency,
+            "currency": "EUR",
+            "status": EntityStatusType.DELETED,
+        },
+        commit=True,
+    )
+
+    # Act
+    account: Account = await account_service.get_account(
+        db=db, account_id=account_db.id, user_id=user_id, balance_date=balance_date
+    )
+
+    # Assert
+    assert account.id == account_db.id
+    assert account.kind == AccountKind.ASSET
+    assert account.name == "Old wallet"
+    assert account.currency == "EUR"
+    assert account.status == EntityStatusType.DELETED
+    assert account.balance == Decimal("0")
+    assert account.base_currency_balance == Decimal("0.00")
+    assert account.base_currency_rate == Decimal("0")
+    assert account.estimated_base_balance is None
+
+
+@pytest.mark.parametrize("balance_date", [None, date(2026, 3, 10)])
+async def test_get_account_deleted_equity_account(db: AsyncSession, balance_date: date | None):
+    # Arrange
+    user_id: UUID = uuid4()
+    account_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in={
+            "kind": AccountKind.EQUITY,
+            "user_id": user_id,
+            "name": "Adjustments",
             "status": EntityStatusType.DELETED,
         },
         commit=True,
