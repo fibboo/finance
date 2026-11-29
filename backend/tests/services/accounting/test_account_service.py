@@ -603,9 +603,9 @@ async def test_get_account_deleted_category_or_income_source(
 
 
 @pytest.mark.parametrize("balance_date", [None, date(2026, 3, 10)])
-async def test_get_account_deleted_money_account(db: AsyncSession, balance_date: date | None):
+async def test_get_account_deleted_money_account(db: AsyncSession, account_owner_id: UUID, balance_date: date | None):
     # Arrange
-    user_id: UUID = uuid4()
+    user_id: UUID = account_owner_id
     account_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
