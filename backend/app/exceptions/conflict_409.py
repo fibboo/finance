@@ -160,6 +160,17 @@ class ImportInProgress(ConflictException):
         )
 
 
+class ImportRunning(ConflictException):
+    def __init__(self, *, logger: logging.Logger):
+        super().__init__(
+            message="A transaction import is running. Try again when it finishes.",
+            log_message="Ledger write refused while a transaction import runs",
+            error_code=ErrorCodeType.IMPORT_IN_PROGRESS,
+            logger=logger,
+            log_level=LogLevelType.INFO,
+        )
+
+
 class ImportNotReady(ConflictException):
     def __init__(self, *, import_id: UUID, logger: logging.Logger):
         super().__init__(

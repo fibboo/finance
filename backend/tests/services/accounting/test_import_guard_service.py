@@ -2,7 +2,7 @@ import pytest
 
 from app.crud.accounting.transaction_import import transaction_import_crud
 from app.crud.user.user import user_crud
-from app.exceptions.conflict_409 import ImportInProgress
+from app.exceptions.conflict_409 import ImportRunning
 from app.schemas.accounting.transaction_import import TransactionImportStatus
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.user import UserCreate
@@ -40,7 +40,7 @@ async def test_validate_no_running_import_refuses_a_user_with_a_running_import(
 
     if is_refused:
         # act / assert
-        with pytest.raises(ImportInProgress):
+        with pytest.raises(ImportRunning):
             await validate_no_running_import(db=db, user_ids=[import_user_id])
 
         return
