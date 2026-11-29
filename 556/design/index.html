@@ -73,6 +73,11 @@ iframe.phone { max-width: 390px; height: min(844px, 100%); border-inline: 1px so
       <option value="match-create">Match · create a category</option>
       <option value="match-blank">Match · blank money account</option>
       <option value="match-duplicates">Match · duplicates</option>
+      <option value="preview-running">Preview · running</option>
+      <option value="preview">Preview · balances</option>
+      <option value="preview-errors">Preview · with errors</option>
+      <option value="applying">Import · running</option>
+      <option value="done">Done</option>
     </select>
   </label>
   <label for="width">Width
@@ -81,7 +86,7 @@ iframe.phone { max-width: 390px; height: min(844px, 100%); border-inline: 1px so
   <label for="theme">Theme
     <select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select>
   </label>
-  <p class="note">The agreed screens of the transaction import on sample data: the file step (#578) and the Match step (#579).</p>
+  <p class="note">The agreed screens of the transaction import on sample data: the file step (#578), the Match step (#579) and the Preview and Done steps (#580).</p>
 </header>
 <main><iframe id="preview" title="Finance screen preview"></iframe></main>
 <script>
@@ -89,7 +94,7 @@ const frame = document.querySelector('#preview');
 const controls = Array.from(document.querySelectorAll('select'));
 function render() {
   const params = new URLSearchParams(controls.map((control) => [control.id, control.value]));
-  params.set('variant', params.get('screen').startsWith('match') ? '1' : '3');
+  params.set('variant', ['transactions', 'import-start', 'import-error', 'import-review', 'import-review-clean'].includes(params.get('screen')) ? '3' : '1');
   frame.classList.toggle('phone', params.get('width') === 'phone');
   frame.src = 'app.html?' + params;
 }
