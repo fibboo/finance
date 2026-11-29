@@ -68,6 +68,16 @@ class ImportEntityKind(StrEnum):
     LOCATION = "LOCATION"
 
 
+IMPORT_ENTITY_KIND_LABELS: frozendict[ImportEntityKind, str] = frozendict(
+    {
+        ImportEntityKind.MONEY_ACCOUNT: "Money account",
+        ImportEntityKind.CATEGORY: "Category",
+        ImportEntityKind.INCOME_SOURCE: "Income source",
+        ImportEntityKind.LOCATION: "Location",
+    }
+)
+
+
 class ImportEntityAction(StrEnum):
     USE_EXISTING = "USE_EXISTING"
     CREATE = "CREATE"
@@ -79,6 +89,17 @@ class ImportMatchIssue(StrEnum):
     DELETED = "DELETED"
     CURRENCY_CONFLICT = "CURRENCY_CONFLICT"
     UNASSIGNED = "UNASSIGNED"
+
+
+IMPORT_MATCH_ISSUE_LABELS: frozendict[ImportMatchIssue, str] = frozendict(
+    {
+        ImportMatchIssue.AMBIGUOUS: "Several matches",
+        ImportMatchIssue.CURRENCY_MISMATCH: "Other currency",
+        ImportMatchIssue.DELETED: "Deleted",
+        ImportMatchIssue.CURRENCY_CONFLICT: "Conflicting currencies",
+        ImportMatchIssue.UNASSIGNED: "Not assigned",
+    }
+)
 
 
 class ImportNewEntity(BaseModel):

@@ -912,6 +912,12 @@ export interface components {
             transaction_types: components["schemas"]["DictionaryItem"][];
             /** Transaction Orders */
             transaction_orders: components["schemas"]["DictionaryItem"][];
+            /** Import Columns */
+            import_columns?: components["schemas"]["DictionaryItem"][] | null;
+            /** Import Entity Kinds */
+            import_entity_kinds?: components["schemas"]["DictionaryItem"][] | null;
+            /** Import Match Issues */
+            import_match_issues?: components["schemas"]["DictionaryItem"][] | null;
         };
         /** AdjustmentRequest */
         AdjustmentRequest: {

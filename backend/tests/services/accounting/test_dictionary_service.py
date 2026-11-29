@@ -31,3 +31,30 @@ async def test_get_accounting_dictionaries(db: AsyncSession):
         DictionaryItem(key="base_currency_amount:desc", label="Largest first"),
         DictionaryItem(key="base_currency_amount:asc", label="Smallest first"),
     ]
+    assert dictionaries.import_columns == [
+        DictionaryItem(key="TYPE", label="Type"),
+        DictionaryItem(key="DATE", label="Date"),
+        DictionaryItem(key="FROM", label="From"),
+        DictionaryItem(key="TO", label="To"),
+        DictionaryItem(key="AMOUNT", label="Amount"),
+        DictionaryItem(key="CURRENCY", label="Currency"),
+        DictionaryItem(key="TO_AMOUNT", label="To amount"),
+        DictionaryItem(key="TO_CURRENCY", label="To currency"),
+        DictionaryItem(key="BASE_AMOUNT", label="Base amount"),
+        DictionaryItem(key="INCOME_MONTH", label="Income month"),
+        DictionaryItem(key="LOCATION", label="Location"),
+        DictionaryItem(key="COMMENT", label="Comment"),
+    ]
+    assert dictionaries.import_entity_kinds == [
+        DictionaryItem(key="MONEY_ACCOUNT", label="Money account"),
+        DictionaryItem(key="CATEGORY", label="Category"),
+        DictionaryItem(key="INCOME_SOURCE", label="Income source"),
+        DictionaryItem(key="LOCATION", label="Location"),
+    ]
+    assert dictionaries.import_match_issues == [
+        DictionaryItem(key="AMBIGUOUS", label="Several matches"),
+        DictionaryItem(key="CURRENCY_MISMATCH", label="Other currency"),
+        DictionaryItem(key="DELETED", label="Deleted"),
+        DictionaryItem(key="CURRENCY_CONFLICT", label="Conflicting currencies"),
+        DictionaryItem(key="UNASSIGNED", label="Not assigned"),
+    ]
