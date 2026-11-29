@@ -1,0 +1,1 @@
+import{t as e}from"./queryOptions-DqFFeK7z.js";import{n as t,t as n}from"./api-client-CVk8HeZH.js";async function r(){return t(await n.GET(`/user/me`))}var i={me(){return e({queryKey:[`user`,`me`],queryFn:r})}};export{i as t};

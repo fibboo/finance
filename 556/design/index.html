@@ -1,0 +1,100 @@
+<meta charset="utf-8">
+<title>Finance #578 Import</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: a compact control bar over one live preview frame of the real app. */
+:root {
+  --bg: #eeeeeb;
+  --panel: #f7f7f5;
+  --ink: #17181a;
+  --muted: #5d6066;
+  --line: #d6d6d0;
+  --accent: #1f7a55;
+  --font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0c0e; --panel: #17191c; --ink: #ecedee; --muted: #a3a7ad; --line: #30343a; --accent: #4cc38a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b0c0e; --panel: #17191c; --ink: #ecedee; --muted: #a3a7ad; --line: #30343a; --accent: #4cc38a;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding-block: 0.75rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+h1 { margin: 0; font-size: 1rem; font-weight: 600; }
+h1 span { color: var(--accent); }
+label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; color: var(--muted); }
+select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  padding: 0.35rem 0.5rem;
+}
+select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.note { flex-basis: 100%; margin: 0; font-size: 0.8125rem; color: var(--muted); }
+main { min-height: 0; overflow: auto; display: flex; justify-content: center; }
+iframe { display: block; width: 100%; height: 100%; min-height: 36rem; border: 0; background: var(--bg); }
+iframe.phone { max-width: 390px; height: min(844px, 100%); border-inline: 1px solid var(--line); }
+</style>
+
+<header class="bar">
+  <h1>Finance <span>#578</span></h1>
+  <label for="screen">Screen
+    <select id="screen">
+      <option value="transactions">Transactions</option>
+      <option value="import-start">Import · start</option>
+      <option value="import-error">Import · file refused</option>
+      <option value="import-review" selected>Import · rows with errors</option>
+      <option value="import-review-clean">Import · valid file</option>
+    </select>
+  </label>
+  <label for="variant">Variant
+    <select id="variant">
+      <option value="0">0 · Current (Transactions without Import)</option>
+      <option value="1">1 · Import button by Filters, one column</option>
+      <option value="2">2 · Import text button after New, two columns</option>
+      <option value="3" selected>3 · Button from 1, columns from 2, progress bar</option>
+    </select>
+  </label>
+  <label for="width">Width
+    <select id="width"><option value="wide">Window</option><option value="phone">Phone</option></select>
+  </label>
+  <label for="theme">Theme
+    <select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select>
+  </label>
+  <p class="note">The real app with sample data. Variant 0 only changes Transactions; the import screens are new, so they show variant 1 there. Buttons on the import screens do nothing in the mockup, except the Only rows with errors switch.</p>
+</header>
+<main><iframe id="preview" title="Finance screen preview"></iframe></main>
+<script>
+const frame = document.querySelector('#preview');
+const controls = Array.from(document.querySelectorAll('select'));
+function render() {
+  const params = new URLSearchParams(controls.map((control) => [control.id, control.value]));
+  frame.classList.toggle('phone', params.get('width') === 'phone');
+  frame.src = 'app.html?' + params;
+}
+controls.forEach((control) => control.addEventListener('change', render));
+render();
+</script>
