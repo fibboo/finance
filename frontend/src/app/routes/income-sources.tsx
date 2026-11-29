@@ -57,7 +57,6 @@ import styles from './income-sources.module.css';
 export const handle = { fullMenuMinWidth: CATALOG_FULL_MENU_MIN_WIDTH };
 
 const INCOME_SOURCE_SEARCH_FIELD_ID = 'income-source-search';
-const INCOME_SOURCE_LIST_ID = 'income-source-list';
 const INCOME_SOURCE_GROUP_KEY = 'INCOME';
 
 function readIncomeSourceCount(
@@ -74,6 +73,9 @@ export function Component() {
   const isDesktop = useIsDesktop();
   const [isCreating, setIsCreating] = useState(false);
   const [focusedIncomeSourceId, setFocusedIncomeSourceId] = useState<string | undefined>(undefined);
+  const [renamedNeighbourLinkId, setRenamedNeighbourLinkId] = useState<string | undefined>(
+    undefined,
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const listSearchParams = writeSelectedTransaction({ searchParams, transactionId: undefined });
   const search = readCatalogSearch(searchParams);
@@ -175,7 +177,7 @@ export function Component() {
       }
     >
       <div className={styles['incomeSources']}>
-        <div id={INCOME_SOURCE_LIST_ID} tabIndex={-1} className={styles['list']}>
+        <div className={styles['list']}>
           <CatalogFilters
             segment={undefined}
             isDeletedShown={isDeletedShown}
@@ -257,7 +259,7 @@ export function Component() {
                       {
                         onSuccess: () => {
                           document
-                            .getElementById(neighbourLinkId ?? INCOME_SOURCE_LIST_ID)
+                            .getElementById(neighbourLinkId ?? INCOME_SOURCE_SEARCH_FIELD_ID)
                             ?.focus();
                         },
                         onError: (error) => {
@@ -266,6 +268,7 @@ export function Component() {
                             error.error_code === 'NAME_ALREADY_EXISTS'
                           ) {
                             setRenamedIncomeSourceId(incomeSource.id);
+                            setRenamedNeighbourLinkId(neighbourLinkId);
                           }
                         },
                       },
@@ -327,9 +330,10 @@ export function Component() {
             entityName="income source"
             relatedQueryKeys={relatedQueryKeys}
             onRestored={() => {
-              const neighbourLinkId = readNeighbourCatalogRowLinkId(renamedIncomeSource.id);
               closeRestoreForm();
-              document.getElementById(neighbourLinkId ?? INCOME_SOURCE_LIST_ID)?.focus();
+              document
+                .getElementById(renamedNeighbourLinkId ?? INCOME_SOURCE_SEARCH_FIELD_ID)
+                ?.focus();
             }}
             onBack={closeRestoreForm}
           />

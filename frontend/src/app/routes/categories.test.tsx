@@ -154,7 +154,7 @@ beforeEach(() => {
   );
 });
 
-test('shows the active count, lists only the active categories and checks no type of more than two', async () => {
+test('shows the active count and lists only the active categories of every type', async () => {
   // arrange
   const requestedQueries: URLSearchParams[] = [];
   server.use(
@@ -187,13 +187,6 @@ test('shows the active count, lists only the active categories and checks no typ
   expect(within(list).queryByText('Cigarettes')).not.toBeInTheDocument();
   expect(within(list).queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
   expect(screen.getByRole('switch', { name: 'Deleted' })).not.toBeChecked();
-  const types = screen.getByRole('group', { name: 'Category type' });
-  expect(within(types).getAllByRole('checkbox')).toEqual([
-    within(types).getByRole('checkbox', { name: 'Variable', checked: false }),
-    within(types).getByRole('checkbox', { name: 'Fixed', checked: false }),
-    within(types).getByRole('checkbox', { name: 'Periodic', checked: false }),
-  ]);
-  expect(within(types).queryByRole('radio')).not.toBeInTheDocument();
   expect(requestedQueries.some((query) => query.getAll('statuses').includes('DELETED'))).toBe(
     false,
   );
@@ -272,7 +265,7 @@ test('requests every checked type and only the deleted categories with Deleted o
 test('opens with Deleted on when it was turned on on an earlier visit and stores turning it off', async () => {
   // arrange
   const user = userEvent.setup();
-  localStorage.setItem('deleted:categories', 'on');
+  localStorage.setItem('deleted-only:categories', 'on');
   server.use(
     http.get('http://localhost/api/accounting/accounts', ({ request }) => {
       const statuses = new URL(request.url).searchParams.getAll('statuses');
@@ -299,7 +292,7 @@ test('opens with Deleted on when it was turned on on an earlier visit and stores
   expect(await screen.findByRole('region', { name: 'Categories', busy: false })).toHaveTextContent(
     'Groceries',
   );
-  expect(localStorage.getItem('deleted:categories')).toBe('off');
+  expect(localStorage.getItem('deleted-only:categories')).toBe('off');
   expect(new URLSearchParams(router.state.location.search).get('deleted')).toBe('off');
 });
 
@@ -342,48 +335,52 @@ test('reads the toggle and the types from the URL and drops a type that is no cu
   expect(params.get('deleted')).toBe('on');
 });
 
-test('keeps a single choice with All when the user has two category types', async () => {
-  // arrange
-  const user = userEvent.setup();
-  const requestedQueries: URLSearchParams[] = [];
-  server.use(
-    http.get('http://localhost/api/accounting/classifications/EXPENSE_CATEGORY', () =>
-      HttpResponse.json([variableType, fixedType]),
-    ),
-    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
-      const query = new URL(request.url).searchParams;
-      requestedQueries.push(query);
-      const items = query.getAll('classification_ids').includes(fixedType.id)
-        ? [rent]
-        : [groceries, rent];
-      return HttpResponse.json({
-        items,
-        total: items.length,
-        page: 1,
-        size: 100,
-        pages: 1,
-      } satisfies components['schemas']['Page_Account_']);
-    }),
-  );
-  const { router } = render(<Component />, { initialEntries: ['/categories'] });
-  const types = await screen.findByRole('group', { name: 'Category type' });
-  expect(within(types).getByRole('radio', { name: 'All' })).toBeChecked();
-  expect(within(types).queryByRole('checkbox')).not.toBeInTheDocument();
+test.each([
+  {
+    typeCount: 2,
+    classifications: [variableType, fixedType],
+    choiceRole: 'radio',
+    isAllShown: true,
+  },
+  {
+    typeCount: 3,
+    classifications: [variableType, fixedType, periodicType],
+    choiceRole: 'checkbox',
+    isAllShown: false,
+  },
+] as const)(
+  'shows $typeCount category types as $choiceRole choices and All only for two',
+  async ({ classifications, choiceRole, isAllShown }) => {
+    // arrange
+    server.use(
+      http.get('http://localhost/api/accounting/classifications/EXPENSE_CATEGORY', () =>
+        HttpResponse.json(classifications),
+      ),
+      http.get('http://localhost/api/accounting/accounts', () =>
+        HttpResponse.json({
+          items: [groceries, rent],
+          total: 2,
+          page: 1,
+          size: 100,
+          pages: 1,
+        } satisfies components['schemas']['Page_Account_']),
+      ),
+    );
 
-  // act
-  await user.click(within(types).getByRole('radio', { name: 'Fixed' }));
+    // act
+    render(<Component />, { initialEntries: ['/categories'] });
 
-  // assert
-  await waitFor(() => {
-    expect(
-      requestedQueries.some((query) => query.getAll('classification_ids').join() === fixedType.id),
-    ).toBe(true);
-  });
-  expect(within(types).getByRole('radio', { name: 'Fixed' })).toBeChecked();
-  expect(new URLSearchParams(router.state.location.search).getAll('category_type')).toEqual([
-    fixedType.id,
-  ]);
-});
+    // assert
+    const types = await screen.findByRole('group', { name: 'Category type' });
+    expect(within(types).getAllByRole(choiceRole)).toEqual([
+      ...(isAllShown ? [within(types).getByRole(choiceRole, { name: 'All', checked: true })] : []),
+      ...classifications.map(({ name }) =>
+        within(types).getByRole(choiceRole, { name, checked: false }),
+      ),
+    ]);
+    expect(within(types).queryAllByRole(choiceRole === 'radio' ? 'checkbox' : 'radio')).toEqual([]);
+  },
+);
 
 test('searches from 3 characters and clears the search into a focused field when nothing matches', async () => {
   // arrange
@@ -1824,6 +1821,37 @@ test('shows an empty state instead of the list when there are no categories', as
   expect(await screen.findByText('No categories yet')).toBeInTheDocument();
   expect(screen.getByText('Add what you spend on, like groceries or rent.')).toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'Categories' })).not.toBeInTheDocument();
+});
+
+test('treats every checked type as no type filter and shows the empty state of no categories', async () => {
+  // arrange
+  const requestedQueries: URLSearchParams[] = [];
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      requestedQueries.push(new URL(request.url).searchParams);
+      return HttpResponse.json({
+        items: [],
+        total: 0,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']);
+    }),
+  );
+
+  // act
+  const { router } = render(<Component />, {
+    initialEntries: [
+      `/categories?category_type=${variableType.id}&category_type=${fixedType.id}&category_type=${periodicType.id}`,
+    ],
+  });
+
+  // assert
+  expect(await screen.findByText('No categories yet')).toBeInTheDocument();
+  expect(screen.queryByText('No categories match these filters')).not.toBeInTheDocument();
+  expect(screen.getByRole('checkbox', { name: 'Periodic' })).not.toBeChecked();
+  expect(requestedQueries.some((query) => query.has('classification_ids'))).toBe(false);
+  expect(new URLSearchParams(router.state.location.search).has('category_type')).toBe(false);
 });
 
 test.each([

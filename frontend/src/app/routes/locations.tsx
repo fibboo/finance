@@ -59,7 +59,6 @@ import styles from './locations.module.css';
 export const handle = { fullMenuMinWidth: CATALOG_FULL_MENU_MIN_WIDTH };
 
 const LOCATION_SEARCH_FIELD_ID = 'location-search';
-const LOCATION_LIST_ID = 'location-list';
 const LOCATION_GROUP_KEY = 'LOCATIONS';
 
 function readLocationCount(
@@ -76,6 +75,9 @@ export function Component() {
   const isDesktop = useIsDesktop();
   const [isCreating, setIsCreating] = useState(false);
   const [focusedLocationId, setFocusedLocationId] = useState<string | undefined>(undefined);
+  const [renamedNeighbourLinkId, setRenamedNeighbourLinkId] = useState<string | undefined>(
+    undefined,
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const listSearchParams = writeSelectedTransaction({ searchParams, transactionId: undefined });
   const search = readCatalogSearch(searchParams);
@@ -171,7 +173,7 @@ export function Component() {
       }
     >
       <div className={styles['locations']}>
-        <div id={LOCATION_LIST_ID} tabIndex={-1} className={styles['list']}>
+        <div className={styles['list']}>
           <CatalogFilters
             segment={undefined}
             isDeletedShown={isDeletedShown}
@@ -258,7 +260,9 @@ export function Component() {
                       { location_id: location.id },
                       {
                         onSuccess: () => {
-                          document.getElementById(neighbourLinkId ?? LOCATION_LIST_ID)?.focus();
+                          document
+                            .getElementById(neighbourLinkId ?? LOCATION_SEARCH_FIELD_ID)
+                            ?.focus();
                         },
                         onError: (error) => {
                           if (
@@ -266,6 +270,7 @@ export function Component() {
                             error.error_code === 'NAME_ALREADY_EXISTS'
                           ) {
                             setRenamedLocationId(location.id);
+                            setRenamedNeighbourLinkId(neighbourLinkId);
                           }
                         },
                       },
@@ -326,9 +331,8 @@ export function Component() {
             location={renamedLocation}
             relatedQueryKeys={relatedQueryKeys}
             onRestored={() => {
-              const neighbourLinkId = readNeighbourCatalogRowLinkId(renamedLocation.id);
               closeRestoreForm();
-              document.getElementById(neighbourLinkId ?? LOCATION_LIST_ID)?.focus();
+              document.getElementById(renamedNeighbourLinkId ?? LOCATION_SEARCH_FIELD_ID)?.focus();
             }}
             onBack={closeRestoreForm}
           />

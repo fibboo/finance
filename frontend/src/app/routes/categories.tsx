@@ -70,7 +70,6 @@ import styles from './categories.module.css';
 export const handle = { fullMenuMinWidth: CATALOG_FULL_MENU_MIN_WIDTH };
 
 const CATEGORY_SEARCH_FIELD_ID = 'category-search';
-const CATEGORY_LIST_ID = 'category-list';
 
 function readCategoryCount(
   total: number | undefined,
@@ -86,6 +85,9 @@ export function Component() {
   const isDesktop = useIsDesktop();
   const [isCreating, setIsCreating] = useState(false);
   const [focusedCategoryId, setFocusedCategoryId] = useState<string | undefined>(undefined);
+  const [renamedNeighbourLinkId, setRenamedNeighbourLinkId] = useState<string | undefined>(
+    undefined,
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const listSearchParams = writeSelectedTransaction({ searchParams, transactionId: undefined });
   const search = readCatalogSearch(searchParams);
@@ -230,7 +232,7 @@ export function Component() {
       }
     >
       <div className={styles['categories']}>
-        <div id={CATEGORY_LIST_ID} tabIndex={-1} className={styles['list']}>
+        <div className={styles['list']}>
           <CatalogFilters
             segment={
               classifications !== undefined && classifications.length > 1
@@ -381,7 +383,9 @@ export function Component() {
                       { account_id: category.id },
                       {
                         onSuccess: () => {
-                          document.getElementById(neighbourLinkId ?? CATEGORY_LIST_ID)?.focus();
+                          document
+                            .getElementById(neighbourLinkId ?? CATEGORY_SEARCH_FIELD_ID)
+                            ?.focus();
                         },
                         onError: (error) => {
                           if (
@@ -389,6 +393,7 @@ export function Component() {
                             error.error_code === 'NAME_ALREADY_EXISTS'
                           ) {
                             setRenamedCategoryId(category.id);
+                            setRenamedNeighbourLinkId(neighbourLinkId);
                           }
                         },
                       },
@@ -459,9 +464,8 @@ export function Component() {
             entityName="category"
             relatedQueryKeys={relatedQueryKeys}
             onRestored={() => {
-              const neighbourLinkId = readNeighbourCatalogRowLinkId(renamedCategory.id);
               closeRestoreForm();
-              document.getElementById(neighbourLinkId ?? CATEGORY_LIST_ID)?.focus();
+              document.getElementById(renamedNeighbourLinkId ?? CATEGORY_SEARCH_FIELD_ID)?.focus();
             }}
             onBack={closeRestoreForm}
           />

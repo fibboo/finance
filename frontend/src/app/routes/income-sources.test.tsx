@@ -190,7 +190,7 @@ test('lists only the deleted income sources with Deleted on and keeps it in the 
 test('opens with Deleted on when it was turned on on an earlier visit and stores turning it off', async () => {
   // arrange
   const user = userEvent.setup();
-  localStorage.setItem('deleted:income_sources', 'on');
+  localStorage.setItem('deleted-only:income_sources', 'on');
   server.use(
     http.get('http://localhost/api/accounting/accounts', ({ request }) => {
       const statuses = new URL(request.url).searchParams.getAll('statuses');
@@ -209,7 +209,7 @@ test('opens with Deleted on when it was turned on on an earlier visit and stores
 
   // assert
   expect(await within(list).findByText('Salary')).toBeInTheDocument();
-  expect(localStorage.getItem('deleted:income_sources')).toBe('off');
+  expect(localStorage.getItem('deleted-only:income_sources')).toBe('off');
   expect(new URLSearchParams(router.state.location.search).get('deleted')).toBe('off');
 });
 

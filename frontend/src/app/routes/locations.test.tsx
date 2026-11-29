@@ -218,7 +218,7 @@ test('lists only the deleted locations with Deleted on and keeps it in the URL',
 test('opens with Deleted on when it was turned on on an earlier visit and stores turning it off', async () => {
   // arrange
   const user = userEvent.setup();
-  localStorage.setItem('deleted:locations', 'on');
+  localStorage.setItem('deleted-only:locations', 'on');
   server.use(
     http.get('http://localhost/api/accounting/locations', ({ request }) => {
       const statuses = new URL(request.url).searchParams.getAll('statuses');
@@ -237,7 +237,7 @@ test('opens with Deleted on when it was turned on on an earlier visit and stores
 
   // assert
   expect(await within(list).findByText('Spar')).toBeInTheDocument();
-  expect(localStorage.getItem('deleted:locations')).toBe('off');
+  expect(localStorage.getItem('deleted-only:locations')).toBe('off');
   expect(new URLSearchParams(router.state.location.search).get('deleted')).toBe('off');
 });
 
@@ -482,7 +482,7 @@ test('deletes a location after the confirmation', async () => {
   expect(deletedId).toBe(spar.id);
 });
 
-test('restores the last deleted location, shows that nothing is deleted and moves the focus to the list', async () => {
+test('restores the last deleted location, shows that nothing is deleted and moves the focus to the search field', async () => {
   // arrange
   const user = userEvent.setup();
   let deletedLocations: components['schemas']['Location'][] = [oldMarket];
@@ -507,10 +507,9 @@ test('restores the last deleted location, shows that nothing is deleted and move
   await user.click(await within(list).findByRole('button', { name: 'Restore' }));
 
   // assert
-  const emptyTitle = await screen.findByText('No deleted locations');
+  expect(await screen.findByText('No deleted locations')).toBeInTheDocument();
   expect(screen.getByText('Locations you delete show up here.')).toBeInTheDocument();
-  expect(document.activeElement).toContainElement(emptyTitle);
-  expect(document.activeElement).toContainElement(screen.getByRole('switch', { name: 'Deleted' }));
+  expect(screen.getByRole('searchbox', { name: 'Search locations' })).toHaveFocus();
   expect(restoreCount).toBe(1);
 });
 

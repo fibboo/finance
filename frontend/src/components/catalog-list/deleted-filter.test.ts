@@ -89,7 +89,7 @@ test('drops the deleted param when Deleted is turned off over a stored off', () 
 
 test('reads the stored value of the page only and follows what is stored later', () => {
   // arrange
-  localStorage.setItem('deleted:locations', 'on');
+  localStorage.setItem('deleted-only:locations', 'on');
   const { result: locations } = renderHook(() => useStoredIsDeletedShown('locations'));
   const { result: categories } = renderHook(() => useStoredIsDeletedShown('categories'));
   expect(locations.current).toBe(true);
@@ -102,13 +102,24 @@ test('reads the stored value of the page only and follows what is stored later',
 
   // assert
   expect(locations.current).toBe(false);
-  expect(localStorage.getItem('deleted:locations')).toBe('off');
-  expect(localStorage.getItem('deleted:categories')).toBeNull();
+  expect(localStorage.getItem('deleted-only:locations')).toBe('off');
+  expect(localStorage.getItem('deleted-only:categories')).toBeNull();
 });
 
 test('shows active entries when the stored value is not one it knows', () => {
   // arrange
-  localStorage.setItem('deleted:locations', 'shown');
+  localStorage.setItem('deleted-only:locations', 'shown');
+
+  // act
+  const { result } = renderHook(() => useStoredIsDeletedShown('locations'));
+
+  // assert
+  expect(result.current).toBe(false);
+});
+
+test('ignores a choice stored under the key of the list that added deleted entries to the active ones', () => {
+  // arrange
+  localStorage.setItem('deleted:locations', 'on');
 
   // act
   const { result } = renderHook(() => useStoredIsDeletedShown('locations'));

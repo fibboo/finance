@@ -15,7 +15,7 @@ const deletedFilterSchema = z.enum([DELETED_ON, DELETED_OFF]);
 const deletedFilterListeners = new Set<() => void>();
 
 function readStorageKey(page: CatalogPage): string {
-  const storageKey = `deleted:${page}`;
+  const storageKey = `deleted-only:${page}`;
   return storageKey;
 }
 

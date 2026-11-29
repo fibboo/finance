@@ -22,9 +22,10 @@ export function readClassificationFilter({
     .map((paramValue) => z.uuid().safeParse(paramValue))
     .filter((parsed) => parsed.success)
     .map((parsed) => parsed.data);
-  const classificationIds = classifications
+  const chosenIds = classifications
     .filter((classification) => paramIds.includes(classification.id))
     .map((classification) => classification.id);
+  const classificationIds = chosenIds.length === classifications.length ? [] : chosenIds;
   return classificationIds;
 }
 
