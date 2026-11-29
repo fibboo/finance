@@ -12,33 +12,36 @@ export function readClassificationFilter({
   searchParams: URLSearchParams;
   param: ClassificationFilterParam;
   classifications: readonly Classification[] | undefined;
-}>): string | undefined {
+}>): readonly string[] {
   if (classifications === undefined || classifications.length < 2) {
-    return undefined;
+    return [];
   }
 
-  const parsed = z.uuid().safeParse(searchParams.get(param));
-  const classificationId = parsed.success
-    ? classifications.find((classification) => classification.id === parsed.data)?.id
-    : undefined;
-  return classificationId;
+  const paramIds = searchParams
+    .getAll(param)
+    .map((paramValue) => z.uuid().safeParse(paramValue))
+    .filter((parsed) => parsed.success)
+    .map((parsed) => parsed.data);
+  const classificationIds = classifications
+    .filter((classification) => paramIds.includes(classification.id))
+    .map((classification) => classification.id);
+  return classificationIds;
 }
 
 export function writeClassificationFilter({
   searchParams,
   param,
-  classificationId,
+  classificationIds,
 }: Readonly<{
   searchParams: URLSearchParams;
   param: ClassificationFilterParam;
-  classificationId: string | undefined;
+  classificationIds: readonly string[];
 }>): URLSearchParams {
   const nextSearchParams = new URLSearchParams(searchParams);
-  if (classificationId === undefined) {
-    nextSearchParams.delete(param);
-  } else {
-    nextSearchParams.set(param, classificationId);
-  }
+  nextSearchParams.delete(param);
+  classificationIds.forEach((classificationId) => {
+    nextSearchParams.append(param, classificationId);
+  });
 
   return nextSearchParams;
 }

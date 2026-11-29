@@ -18,6 +18,7 @@ import {
 import { readCatalogSearch, writeCatalogSearch } from '@/components/catalog-list/catalog-search';
 import {
   readIsDeletedShown,
+  readListedStatuses,
   storeIsDeletedShown,
   useStoredIsDeletedShown,
   writeIsDeletedShown,
@@ -58,6 +59,7 @@ import styles from './locations.module.css';
 export const handle = { fullMenuMinWidth: CATALOG_FULL_MENU_MIN_WIDTH };
 
 const LOCATION_SEARCH_FIELD_ID = 'location-search';
+const LOCATION_LIST_ID = 'location-list';
 const LOCATION_GROUP_KEY = 'LOCATIONS';
 
 function readLocationCount(
@@ -93,7 +95,7 @@ export function Component() {
     ...locationQueries.list({
       size: LOCATION_PAGE_SIZE,
       order: 'recent_use',
-      statuses: isDeletedShown ? ['ACTIVE', 'DELETED'] : ['ACTIVE'],
+      statuses: readListedStatuses(isDeletedShown),
       ...(searchTerm !== undefined && { search_term: searchTerm }),
     }),
     throwOnError: isThrownWithoutData,
@@ -169,7 +171,7 @@ export function Component() {
       }
     >
       <div className={styles['locations']}>
-        <div className={styles['list']}>
+        <div id={LOCATION_LIST_ID} tabIndex={-1} className={styles['list']}>
           <CatalogFilters
             segment={undefined}
             isDeletedShown={isDeletedShown}
@@ -201,8 +203,12 @@ export function Component() {
           ) : hasNoEntries ? (
             <NoEntries
               iconPath={LOCATION_ICON_PATH}
-              title="No locations yet"
-              text="Add the places you pay at, like a shop or a café."
+              title={isDeletedShown ? 'No deleted locations' : 'No locations yet'}
+              text={
+                isDeletedShown
+                  ? 'Locations you delete show up here.'
+                  : 'Add the places you pay at, like a shop or a café.'
+              }
             />
           ) : (
             <CatalogList
@@ -247,11 +253,12 @@ export function Component() {
                     setConfirmedLocationId(location.id);
                   }}
                   onRestore={() => {
+                    const neighbourLinkId = readNeighbourCatalogRowLinkId(location.id);
                     locationRestore.mutate(
                       { location_id: location.id },
                       {
                         onSuccess: () => {
-                          setFocusedLocationId(location.id);
+                          document.getElementById(neighbourLinkId ?? LOCATION_LIST_ID)?.focus();
                         },
                         onError: (error) => {
                           if (
@@ -319,8 +326,9 @@ export function Component() {
             location={renamedLocation}
             relatedQueryKeys={relatedQueryKeys}
             onRestored={() => {
+              const neighbourLinkId = readNeighbourCatalogRowLinkId(renamedLocation.id);
               closeRestoreForm();
-              setFocusedLocationId(renamedLocation.id);
+              document.getElementById(neighbourLinkId ?? LOCATION_LIST_ID)?.focus();
             }}
             onBack={closeRestoreForm}
           />

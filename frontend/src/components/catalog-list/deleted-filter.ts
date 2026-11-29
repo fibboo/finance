@@ -1,6 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 
+import type { components } from '@/lib/api-schema';
+
+type EntityStatus = components['schemas']['EntityStatusType'];
+
 export type CatalogPage = 'categories' | 'income_sources' | 'locations';
 
 const DELETED_PARAM = 'deleted';
@@ -28,11 +32,11 @@ function subscribe(listener: () => void): () => void {
 function readStoredIsDeletedShown(page: CatalogPage): boolean {
   try {
     const storedFilter = deletedFilterSchema.safeParse(localStorage.getItem(readStorageKey(page)));
-    const isDeletedShown = !storedFilter.success || storedFilter.data === DELETED_ON;
+    const isDeletedShown = storedFilter.success && storedFilter.data === DELETED_ON;
 
     return isDeletedShown;
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -80,13 +84,18 @@ export function writeIsDeletedShown({
   isStoredDeletedShown: boolean;
 }>): URLSearchParams {
   const nextSearchParams = new URLSearchParams(searchParams);
-  if (!isDeletedShown) {
-    nextSearchParams.set(DELETED_PARAM, DELETED_OFF);
-  } else if (isStoredDeletedShown) {
-    nextSearchParams.delete(DELETED_PARAM);
-  } else {
+  if (isDeletedShown) {
     nextSearchParams.set(DELETED_PARAM, DELETED_ON);
+  } else if (isStoredDeletedShown) {
+    nextSearchParams.set(DELETED_PARAM, DELETED_OFF);
+  } else {
+    nextSearchParams.delete(DELETED_PARAM);
   }
 
   return nextSearchParams;
+}
+
+export function readListedStatuses(isDeletedShown: boolean): EntityStatus[] {
+  const listedStatuses: EntityStatus[] = isDeletedShown ? ['DELETED'] : ['ACTIVE'];
+  return listedStatuses;
 }

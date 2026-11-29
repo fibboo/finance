@@ -129,16 +129,14 @@ beforeEach(() => {
   );
 });
 
-test('shows the number of active locations and lists them by recent use with the deleted ones', async () => {
+test('shows the number of active locations and lists only the active ones by recent use', async () => {
   // arrange
-  const requestedOrders: string[] = [];
+  const requestedQueries: URLSearchParams[] = [];
   server.use(
     http.get('http://localhost/api/accounting/locations', ({ request }) => {
       const query = new URL(request.url).searchParams;
-      requestedOrders.push(query.get('order') ?? '');
-      const items = query.getAll('statuses').includes('DELETED')
-        ? [spar, coffeeLab, oldMarket]
-        : [spar, coffeeLab];
+      requestedQueries.push(query);
+      const items = query.getAll('statuses').includes('DELETED') ? [oldMarket] : [spar, coffeeLab];
       return HttpResponse.json(readLocationPage(items));
     }),
   );
@@ -152,13 +150,16 @@ test('shows the number of active locations and lists them by recent use with the
   ).toBeInTheDocument();
   const list = await screen.findByRole('region', { name: 'Locations' });
   await within(list).findByText('Spar');
-  expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+  expect(within(list).getAllByRole('listitem')).toHaveLength(2);
   expect(within(list).getByText('Near home')).toBeInTheDocument();
-  expect(within(list).getByText('(deleted)', { exact: false }).closest('s')).toHaveTextContent(
-    'Old market',
+  expect(within(list).queryByText('Old market')).not.toBeInTheDocument();
+  expect(screen.getByRole('switch', { name: 'Deleted' })).not.toBeChecked();
+  expect(new Set(requestedQueries.map((query) => query.get('order')))).toEqual(
+    new Set(['recent_use']),
   );
-  expect(screen.getByRole('switch', { name: 'Deleted' })).toBeChecked();
-  expect(new Set(requestedOrders)).toEqual(new Set(['recent_use']));
+  expect(requestedQueries.some((query) => query.getAll('statuses').includes('DELETED'))).toBe(
+    false,
+  );
 });
 
 test('shows the transactions column and the card before the locations answer on desktop', async () => {
@@ -184,7 +185,7 @@ test('shows the transactions column and the card before the locations answer on 
   );
 });
 
-test('requests only the active locations with Deleted off and keeps it in the URL', async () => {
+test('lists only the deleted locations with Deleted on and keeps it in the URL', async () => {
   // arrange
   const user = userEvent.setup();
   const requestedStatuses: string[] = [];
@@ -192,49 +193,52 @@ test('requests only the active locations with Deleted off and keeps it in the UR
     http.get('http://localhost/api/accounting/locations', ({ request }) => {
       const statuses = new URL(request.url).searchParams.getAll('statuses');
       requestedStatuses.push(statuses.join());
-      const items = statuses.includes('DELETED') ? [spar, oldMarket] : [spar];
-      return HttpResponse.json(readLocationPage(items));
-    }),
-  );
-  const { router } = render(<Component />, { initialEntries: ['/locations'] });
-  const list = await screen.findByRole('region', { name: 'Locations' });
-  expect(await within(list).findByText('Old market')).toBeInTheDocument();
-
-  // act
-  await user.click(screen.getByRole('switch', { name: 'Deleted' }));
-
-  // assert
-  await waitFor(() => {
-    expect(within(list).queryByText('Old market')).not.toBeInTheDocument();
-  });
-  expect(requestedStatuses).toContain('ACTIVE');
-  expect(new URLSearchParams(router.state.location.search).get('deleted')).toBe('off');
-});
-
-test('opens with Deleted off when it was turned off on an earlier visit and stores turning it on', async () => {
-  // arrange
-  const user = userEvent.setup();
-  localStorage.setItem('deleted:locations', 'off');
-  server.use(
-    http.get('http://localhost/api/accounting/locations', ({ request }) => {
-      const statuses = new URL(request.url).searchParams.getAll('statuses');
-      const items = statuses.includes('DELETED') ? [spar, oldMarket] : [spar];
+      const items = statuses.includes('DELETED') ? [oldMarket] : [spar];
       return HttpResponse.json(readLocationPage(items));
     }),
   );
   const { router } = render(<Component />, { initialEntries: ['/locations'] });
   const list = await screen.findByRole('region', { name: 'Locations' });
   expect(await within(list).findByText('Spar')).toBeInTheDocument();
-  expect(within(list).queryByText('Old market')).not.toBeInTheDocument();
-  expect(screen.getByRole('switch', { name: 'Deleted' })).not.toBeChecked();
 
   // act
   await user.click(screen.getByRole('switch', { name: 'Deleted' }));
 
   // assert
-  expect(await within(list).findByText('Old market')).toBeInTheDocument();
-  expect(localStorage.getItem('deleted:locations')).toBe('on');
+  await waitFor(() => {
+    expect(within(list).queryByText('Spar')).not.toBeInTheDocument();
+  });
+  expect(within(list).getByText('(deleted)', { exact: false }).closest('s')).toHaveTextContent(
+    'Old market',
+  );
+  expect(requestedStatuses).toContain('DELETED');
   expect(new URLSearchParams(router.state.location.search).get('deleted')).toBe('on');
+});
+
+test('opens with Deleted on when it was turned on on an earlier visit and stores turning it off', async () => {
+  // arrange
+  const user = userEvent.setup();
+  localStorage.setItem('deleted:locations', 'on');
+  server.use(
+    http.get('http://localhost/api/accounting/locations', ({ request }) => {
+      const statuses = new URL(request.url).searchParams.getAll('statuses');
+      const items = statuses.includes('DELETED') ? [oldMarket] : [spar];
+      return HttpResponse.json(readLocationPage(items));
+    }),
+  );
+  const { router } = render(<Component />, { initialEntries: ['/locations'] });
+  const list = await screen.findByRole('region', { name: 'Locations' });
+  expect(await within(list).findByText('Old market')).toBeInTheDocument();
+  expect(within(list).queryByText('Spar')).not.toBeInTheDocument();
+  expect(screen.getByRole('switch', { name: 'Deleted' })).toBeChecked();
+
+  // act
+  await user.click(screen.getByRole('switch', { name: 'Deleted' }));
+
+  // assert
+  expect(await within(list).findByText('Spar')).toBeInTheDocument();
+  expect(localStorage.getItem('deleted:locations')).toBe('off');
+  expect(new URLSearchParams(router.state.location.search).get('deleted')).toBe('off');
 });
 
 test('requests the search term and offers to clear a search that matches nothing', async () => {
@@ -478,33 +482,35 @@ test('deletes a location after the confirmation', async () => {
   expect(deletedId).toBe(spar.id);
 });
 
-test('restores a deleted location from its row', async () => {
+test('restores the last deleted location, shows that nothing is deleted and moves the focus to the list', async () => {
   // arrange
   const user = userEvent.setup();
-  let locations: components['schemas']['Location'][] = [oldMarket];
+  let deletedLocations: components['schemas']['Location'][] = [oldMarket];
   let restoreCount = 0;
   server.use(
     http.get('http://localhost/api/accounting/locations', () =>
-      HttpResponse.json(readLocationPage(locations)),
+      HttpResponse.json(readLocationPage(deletedLocations)),
     ),
     http.post(`http://localhost/api/accounting/locations/${oldMarket.id}/restore`, () => {
       restoreCount += 1;
-      const restored = {
+      deletedLocations = [];
+      return HttpResponse.json({
         ...oldMarket,
         status: 'ACTIVE',
-      } satisfies components['schemas']['Location'];
-      locations = [restored];
-      return HttpResponse.json(restored);
+      } satisfies components['schemas']['Location']);
     }),
   );
-  render(<Component />, { initialEntries: ['/locations'] });
+  render(<Component />, { initialEntries: ['/locations?deleted=on'] });
   const list = await screen.findByRole('region', { name: 'Locations' });
 
   // act
   await user.click(await within(list).findByRole('button', { name: 'Restore' }));
 
   // assert
-  expect(await within(list).findByRole('button', { name: 'Edit' })).toBeInTheDocument();
+  const emptyTitle = await screen.findByText('No deleted locations');
+  expect(screen.getByText('Locations you delete show up here.')).toBeInTheDocument();
+  expect(document.activeElement).toContainElement(emptyTitle);
+  expect(document.activeElement).toContainElement(screen.getByRole('switch', { name: 'Deleted' }));
   expect(restoreCount).toBe(1);
 });
 

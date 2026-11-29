@@ -64,6 +64,40 @@
   cursor: pointer;
 }
 
+.checks {
+  border-radius: var(--radius-bar);
+}
+
+.check {
+  min-width: 0;
+  padding: var(--space-1) var(--space-2-5);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  overflow-wrap: anywhere;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.check:hover,
+.check:has(:checked) {
+  color: var(--color-ink);
+}
+
+.checkbox {
+  flex: none;
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+  margin: 0;
+  accent-color: var(--color-ink);
+  cursor: pointer;
+}
+
+.checkbox:focus-visible {
+  outline: var(--size-focus) solid var(--color-ink);
+  outline-offset: var(--size-focus);
+}
+
 .toggle {
   flex: none;
   min-height: var(--size-chip);
@@ -132,7 +166,8 @@
     background: var(--color-band);
   }
 
-  .option {
+  .option,
+  .check {
     padding-inline: var(--space-3);
   }
 }

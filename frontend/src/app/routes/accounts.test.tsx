@@ -308,6 +308,78 @@ test('reads the term from the URL and clears it into a focused field when nothin
   expect(screen.queryByText('No accounts match this search')).not.toBeInTheDocument();
 });
 
+test('requests every checked account type of more than two and repeats it in the URL', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const spendingTypeId = '20000000-0000-4000-8000-000000000002';
+  const savingsTypeId = '20000000-0000-4000-8000-000000000003';
+  const spendingWallet = {
+    ...wallet,
+    classification_id: spendingTypeId,
+  } satisfies components['schemas']['Account'];
+  const savingsCard = {
+    ...creditCard,
+    classification_id: savingsTypeId,
+  } satisfies components['schemas']['Account'];
+  const standardCard = {
+    ...travelCard,
+    classification_id: defaultMoneyTypeId,
+  } satisfies components['schemas']['Account'];
+  const requestedQueries: URLSearchParams[] = [];
+  server.use(
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json([
+        { id: defaultMoneyTypeId, name: 'Standard', kind: 'MONEY_ACCOUNT', is_default: true },
+        { id: spendingTypeId, name: 'Spending', kind: 'MONEY_ACCOUNT', is_default: false },
+        { id: savingsTypeId, name: 'Savings', kind: 'MONEY_ACCOUNT', is_default: false },
+      ] satisfies components['schemas']['Classification'][]),
+    ),
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      requestedQueries.push(query);
+      const types = query.getAll('classification_ids');
+      const items = [spendingWallet, savingsCard, standardCard].filter(
+        (account) => types.length === 0 || types.includes(account.classification_id),
+      );
+      return HttpResponse.json({
+        items,
+        total: items.length,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']);
+    }),
+  );
+  const { router } = render(<Component />);
+  const types = await screen.findByRole('group', { name: 'Account type' });
+  expect(within(types).queryByRole('radio', { name: 'All' })).not.toBeInTheDocument();
+
+  // act
+  await user.click(within(types).getByRole('checkbox', { name: 'Spending' }));
+  await user.click(within(types).getByRole('checkbox', { name: 'Savings' }));
+
+  // assert
+  await waitFor(() => {
+    expect(
+      requestedQueries.some(
+        (query) =>
+          query.getAll('classification_ids').join() === `${spendingTypeId},${savingsTypeId}`,
+      ),
+    ).toBe(true);
+  });
+  await waitFor(() => {
+    expect(screen.getByRole('region', { name: 'Account balances' })).not.toHaveTextContent(
+      'Travel card',
+    );
+  });
+  expect(screen.getByRole('region', { name: 'Account balances' })).toHaveTextContent('Wallet');
+  expect(screen.getByRole('region', { name: 'Account balances' })).toHaveTextContent('Credit card');
+  expect(new URLSearchParams(router.state.location.search).getAll('account_type')).toEqual([
+    spendingTypeId,
+    savingsTypeId,
+  ]);
+});
+
 const mainCard = {
   ...wallet,
   name: 'Main card',
