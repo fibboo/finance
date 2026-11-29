@@ -865,6 +865,81 @@ async def test_get_rows_filters_duplicates(db, import_user_id, is_duplicate, exp
     assert [row.row_number for row in page.items] == expected_rows
 
 
+@pytest.mark.parametrize(
+    ("entity_kind", "entity_name", "entity_currency", "expected_rows"),
+    [
+        (ImportEntityKind.MONEY_ACCOUNT, None, "EUR", [2, 5]),
+        (ImportEntityKind.MONEY_ACCOUNT, None, "USD", [4]),
+        (ImportEntityKind.MONEY_ACCOUNT, " card ", None, [3, 5]),
+        (ImportEntityKind.CATEGORY, "Food", None, [2, 3, 4]),
+        (ImportEntityKind.MONEY_ACCOUNT, "Cash", None, []),
+        (None, "Card", "EUR", [2, 3, 4, 5]),
+    ],
+)
+async def test_get_rows_filters_entity_group(
+    db, import_user_id, entity_kind, entity_name, entity_currency, expected_rows
+):
+    # arrange
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.REVIEW,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+        },
+    )
+    await transaction_import_row_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {
+                "import_id": imported.id,
+                "row_number": number,
+                "transaction_type": TransactionType.EXPENSE,
+                "transaction_date": date(2025, 3, number),
+                "currency": currency,
+                "from_name": from_name,
+                "to_name": "Food",
+                "amount": Decimal(5),
+                "errors": [],
+            }
+            for number, from_name, currency in ((2, None, "EUR"), (3, "Card", "EUR"), (4, None, "USD"))
+        ]
+        + [
+            {
+                "import_id": imported.id,
+                "row_number": 5,
+                "transaction_type": TransactionType.TRANSFER,
+                "transaction_date": date(2025, 3, 5),
+                "currency": "EUR",
+                "from_name": None,
+                "to_name": "Card",
+                "to_currency": "EUR",
+                "amount": Decimal(5),
+                "errors": [],
+            }
+        ],
+    )
+
+    # act
+    page = await get_rows(
+        db=db,
+        user_id=import_user_id,
+        import_id=imported.id,
+        request=TransactionImportRowsRequest(
+            entity_kind=entity_kind, entity_name=entity_name, entity_currency=entity_currency
+        ),
+    )
+
+    # assert
+    assert [row.row_number for row in page.items] == expected_rows
+    assert page.total == len(expected_rows)
+
+
 @pytest.mark.parametrize("assign_destination", [True, False])
 async def test_save_decisions_assigns_same_currency_transfer_sides_independently(
     db, db_transaction, import_user_id, assign_destination

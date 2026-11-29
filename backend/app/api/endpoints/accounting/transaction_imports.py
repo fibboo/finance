@@ -77,7 +77,7 @@ async def get_transaction_import_rows(
     db: AsyncSession = Depends(get_db),
     user_id: UUID = Depends(get_user_id),
 ) -> Page[TransactionImportRow]:
-    """List import rows in file order, optionally filtered by errors or suspected duplicates."""
+    """List import rows in file order, optionally filtered by errors, suspected duplicates or one entity group."""
     rows: Page[TransactionImportRow] = await transaction_import_service.get_rows(
         db=db, user_id=user_id, import_id=import_id, request=request
     )

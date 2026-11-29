@@ -215,11 +215,23 @@ async def get_rows(
 ) -> Page[TransactionImportRow]:
     import_db: ImportModel = await _get_owned_import(db=db, user_id=user_id, import_id=import_id)
     review: _ImportReview = await _review_import(db=db, import_db=import_db)
+    group_row_numbers: set[int] | None = None
+    if request.entity_kind is not None:
+        group_row_numbers = set(
+            transaction_import_matching.get_group_row_numbers(
+                matches=review.matches,
+                kind=request.entity_kind,
+                name=request.entity_name,
+                currency=request.entity_currency,
+            )
+        )
+
     rows: list[TransactionImportRow] = [
         row
         for row in review.rows
         if (request.has_errors is None or (len(row.errors) > 0) == request.has_errors)
         and (request.is_duplicate is None or _is_duplicate(row=row) == request.is_duplicate)
+        and (group_row_numbers is None or row.row_number in group_row_numbers)
     ]
     page_rows: list[TransactionImportRow] = rows[request.to_raw_params().as_slice()]
     result: Page[TransactionImportRow] = Page[TransactionImportRow].create(page_rows, params=request, total=len(rows))

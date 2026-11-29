@@ -235,6 +235,9 @@ class TransactionImportRow(BaseModel):
 class TransactionImportRowsRequest(Params):
     has_errors: bool | None = None
     is_duplicate: bool | None = None
+    entity_kind: ImportEntityKind | None = None
+    entity_name: str | None = None
+    entity_currency: CurrencyCode | None = None
 
 
 class TransactionImport(BaseModel):
