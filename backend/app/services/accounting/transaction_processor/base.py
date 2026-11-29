@@ -27,6 +27,7 @@ from app.models.accounting.account import Account as AccountModel
 from app.models.accounting.posting import Posting as PostingModel
 from app.models.accounting.transaction import Transaction as TransactionModel
 from app.schemas.accounting.account import AccountKind
+from app.schemas.accounting.currency import Currency
 from app.schemas.accounting.posting import PostingCreate
 from app.schemas.accounting.transaction import (
     MovementRequest,
@@ -37,7 +38,6 @@ from app.schemas.accounting.transaction import (
 )
 from app.schemas.base import CurrencyCode, EntityStatusType
 from app.services.accounting import currency_service, import_guard_service, ledger_service
-from app.services.user import user_service
 
 logger = get_logger(logger_name=__name__)
 
@@ -47,6 +47,7 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
         self.db: AsyncSession = db
         self.user_id: UUID = user_id
         self.base_currency: CurrencyCode | None = None
+        self.base_minor_units: int | None = None
 
     @property
     @abstractmethod
@@ -119,6 +120,21 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
         return currencies
 
     @staticmethod
+    def _validate_amount_precision(*, data: T, currencies: dict[CurrencyCode, Currency]) -> None:
+        currency_service.validate_amount_precision(
+            field="source_amount",
+            amount=data.source_amount,
+            currency=data.source_currency,
+            minor_units=currencies[data.source_currency].minor_units,
+        )
+        currency_service.validate_amount_precision(
+            field="destination_amount",
+            amount=data.destination_amount,
+            currency=data.destination_currency,
+            minor_units=currencies[data.destination_currency].minor_units,
+        )
+
+    @staticmethod
     def _validate_update(*, data: T, transaction_db: TransactionModel) -> None:
         pass
 
@@ -140,6 +156,7 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
             base_balance=base_balance,
             amount=amount,
             base_currency=self.base_currency,
+            base_minor_units=self.base_minor_units,
         )
         return base_amount
 
@@ -174,12 +191,16 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
                 )
 
     async def __add_transaction(self, *, data: T, import_id: UUID | None = None) -> tuple[UUID, dict[UUID, date]]:
-        self.base_currency = await user_service.get_user_base_currency(db=self.db, user_id=self.user_id)
+        base_currency: Currency = await currency_service.get_base_currency(db=self.db, user_id=self.user_id)
+        self.base_currency = base_currency.code
+        self.base_minor_units = base_currency.minor_units
         await account_crud.lock_money_accounts(db=self.db, user_id=self.user_id)
 
-        currencies: list[CurrencyCode] = self._get_request_currencies(data=data)
-        for currency in currencies:
-            await currency_service.get_currency(db=self.db, code=currency)
+        currencies: dict[CurrencyCode, Currency] = {}
+        for currency in self._get_request_currencies(data=data):
+            currencies[currency] = await currency_service.get_currency(db=self.db, code=currency)
+
+        self._validate_amount_precision(data=data, currencies=currencies)
 
         transaction_data, postings_data = await self._prepare_transaction(data=data)
         transaction_data.import_id = import_id
@@ -204,7 +225,10 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
         await import_guard_service.validate_no_running_import(db=self.db, user_ids=[self.user_id])
         transaction_id, account_dates = await self.__add_transaction(data=data)
         await ledger_service.recalculate_accounts(
-            db=self.db, account_dates=account_dates, base_currency=self.base_currency
+            db=self.db,
+            account_dates=account_dates,
+            base_currency=self.base_currency,
+            base_minor_units=self.base_minor_units,
         )
 
         transaction_db: TransactionModel = await transaction_crud.get_refreshed(
@@ -229,7 +253,9 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
                 entity=TransactionModel, search_params={"id": transaction_id, "user_id": self.user_id}, logger=logger
             )
 
-        self.base_currency = await user_service.get_user_base_currency(db=self.db, user_id=self.user_id)
+        base_currency: Currency = await currency_service.get_base_currency(db=self.db, user_id=self.user_id)
+        self.base_currency = base_currency.code
+        self.base_minor_units = base_currency.minor_units
         account_dates: dict[UUID, date] = ledger_service.get_money_account_dates(transaction_db=transaction_db)
         accounts_db: dict[UUID, AccountModel] = await account_crud.get_locked_by_ids(
             db=self.db, ids=list(account_dates), user_id=self.user_id
@@ -243,7 +269,10 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
         )
         await self.__update_account_balances(postings_db=transaction_db.postings, sign=Decimal("-1"))
         await ledger_service.recalculate_accounts(
-            db=self.db, account_dates=account_dates, base_currency=self.base_currency
+            db=self.db,
+            account_dates=account_dates,
+            base_currency=self.base_currency,
+            base_minor_units=self.base_minor_units,
         )
 
         transaction_db: TransactionModel = await transaction_crud.get_refreshed(
@@ -272,7 +301,9 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
             )
 
         self._validate_update(data=data, transaction_db=transaction_db)
-        self.base_currency = await user_service.get_user_base_currency(db=self.db, user_id=self.user_id)
+        base_currency: Currency = await currency_service.get_base_currency(db=self.db, user_id=self.user_id)
+        self.base_currency = base_currency.code
+        self.base_minor_units = base_currency.minor_units
         account_dates: dict[UUID, date] = ledger_service.get_money_account_dates(transaction_db=transaction_db)
         accounts_db: dict[UUID, AccountModel] = await account_crud.get_locked_by_ids(
             db=self.db, ids=list(account_dates), user_id=self.user_id
@@ -280,14 +311,18 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
         for account_db in accounts_db.values():
             self._validate_account_is_active(account_id=account_db.id, account_db=account_db)
 
-        currencies: list[CurrencyCode] = self._get_request_currencies(data=data)
-        for currency in currencies:
-            await currency_service.get_currency(db=self.db, code=currency)
+        currencies: dict[CurrencyCode, Currency] = {}
+        for currency in self._get_request_currencies(data=data):
+            currencies[currency] = await currency_service.get_currency(db=self.db, code=currency)
 
+        self._validate_amount_precision(data=data, currencies=currencies)
         await self.__update_account_balances(postings_db=transaction_db.postings, sign=Decimal("-1"))
         await posting_crud.delete_by_ids(db=self.db, ids=[posting_db.id for posting_db in transaction_db.postings])
         await ledger_service.recalculate_accounts(
-            db=self.db, account_dates=account_dates, base_currency=self.base_currency
+            db=self.db,
+            account_dates=account_dates,
+            base_currency=self.base_currency,
+            base_minor_units=self.base_minor_units,
         )
 
         transaction_data, postings_data = await self._prepare_transaction(data=data)
@@ -302,7 +337,10 @@ class TransactionProcessor[T: TransactionCreateRequest](ABC):
         await self.__update_account_balances(postings_db=transaction_db.postings, sign=Decimal("1"))
         new_account_dates: dict[UUID, date] = ledger_service.get_money_account_dates(transaction_db=transaction_db)
         await ledger_service.recalculate_accounts(
-            db=self.db, account_dates=new_account_dates, base_currency=self.base_currency
+            db=self.db,
+            account_dates=new_account_dates,
+            base_currency=self.base_currency,
+            base_minor_units=self.base_minor_units,
         )
 
         transaction_db: TransactionModel = await transaction_crud.get_refreshed(

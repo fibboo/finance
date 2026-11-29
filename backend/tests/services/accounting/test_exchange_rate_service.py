@@ -161,19 +161,26 @@ async def test_get_base_currency_rates_base_currency_not_quoted(db: AsyncSession
 
 
 @pytest.mark.parametrize(
-    "amount, currency, expected_estimate",
+    "amount, currency, base_minor_units, expected_estimate",
     [
-        (Decimal("-30"), "EUR", Decimal("-37.50")),
-        (Decimal("1200"), "RSD", Decimal("10.26")),
-        (Decimal("10"), "GEL", None),
+        (Decimal("-30"), "EUR", 2, Decimal("-37.50")),
+        (Decimal("1234"), "RSD", 2, Decimal("10.55")),
+        (Decimal("-30"), "EUR", 0, Decimal("-38")),
+        (Decimal("1234"), "RSD", 0, Decimal("11")),
+        (Decimal("1234"), "RSD", 3, Decimal("10.551")),
+        (Decimal("10"), "GEL", 2, None),
     ],
 )
-def test_get_estimate(amount: Decimal, currency: CurrencyCode, expected_estimate: Decimal | None):
+def test_get_estimate(
+    amount: Decimal, currency: CurrencyCode, base_minor_units: int, expected_estimate: Decimal | None
+):
     # arrange
     base_currency_rates: dict[CurrencyCode, Decimal] = {"EUR": Decimal("1.25"), "RSD": Decimal("0.00855")}
 
     # act
-    estimate: Decimal | None = get_estimate(amount=amount, currency=currency, base_currency_rates=base_currency_rates)
+    estimate: Decimal | None = get_estimate(
+        amount=amount, currency=currency, base_currency_rates=base_currency_rates, base_minor_units=base_minor_units
+    )
 
     # assert
     assert estimate == expected_estimate

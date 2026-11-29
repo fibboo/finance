@@ -16,7 +16,14 @@ from pydantic import (
     StringConstraints,
 )
 
-from app.schemas.base import CurrencyCode, EntityStatusType, ListOrderType, RequestAmount, TransactionComment
+from app.schemas.base import (
+    AMOUNT_MAX_DIGITS,
+    CurrencyCode,
+    EntityStatusType,
+    ListOrderType,
+    RequestAmount,
+    TransactionComment,
+)
 from app.utils import utils
 
 
@@ -118,6 +125,7 @@ class Account(AccountBase):
     category_purpose: CategoryPurpose | None = None
     classification_id: UUID | None = None
     base_balance: Decimal = Field(exclude=True)
+    base_currency_balance: Decimal | None = None
     estimated_base_balance: Decimal | None = None
     status: EntityStatusType
 
@@ -133,12 +141,6 @@ class Account(AccountBase):
     def base_currency_rate(self) -> Decimal:
         base_currency_rate: Decimal = utils.get_base_currency_rate(balance=self.balance, base_balance=self.base_balance)
         return base_currency_rate
-
-    @computed_field
-    @property
-    def base_currency_balance(self) -> Decimal:
-        base_currency_balance: Decimal = utils.round_to_cents(amount=self.base_balance)
-        return base_currency_balance
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -163,7 +165,7 @@ class AccountRequest(Params):
 class AdjustmentRequest(BaseModel):
     transaction_date: date
     comment: TransactionComment | None = None
-    amount: Annotated[Decimal, Field(max_digits=15, decimal_places=2)]
+    amount: Annotated[Decimal, Field(max_digits=AMOUNT_MAX_DIGITS)]
     base_currency_amount: RequestAmount | None = None
 
     @field_validator("amount")

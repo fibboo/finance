@@ -55,15 +55,15 @@ beforeEach(() => {
     ),
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [{ key: 'USD', label: 'US Dollar' }],
+        currencies: [{ key: 'USD', label: 'US Dollar', minor_units: 2 }],
         transaction_types: [],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
     ),
     http.get('http://localhost/api/accounting/currencies', () =>
       HttpResponse.json([
-        { key: 'USD', label: 'US Dollar' },
-      ] satisfies components['schemas']['DictionaryItem'][]),
+        { key: 'USD', label: 'US Dollar', minor_units: 2 },
+      ] satisfies components['schemas']['CurrencyItem'][]),
     ),
     // the details of the top account, which show while no account is chosen
     http.get('http://localhost/api/accounting/accounts/:accountId', ({ params }) => {
@@ -160,9 +160,9 @@ test('lists the currencies of New account in the order of their recent use', asy
     ),
     http.get('http://localhost/api/accounting/currencies', () =>
       HttpResponse.json([
-        { key: 'EUR', label: 'Euro' },
-        { key: 'USD', label: 'US Dollar' },
-      ] satisfies components['schemas']['DictionaryItem'][]),
+        { key: 'EUR', label: 'Euro', minor_units: 2 },
+        { key: 'USD', label: 'US Dollar', minor_units: 2 },
+      ] satisfies components['schemas']['CurrencyItem'][]),
     ),
   );
   const user = userEvent.setup();
@@ -1176,7 +1176,7 @@ function serveAccountTransactions() {
   server.use(
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [{ key: 'USD', label: 'US Dollar' }],
+        currencies: [{ key: 'USD', label: 'US Dollar', minor_units: 2 }],
         transaction_types: [
           { key: 'EXPENSE', label: 'Expense' },
           { key: 'TRANSFER', label: 'Transfer' },

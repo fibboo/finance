@@ -10,10 +10,11 @@ from app.exceptions.unprocessable_422 import BaseCurrencyAmountNotAllowed
 from app.models.accounting.account import Account as AccountModel
 from app.models.accounting.transaction import Transaction as TransactionModel
 from app.schemas.accounting.account import AccountKind, AdjustmentCreate
+from app.schemas.accounting.currency import Currency
 from app.schemas.accounting.posting import PostingCreate
 from app.schemas.accounting.transaction import TransactionCreate, TransactionType
 from app.schemas.base import CurrencyCode, EntityStatusType
-from app.services.accounting import ledger_service
+from app.services.accounting import currency_service, ledger_service
 from app.services.accounting.transaction_processor.base import TransactionProcessor
 
 logger = get_logger(logger_name=__name__)
@@ -28,6 +29,10 @@ class Adjustment(TransactionProcessor[AdjustmentCreate]):
     def _get_request_currencies(*, data: AdjustmentCreate) -> list[CurrencyCode]:
         currencies: list[CurrencyCode] = []
         return currencies
+
+    @staticmethod
+    def _validate_amount_precision(*, data: AdjustmentCreate, currencies: dict[CurrencyCode, Currency]) -> None:
+        pass
 
     @staticmethod
     def _validate_update(*, data: AdjustmentCreate, transaction_db: TransactionModel) -> None:
@@ -60,8 +65,15 @@ class Adjustment(TransactionProcessor[AdjustmentCreate]):
                 base_balance=base_balance,
                 amount=amount,
                 base_currency=self.base_currency,
+                base_minor_units=self.base_minor_units,
             )
         elif data.base_currency_amount is not None:
+            currency_service.validate_amount_precision(
+                field="base_currency_amount",
+                amount=data.base_currency_amount,
+                currency=self.base_currency,
+                minor_units=self.base_minor_units,
+            )
             base_currency_amount: Decimal = data.base_currency_amount
         else:
             raise NoAccountBaseCurrencyRate(account_id=account_db.id, logger=logger)
@@ -77,6 +89,10 @@ class Adjustment(TransactionProcessor[AdjustmentCreate]):
             raise EntityNotFound(entity=AccountModel, search_params={"id": data.account_id}, logger=logger)
 
         self._validate_account_is_active(account_id=data.account_id, account_db=account_db)
+        account_currency: Currency = await currency_service.get_currency(db=self.db, code=account_db.currency)
+        currency_service.validate_amount_precision(
+            field="amount", amount=data.amount, currency=account_currency.code, minor_units=account_currency.minor_units
+        )
 
         equity_account_db: AccountModel | None = await account_crud.get_or_none(
             db=self.db, user_id=self.user_id, kind=AccountKind.EQUITY, status=EntityStatusType.ACTIVE

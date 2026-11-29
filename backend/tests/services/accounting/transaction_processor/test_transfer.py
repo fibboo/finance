@@ -98,11 +98,11 @@ async def test_create_transfer_base_to_base_ok(db: AsyncSession, db_transaction:
     ]
 
     assert transaction.postings[0].account.balance == Decimal("-1") != account_from_balance_before
-    assert transaction.postings[0].account.base_currency_balance == Decimal("-1")
+    assert transaction.postings[0].account.base_balance == Decimal("-1")
     assert transaction.postings[0].account.base_currency_rate == Decimal("1")
 
     assert transaction.postings[1].account.balance == Decimal("1") != account_to_balance_before
-    assert transaction.postings[1].account.base_currency_balance == Decimal("1")
+    assert transaction.postings[1].account.base_balance == Decimal("1")
     assert transaction.postings[1].account.base_currency_rate == Decimal("1")
 
     transactions: list[TransactionModel] = (await db.execute(select(TransactionModel))).scalars().all()
@@ -164,11 +164,11 @@ async def test_create_transfer_base_to_other_ok(db: AsyncSession, db_transaction
     ]
 
     assert transaction.postings[0].account.balance == Decimal("-105") != account_from_balance_before
-    assert transaction.postings[0].account.base_currency_balance == Decimal("-105")
+    assert transaction.postings[0].account.base_balance == Decimal("-105")
     assert transaction.postings[0].account.base_currency_rate == Decimal("1")
 
     assert transaction.postings[1].account.balance == Decimal("100") != account_to_balance_before
-    assert transaction.postings[1].account.base_currency_balance == Decimal("105")
+    assert transaction.postings[1].account.base_balance == Decimal("105")
     assert transaction.postings[1].account.base_currency_rate == Decimal("0.9523809524")
 
     transactions: list[TransactionModel] = (await db.execute(select(TransactionModel))).scalars().all()
@@ -297,11 +297,11 @@ async def test_create_transfer_other_to_base_ok(db: AsyncSession, db_transaction
     ]
 
     assert transaction.postings[0].account.balance == Decimal("900") != account_from_balance_before
-    assert transaction.postings[0].account.base_currency_balance == Decimal("945")
+    assert transaction.postings[0].account.base_balance == Decimal("945")
     assert transaction.postings[0].account.base_currency_rate == Decimal("0.9523809524")
 
     assert transaction.postings[1].account.balance == Decimal("105") != account_to_balance_before
-    assert transaction.postings[1].account.base_currency_balance == Decimal("105")
+    assert transaction.postings[1].account.base_balance == Decimal("105")
     assert transaction.postings[1].account.base_currency_rate == Decimal("1")
 
     transactions: list[TransactionModel] = (await db.execute(select(TransactionModel))).scalars().all()
@@ -374,7 +374,7 @@ async def test_create_transfer_other_to_other_ok(db: AsyncSession, db_transactio
 
     # 22800 RSD worth 100 + 105 USD
     assert transaction.postings[1].account.balance == Decimal("22800") != account_to_balance_before
-    assert transaction.postings[1].account.base_currency_balance == Decimal("205")
+    assert transaction.postings[1].account.base_balance == Decimal("205")
     assert transaction.postings[1].account.base_currency_rate == Decimal("111.2195121951")
 
     postings: list[PostingModel] = (
@@ -437,9 +437,9 @@ async def test_create_transfer_other_to_other_tiny_amount_keeps_a_cent(db: Async
     # Assert
     assert transaction.base_currency_amount == Decimal("0.01")
     assert transaction.postings[0].account.balance == Decimal("999.50")
-    assert transaction.postings[0].account.base_currency_balance == Decimal("8.54")
+    assert transaction.postings[0].account.base_balance == Decimal("8.54")
     assert transaction.postings[1].account.balance == Decimal("100.01")
-    assert transaction.postings[1].account.base_currency_balance == Decimal("111.12")
+    assert transaction.postings[1].account.base_balance == Decimal("111.12")
 
     transactions: list[TransactionModel] = (await db.execute(select(TransactionModel))).scalars().all()
     assert len(transactions) == 1
@@ -760,7 +760,7 @@ async def test_delete_transfer_that_emptied_account_restores_base_balance(
     assert transaction_before.base_currency_amount == Decimal("100.01")
     assert transaction_before.postings[1].amount == Decimal("100.01")
     assert transaction_before.postings[0].account.balance == Decimal("0")
-    assert transaction_before.postings[0].account.base_currency_balance == Decimal("0")
+    assert transaction_before.postings[0].account.base_balance == Decimal("0")
 
     account_db_from_after: AccountModel = await account_crud.get(db=db, id=account_from_db.id)
     assert account_db_from_after.balance == Decimal("110")

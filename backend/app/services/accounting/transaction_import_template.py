@@ -25,7 +25,7 @@ _GENERAL_INSTRUCTIONS: tuple[str, ...] = (
     "Use names for accounts, categories, income sources and locations.",
     "Enter Date as YYYY-MM-DD and Income month as YYYY-MM. Enter currencies as codes, such as USD.",
     "Enter positive amounts for expenses, incomes and transfers. Adjustments use a signed Amount.",
-    "Use a period for decimals and enter at most two decimal places.",
+    "Use a period for decimals and no more decimal places than the amount's currency has: two for USD, none for JPY.",
     "The examples assume USD is your base currency.",
 )
 

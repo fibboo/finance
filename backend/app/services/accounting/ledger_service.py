@@ -37,13 +37,17 @@ def get_base_amount(
     base_balance: Decimal,
     amount: Decimal,
     base_currency: CurrencyCode,
+    base_minor_units: int,
 ) -> Decimal:
     if currency == base_currency:
         base_amount: Decimal = amount
     elif amount == abs(balance):
         base_amount: Decimal = abs(base_balance)
     else:
-        base_amount: Decimal = max(utils.round_to_cents(amount=amount * base_balance / balance), Decimal("0.01"))
+        base_amount: Decimal = max(
+            utils.round_to_minor_units(amount=amount * base_balance / balance, minor_units=base_minor_units),
+            Decimal(1).scaleb(-base_minor_units),
+        )
 
     return base_amount
 
@@ -79,6 +83,7 @@ def get_exchange_difference(
     amount: Decimal,
     base_amount: Decimal,
     base_currency: CurrencyCode,
+    base_minor_units: int,
 ) -> Decimal:
     new_balance: Decimal = balance + amount
     if balance > 0 or new_balance < 0:
@@ -88,7 +93,12 @@ def get_exchange_difference(
         new_base_balance: Decimal = Decimal("0")
     else:
         new_base_balance: Decimal = get_base_amount(
-            currency=currency, balance=amount, base_balance=base_amount, amount=new_balance, base_currency=base_currency
+            currency=currency,
+            balance=amount,
+            base_balance=base_amount,
+            amount=new_balance,
+            base_currency=base_currency,
+            base_minor_units=base_minor_units,
         )
 
     exchange_difference: Decimal = new_base_balance - base_balance - base_amount
@@ -112,7 +122,11 @@ async def get_balances_at_date(
 
 
 def _get_revalued_amounts(
-    *, account_db: AccountModel, transactions_db: list[TransactionModel], base_currency: CurrencyCode
+    *,
+    account_db: AccountModel,
+    transactions_db: list[TransactionModel],
+    base_currency: CurrencyCode,
+    base_minor_units: int,
 ) -> tuple[dict[UUID, Decimal | None], dict[UUID, date | None], dict[UUID, Decimal]]:
     transactions_by_id: dict[UUID, TransactionModel] = {
         transaction_db.id: transaction_db for transaction_db in transactions_db
@@ -155,6 +169,7 @@ def _get_revalued_amounts(
                 base_balance=base_balance,
                 amount=abs(posting_db.amount),
                 base_currency=base_currency,
+                base_minor_units=base_minor_units,
             )
             base_amount: Decimal = base_currency_amount if posting_db.amount > 0 else -base_currency_amount
         elif is_expense_debit:
@@ -169,6 +184,7 @@ def _get_revalued_amounts(
                     base_balance=base_amount,
                     amount=abs(waiting_posting_db.amount),
                     base_currency=base_currency,
+                    base_minor_units=base_minor_units,
                 )
                 if -waiting_base_amount != waiting_posting_db.base_amount:
                     revalued_amounts[waiting_posting_db.transaction_id] = waiting_base_amount
@@ -186,6 +202,7 @@ def _get_revalued_amounts(
                 amount=posting_db.amount,
                 base_amount=base_amount,
                 base_currency=base_currency,
+                base_minor_units=base_minor_units,
             )
 
         exchange_posting_db: PostingModel | None = exchange_postings_db.get(posting_db.transaction_id)
@@ -300,7 +317,7 @@ def _get_exchange_postings(
 
 
 async def recalculate_accounts(
-    *, db: AsyncSession, account_dates: dict[UUID, date], base_currency: CurrencyCode
+    *, db: AsyncSession, account_dates: dict[UUID, date], base_currency: CurrencyCode, base_minor_units: int
 ) -> None:
     pending_dates: dict[UUID, date] = dict(account_dates)
     equity_account_db: AccountModel | None = None
@@ -321,7 +338,10 @@ async def recalculate_accounts(
             db=db, account_id=account_id, date_from=date_from
         )
         revalued_amounts, valued_dates, exchange_differences = _get_revalued_amounts(
-            account_db=account_db, transactions_db=transactions_db, base_currency=base_currency
+            account_db=account_db,
+            transactions_db=transactions_db,
+            base_currency=base_currency,
+            base_minor_units=base_minor_units,
         )
         revalued_postings: dict[UUID, tuple[Decimal, Decimal | None]] = _get_revalued_postings(
             account_id=account_id,

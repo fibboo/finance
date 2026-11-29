@@ -163,7 +163,9 @@ async def test_batch_matches_creating_transactions_in_date_order(
         )
         assert (await transaction_session.execute(first_expense_query)).scalar_one() is None
         earliest_dates: dict[UUID, date] = get_earliest_account_dates(account_dates=account_dates)
-        await recalculate_accounts(db=transaction_session, account_dates=earliest_dates, base_currency="USD")
+        await recalculate_accounts(
+            db=transaction_session, account_dates=earliest_dates, base_currency="USD", base_minor_units=2
+        )
 
     # assert
     assert earliest_dates == {
@@ -301,6 +303,7 @@ async def test_batch_rolls_back_when_recalculation_changes_deleted_account(
                 db=transaction_session,
                 account_dates=get_earliest_account_dates(account_dates=account_dates),
                 base_currency="USD",
+                base_minor_units=2,
             )
 
     assert exc.value.status_code == status.HTTP_403_FORBIDDEN

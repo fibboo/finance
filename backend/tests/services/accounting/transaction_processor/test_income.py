@@ -19,6 +19,7 @@ from app.exceptions.forbidden_403 import (
 from app.exceptions.not_fount_404 import EntityNotFound
 from app.exceptions.unprocessable_422 import (
     AccountKindMismatch,
+    AmountPrecisionExceeded,
     BaseCurrencyAmountNotAllowed,
     BaseCurrencyAmountRequired,
     FieldNotAllowed,
@@ -158,7 +159,7 @@ async def test_create_income_other_currency_ok(db: AsyncSession, db_transaction:
     assert transaction.postings[1].account.balance == Decimal("1000") != account_balance_before
     # the rate is derived from the cache: 1000 EUR over 1050 USD
     assert transaction.postings[1].account.base_currency_rate == Decimal("0.9523809524")
-    assert transaction.postings[1].account.base_currency_balance == Decimal("1050.00")
+    assert transaction.postings[1].account.base_balance == Decimal("1050.00")
 
     assert transaction.location is None
 
@@ -1287,3 +1288,129 @@ async def test_update_income_ok(db: AsyncSession, db_transaction: AsyncSession):
     assert (old_account_db_after.balance, old_account_db_after.base_balance) == (Decimal("0"), Decimal("0"))
     new_account_db_after: AccountModel = await account_crud.get(db=db, id=new_account_db.id)
     assert (new_account_db_after.balance, new_account_db_after.base_balance) == (Decimal("90"), Decimal("99"))
+
+
+@pytest.mark.parametrize(
+    "base_currency_amount", [Decimal("1000"), Decimal("1000.00")], ids=["exact_digits", "trailing_zeros"]
+)
+async def test_create_income_base_currency_amount_within_base_digits_ok(
+    db: AsyncSession, db_transaction: AsyncSession, base_currency_amount: Decimal
+):
+    # Arrange
+    # the base currency is JPY, so base_currency_amount takes no decimals; neither USD nor EUR is the base currency
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="test", registration_provider=ProviderType.TELEGRAM, base_currency="JPY"),
+        commit=True,
+    )
+    account_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in=AccountCreate(kind=AccountKind.ASSET, user_id=user_db.id, name="Income EUR", currency="EUR"),
+        commit=True,
+    )
+    income_source_db: AccountModel = await account_crud.create(
+        db=db, obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.INCOME, name="Best Job"), commit=True
+    )
+    income_create_data: MovementRequest = MovementRequest(
+        transaction_date=date(2025, 2, 10),
+        source_amount=Decimal("10.50"),
+        source_currency="USD",
+        destination_amount=Decimal("10"),
+        destination_currency="EUR",
+        base_currency_amount=base_currency_amount,
+        to_account_id=account_db.id,
+        from_account_id=income_source_db.id,
+        income_period=date(2025, 1, 1),
+    )
+
+    # Act
+    transaction_processor: TransactionProcessor = factory.get_processor(
+        db=db_transaction, user_id=user_db.id, transaction_type=TransactionType.INCOME
+    )
+    transaction: Transaction = await transaction_processor.create(data=income_create_data)
+    await db_transaction.commit()
+
+    # Assert
+    assert transaction.base_currency_amount == base_currency_amount
+
+
+async def test_create_income_base_currency_amount_precision_exceeded(db: AsyncSession, db_transaction: AsyncSession):
+    # Arrange
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="test", registration_provider=ProviderType.TELEGRAM, base_currency="JPY"),
+        commit=True,
+    )
+    account_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in=AccountCreate(kind=AccountKind.ASSET, user_id=user_db.id, name="Income EUR", currency="EUR"),
+        commit=True,
+    )
+    income_source_db: AccountModel = await account_crud.create(
+        db=db, obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.INCOME, name="Best Job"), commit=True
+    )
+    income_create_data: MovementRequest = MovementRequest(
+        transaction_date=date(2025, 2, 10),
+        source_amount=Decimal("10.50"),
+        source_currency="USD",
+        destination_amount=Decimal("10"),
+        destination_currency="EUR",
+        base_currency_amount=Decimal("1000.5"),
+        to_account_id=account_db.id,
+        from_account_id=income_source_db.id,
+        income_period=date(2025, 1, 1),
+    )
+    transaction_processor: TransactionProcessor = factory.get_processor(
+        db=db_transaction, user_id=user_db.id, transaction_type=TransactionType.INCOME
+    )
+
+    # Act / Assert
+    with pytest.raises(AmountPrecisionExceeded) as exc:
+        await transaction_processor.create(data=income_create_data)
+
+    await db_transaction.rollback()
+
+    assert exc.value.error_code == ErrorCodeType.AMOUNT_PRECISION
+    assert exc.value.message == "base_currency_amount has more than 0 decimal places for JPY"
+
+
+async def test_create_income_base_currency_amount_not_allowed_before_precision(
+    db: AsyncSession, db_transaction: AsyncSession
+):
+    # Arrange
+    # the income is credited in JPY, the base currency, so a base_currency_amount is refused whatever its decimals
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="test", registration_provider=ProviderType.TELEGRAM, base_currency="JPY"),
+        commit=True,
+    )
+    account_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in=AccountCreate(kind=AccountKind.ASSET, user_id=user_db.id, name="Income JPY", currency="JPY"),
+        commit=True,
+    )
+    income_source_db: AccountModel = await account_crud.create(
+        db=db, obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.INCOME, name="Best Job"), commit=True
+    )
+    income_create_data: MovementRequest = MovementRequest(
+        transaction_date=date(2025, 2, 10),
+        source_amount=Decimal("1000"),
+        source_currency="JPY",
+        destination_amount=Decimal("1000"),
+        destination_currency="JPY",
+        base_currency_amount=Decimal("1000.5"),
+        to_account_id=account_db.id,
+        from_account_id=income_source_db.id,
+        income_period=date(2025, 1, 1),
+    )
+    transaction_processor: TransactionProcessor = factory.get_processor(
+        db=db_transaction, user_id=user_db.id, transaction_type=TransactionType.INCOME
+    )
+
+    # Act / Assert
+    with pytest.raises(BaseCurrencyAmountNotAllowed) as exc:
+        await transaction_processor.create(data=income_create_data)
+
+    await db_transaction.rollback()
+
+    assert exc.value.error_code == ErrorCodeType.BASE_CURRENCY_AMOUNT_NOT_ALLOWED

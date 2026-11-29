@@ -30,6 +30,7 @@ from app.schemas.accounting.account import (
     AccountUpdate,
 )
 from app.schemas.accounting.classification import ClassificationKind
+from app.schemas.accounting.currency import Currency
 from app.schemas.accounting.posting import PostingCreate
 from app.schemas.accounting.transaction import TransactionCreate, TransactionType
 from app.schemas.base import CurrencyCode, EntityStatusType
@@ -84,7 +85,9 @@ async def create_account(*, db: AsyncSession, create_data: AccountCreateRequest,
     except IntegrityError as exc:
         raise _get_integrity_exception(exception=exc, user_id=user_id)
 
+    base_currency: Currency = await currency_service.get_base_currency(db=db, user_id=user_id)
     account: Account = Account.model_validate(account_db)
+    _add_base_currency_balances(accounts=[account], base_minor_units=base_currency.minor_units)
     return account
 
 
@@ -149,7 +152,11 @@ async def _write_off_base_balance(*, db: AsyncSession, account_db: AccountModel,
 
 
 def get_unvalued_estimates(
-    *, accounts_db: list[AccountModel], unvalued_sums: list[Row], base_currency_rates: dict[CurrencyCode, Decimal]
+    *,
+    accounts_db: list[AccountModel],
+    unvalued_sums: list[Row],
+    base_currency_rates: dict[CurrencyCode, Decimal],
+    base_minor_units: int,
 ) -> dict[UUID, Decimal | None]:
     currencies: dict[UUID, CurrencyCode] = {account_db.id: account_db.currency for account_db in accounts_db}
     unvalued_estimates: dict[UUID, Decimal | None] = {}
@@ -158,9 +165,17 @@ def get_unvalued_estimates(
             amount=unvalued_sum.amount,
             currency=currencies[unvalued_sum.account_id],
             base_currency_rates=base_currency_rates,
+            base_minor_units=base_minor_units,
         )
 
     return unvalued_estimates
+
+
+def _add_base_currency_balances(*, accounts: list[Account], base_minor_units: int) -> None:
+    for account in accounts:
+        account.base_currency_balance = utils.round_to_minor_units(
+            amount=account.base_balance, minor_units=base_minor_units
+        )
 
 
 def _add_estimates(*, accounts: list[Account], unvalued_estimates: dict[UUID, Decimal | None]) -> None:
@@ -176,6 +191,11 @@ async def get_accounts(*, db: AsyncSession, request: AccountRequest, user_id: UU
         db=db, request=request, user_id=user_id, recent_use_dates=recent_use_dates
     )
     accounts: Page[Account] = Page[Account].model_validate(accounts_db)
+    if len(accounts.items) == 0:
+        return accounts
+
+    base_currency: Currency = await currency_service.get_base_currency(db=db, user_id=user_id)
+    _add_base_currency_balances(accounts=accounts.items, base_minor_units=base_currency.minor_units)
 
     money_account_ids: list[UUID] = []
     for account_db in accounts_db.items:
@@ -193,7 +213,10 @@ async def get_accounts(*, db: AsyncSession, request: AccountRequest, user_id: UU
         db=db, user_id=user_id
     )
     unvalued_estimates: dict[UUID, Decimal | None] = get_unvalued_estimates(
-        accounts_db=list(accounts_db.items), unvalued_sums=unvalued_sums, base_currency_rates=base_currency_rates
+        accounts_db=list(accounts_db.items),
+        unvalued_sums=unvalued_sums,
+        base_currency_rates=base_currency_rates,
+        base_minor_units=base_currency.minor_units,
     )
     _add_estimates(accounts=accounts.items, unvalued_estimates=unvalued_estimates)
     return accounts
@@ -211,17 +234,19 @@ async def get_account(
     if account_db is None or (account_db.status == EntityStatusType.DELETED and account_db.kind == AccountKind.EQUITY):
         raise EntityNotFound(entity=AccountModel, search_params={"id": account_id, "user_id": user_id}, logger=logger)
 
+    base_currency: Currency = await currency_service.get_base_currency(db=db, user_id=user_id)
     account: Account = Account.model_validate(account_db)
-    if account_db.kind != AccountKind.ASSET:
-        return account
-
-    if balance_date is not None:
+    is_money_account: bool = account_db.kind == AccountKind.ASSET
+    if is_money_account and balance_date is not None:
         account.balance, account.base_balance = await ledger_service.get_balances_at_date(
             db=db,
             account_db=account_db,
             transaction_date=balance_date,
             excluded_transaction_id=excluded_transaction_id,
         )
+
+    _add_base_currency_balances(accounts=[account], base_minor_units=base_currency.minor_units)
+    if not is_money_account or balance_date is not None:
         return account
 
     unvalued_sums: list[Row] = await posting_crud.get_unvalued_sums(db=db, account_ids=[account_db.id])
@@ -232,7 +257,10 @@ async def get_account(
         db=db, user_id=user_id
     )
     unvalued_estimates: dict[UUID, Decimal | None] = get_unvalued_estimates(
-        accounts_db=[account_db], unvalued_sums=unvalued_sums, base_currency_rates=base_currency_rates
+        accounts_db=[account_db],
+        unvalued_sums=unvalued_sums,
+        base_currency_rates=base_currency_rates,
+        base_minor_units=base_currency.minor_units,
     )
     _add_estimates(accounts=[account], unvalued_estimates=unvalued_estimates)
     return account
@@ -266,7 +294,9 @@ async def update_account(*, db: AsyncSession, account_id: UUID, update_data: Acc
     except IntegrityError as exc:
         raise _get_integrity_exception(exception=exc, user_id=user_id)
 
+    base_currency: Currency = await currency_service.get_base_currency(db=db, user_id=user_id)
     account: Account = Account.model_validate(account_db)
+    _add_base_currency_balances(accounts=[account], base_minor_units=base_currency.minor_units)
     return account
 
 
@@ -306,7 +336,9 @@ async def delete_account(*, db: AsyncSession, account_id: UUID, user_id: UUID) -
     account_db: AccountModel = await account_crud.update_orm(
         db=db, obj_in=obj_in, id=account_id, user_id=user_id, status=EntityStatusType.ACTIVE
     )
+    base_currency: Currency = await currency_service.get_base_currency(db=db, user_id=user_id)
     account: Account = Account.model_validate(account_db)
+    _add_base_currency_balances(accounts=[account], base_minor_units=base_currency.minor_units)
     return account
 
 
@@ -330,5 +362,7 @@ async def restore_account(
     except IntegrityError as exc:
         raise _get_integrity_exception(exception=exc, user_id=user_id)
 
+    base_currency: Currency = await currency_service.get_base_currency(db=db, user_id=user_id)
     account: Account = Account.model_validate(account_db)
+    _add_base_currency_balances(accounts=[account], base_minor_units=base_currency.minor_units)
     return account

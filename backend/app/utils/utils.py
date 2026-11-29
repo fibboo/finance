@@ -34,8 +34,8 @@ def hash_secret(*, secret: str) -> str:
     return secret_hash
 
 
-def round_to_cents(*, amount: Decimal) -> Decimal:
-    rounded_amount: Decimal = amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
+def round_to_minor_units(*, amount: Decimal, minor_units: int) -> Decimal:
+    rounded_amount: Decimal = amount.quantize(Decimal(1).scaleb(-minor_units), rounding=ROUND_HALF_EVEN)
     return rounded_amount
 
 

@@ -8,6 +8,7 @@ from app.models.accounting.account import Account as AccountModel
 from app.schemas.accounting.account import AccountKind
 from app.schemas.accounting.posting import PostingCreate
 from app.schemas.accounting.transaction import MovementRequest, TransactionCreate, TransactionType
+from app.services.accounting import currency_service
 from app.services.accounting.transaction_processor.base import TransactionProcessor
 
 logger = get_logger(logger_name=__name__)
@@ -33,6 +34,12 @@ class Income(TransactionProcessor[MovementRequest]):
         elif data.source_currency == self.base_currency:
             base_currency_amount: Decimal = data.source_amount
         else:
+            currency_service.validate_amount_precision(
+                field="base_currency_amount",
+                amount=data.base_currency_amount,
+                currency=self.base_currency,
+                minor_units=self.base_minor_units,
+            )
             base_currency_amount: Decimal = data.base_currency_amount
 
         return base_currency_amount

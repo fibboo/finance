@@ -18,8 +18,8 @@ test('offers the currencies of the accounting dictionary', async () => {
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
         currencies: [
-          { key: 'EUR', label: 'Euro' },
-          { key: 'USD', label: 'US Dollar' },
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
         ],
         transaction_types: [],
         transaction_orders: [],
@@ -73,7 +73,7 @@ test('signs out and leaves for sign-in', async () => {
   server.use(
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json({
-        currencies: [{ key: 'EUR', label: 'Euro' }],
+        currencies: [{ key: 'EUR', label: 'Euro', minor_units: 2 }],
         transaction_types: [],
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
