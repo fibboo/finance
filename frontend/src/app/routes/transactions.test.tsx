@@ -666,6 +666,121 @@ test('drops the income sources of a URL that also has categories', async () => {
   expect(requestedAccountIds).toEqual([[cafes.id]]);
 });
 
+const oldCard = {
+  ...wallet,
+  name: 'Old card',
+  id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a04',
+  status: 'DELETED',
+} satisfies components['schemas']['Account'];
+
+const closedCard = {
+  ...wallet,
+  name: 'Closed card',
+  id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a05',
+  status: 'DELETED',
+} satisfies components['schemas']['Account'];
+
+const rent = {
+  ...category,
+  name: 'Rent',
+  id: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e61',
+  status: 'DELETED',
+} satisfies components['schemas']['Account'];
+
+const taxi = {
+  ...category,
+  name: 'Taxi',
+  id: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e62',
+  status: 'DELETED',
+} satisfies components['schemas']['Account'];
+
+test.each([
+  {
+    kind: 'money account',
+    param: 'account_ids',
+    list: /^Accounts/,
+    chosen: oldCard,
+    other: closedCard,
+    active: wallet,
+  },
+  {
+    kind: 'category',
+    param: 'category_ids',
+    list: /^Categories/,
+    chosen: rent,
+    other: taxi,
+    active: category,
+  },
+])(
+  'filters by a deleted $kind of the URL and lists it in the picker only while chosen',
+  async ({ param, list, chosen, other, active }) => {
+    // arrange
+    const user = userEvent.setup();
+    const requestedAccountIds: string[][] = [];
+    server.use(
+      http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+        const searchParams = new URL(request.url).searchParams;
+        const kinds = searchParams.getAll('kinds');
+        const statusItems = kinds.includes('ASSET')
+          ? [wallet, oldCard, closedCard]
+          : kinds.includes('EXPENSE')
+            ? [category, rent, taxi]
+            : [];
+        // the deleted accounts answer only when the list asks for them
+        const items = statusItems.filter((item) =>
+          searchParams.getAll('statuses').includes(item.status),
+        );
+        return HttpResponse.json({
+          items,
+          total: items.length,
+          page: 1,
+          size: 100,
+          pages: 1,
+        } satisfies components['schemas']['Page_Account_']);
+      }),
+      http.get('http://localhost/api/accounting/transactions', ({ request }) => {
+        requestedAccountIds.push(new URL(request.url).searchParams.getAll('account_ids'));
+        return HttpResponse.json({
+          items: [expense],
+          total: 1,
+          page: 1,
+          size: 15,
+          pages: 1,
+        } satisfies components['schemas']['Page_Transaction_']);
+      }),
+    );
+    render(<Component />, { initialEntries: [`/transactions?${param}=${chosen.id}`] });
+    expect(
+      await screen.findByRole('button', { name: new RegExp(`^Edit filters:.*${chosen.name}`) }),
+    ).toBeInTheDocument();
+
+    // act
+    if (screen.queryByRole('dialog', { name: 'Filters' }) === null) {
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Filters' })).toBeEnabled();
+      });
+      await user.click(screen.getByRole('button', { name: 'Filters' }));
+    }
+    if (screen.queryByRole('button', { name: 'Back to filters' }) !== null) {
+      await user.click(screen.getByRole('button', { name: 'Back to filters' }));
+    }
+    await user.click(screen.getByRole('button', { name: list }));
+
+    // assert
+    const picker = screen.getByRole('dialog', { name: 'Filters' });
+    expect(
+      within(picker).getByRole('checkbox', { name: new RegExp(`^${chosen.name}`) }),
+    ).toBeChecked();
+    expect(
+      within(picker).getByRole('checkbox', { name: new RegExp(`^${active.name}`) }),
+    ).not.toBeChecked();
+    expect(
+      within(picker).queryByRole('checkbox', { name: new RegExp(`^${other.name}`) }),
+    ).not.toBeInTheDocument();
+    expect(requestedAccountIds).toEqual([[chosen.id]]);
+  },
+);
+
 test('loads the list without waiting for the accounts when no account is filtered', async () => {
   // arrange
   server.use(

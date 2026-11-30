@@ -37,6 +37,19 @@ type FiltersPanelProps = Readonly<{
   onClose: () => void;
 }>;
 
+function readPickerItems({
+  items,
+  itemIds,
+}: Readonly<{
+  items: FilterItems[ItemIdParam];
+  itemIds: readonly string[];
+}>): FilterItems[ItemIdParam] {
+  const pickerItems = items.filter(
+    (item) => item.status !== 'DELETED' || itemIds.includes(item.id),
+  );
+  return pickerItems;
+}
+
 function focusTitle(title: HTMLHeadingElement | null) {
   title?.focus();
 }
@@ -195,7 +208,10 @@ export function FiltersPanel({
             key={selectedFilter.name}
             title={selectedFilter.title}
             emptyNote={selectedFilter.emptyNote}
-            items={items[selectedFilter.name]}
+            items={readPickerItems({
+              items: items[selectedFilter.name],
+              itemIds: filters[selectedFilter.name],
+            })}
             optionChoices={optionChoices}
             itemIds={filters[selectedFilter.name]}
             note={
