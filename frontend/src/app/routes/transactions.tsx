@@ -314,7 +314,7 @@ export function Component() {
             }
           </FilterPanel>
           <Link to="/import" className={styles['importAction']} aria-label="Import">
-            <ImportIcon icon="upload" />
+            <ImportIcon icon="import" />
             <span className={styles['importLabel']}>Import</span>
           </Link>
           <NewButton entityName="transaction" isDisabled={false} onClick={openNewTransaction} />

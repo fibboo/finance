@@ -1,6 +1,10 @@
 import styles from './import-controls.module.css';
 
+export const IMPORT_ICON_PATH =
+  'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 18v-7M9 14l3-3 3 3';
+
 const paths = {
+  import: IMPORT_ICON_PATH,
   check: 'M5 12l4 4L19 6',
   back: 'M15 6l-6 6 6 6',
   next: 'M9 6l6 6-6 6',
