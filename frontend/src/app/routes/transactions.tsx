@@ -313,7 +313,7 @@ export function Component() {
               )
             }
           </FilterPanel>
-          <Link to="/transactions/import" className={styles['importAction']} aria-label="Import">
+          <Link to="/import" className={styles['importAction']} aria-label="Import">
             <ImportIcon icon="upload" />
             <span className={styles['importLabel']}>Import</span>
           </Link>

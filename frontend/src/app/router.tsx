@@ -1,4 +1,4 @@
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { createBrowserRouter, redirect, type RouteObject } from 'react-router';
 
 import { RootErrorBoundary } from '@/app/root-error-boundary';
 import { BootScreen } from '@/components/boot-screen/boot-screen';
@@ -58,7 +58,7 @@ function importIncomeSourcesRoute() {
 
 function importTransactionImportRoute() {
   return loadSectionRoute({
-    pathname: '/transactions/import',
+    pathname: '/import',
     importRoute: () => import('@/app/routes/transaction-import'),
   });
 }
@@ -135,6 +135,10 @@ const routes: RouteObject[] = [
                   },
                   {
                     path: 'transactions/import',
+                    loader: ({ request }) => redirect(`/import${new URL(request.url).search}`),
+                  },
+                  {
+                    path: 'import',
                     ErrorBoundary: RootErrorBoundary,
                     lazy: importTransactionImportRoute,
                   },

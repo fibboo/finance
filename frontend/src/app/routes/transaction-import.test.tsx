@@ -75,7 +75,7 @@ test.each(['CSV', 'XLSX'])('requests the %s template with the access token', asy
     }),
   );
   startSession('import-access');
-  render(<Component />, { initialEntries: ['/transactions/import'] });
+  render(<Component />, { initialEntries: ['/import'] });
 
   // act
   await user.click(await screen.findByRole('button', { name: `${format} template` }));
@@ -115,7 +115,7 @@ test.each([
           : HttpResponse.json(body, { status }),
       ),
     );
-    render(<Component />, { initialEntries: ['/transactions/import'] });
+    render(<Component />, { initialEntries: ['/import'] });
 
     // act
     await user.upload(
@@ -161,7 +161,7 @@ test('uploads a file and shows its stored rows, warnings and paginated error fil
       });
     }),
   );
-  render(<Component />, { initialEntries: ['/transactions/import'] });
+  render(<Component />, { initialEntries: ['/import'] });
 
   // act
   await user.upload(
@@ -198,7 +198,7 @@ test('moves to the next page of the rows with errors', async () => {
       });
     }),
   );
-  const { router } = render(<Component />, { initialEntries: ['/transactions/import'] });
+  const { router } = render(<Component />, { initialEntries: ['/import'] });
   expect(await screen.findByText('Main account → Groceries')).toBeVisible();
 
   // act
@@ -231,7 +231,7 @@ test('shows every row from the first page when the error filter is turned off', 
     }),
   );
   const { router } = render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&page=2&errors=true`],
+    initialEntries: [`/import?import=${firstImport.id}&page=2&errors=true`],
   });
   expect(await screen.findByText('Second account → Groceries')).toBeVisible();
 
@@ -273,7 +273,7 @@ test('resumes an open import from the URL and replaces it with another file', as
     ),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&page=2&errors=false`],
+    initialEntries: [`/import?import=${firstImport.id}&page=2&errors=false`],
   });
   expect(await screen.findByRole('heading', { name: firstImport.file_name })).toBeVisible();
 
@@ -310,7 +310,7 @@ test('discards the open import and returns to the start step', async () => {
       HttpResponse.json({ total: 1, pages: 1, page: 1, items: [firstRow] }),
     ),
   );
-  render(<Component />, { initialEntries: ['/transactions/import'] });
+  render(<Component />, { initialEntries: ['/import'] });
   await waitFor(() => {
     expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled();
   });
@@ -365,7 +365,7 @@ test.each([
 
     // act
     render(<Component />, {
-      initialEntries: [`/transactions/import?import=${importId}&page=${page}&errors=${errors}`],
+      initialEntries: [`/import?import=${importId}&page=${page}&errors=${errors}`],
     });
 
     // assert
@@ -400,7 +400,7 @@ test('updates the default error filter when the open import gains row errors', a
     }),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=file`],
+    initialEntries: [`/import?import=${firstImport.id}&step=file`],
   });
   expect(await screen.findByText('Main account → Groceries')).toBeVisible();
   expect(screen.getByRole('checkbox', { name: 'Only rows with errors' })).not.toBeChecked();
@@ -539,7 +539,7 @@ test('opens Match and saves a candidate from another catalog page alongside exis
       return HttpResponse.json(currentImport);
     }),
   );
-  const { router } = render(<Component />, { initialEntries: ['/transactions/import'] });
+  const { router } = render(<Component />, { initialEntries: ['/import'] });
 
   // act
   await user.click(await screen.findByRole('button', { name: 'Continue to matching' }));
@@ -618,7 +618,7 @@ test('saves changes to a proposed category as its fields are edited', async () =
     }),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+    initialEntries: [`/import?import=${firstImport.id}&step=match`],
   });
   await user.click(await screen.findByRole('button', { name: /Gifts/ }));
 
@@ -702,7 +702,7 @@ test('keeps an existing match until a new category is confirmed with Save creati
     }),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+    initialEntries: [`/import?import=${firstImport.id}&step=match`],
   });
   await user.click(await screen.findByRole('button', { name: /Gifts/ }));
   await user.click(screen.getByRole('button', { name: 'Create' }));
@@ -788,7 +788,7 @@ test.each([
       }),
     );
     render(<Component />, {
-      initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+      initialEntries: [`/import?import=${firstImport.id}&step=match`],
     });
     await user.click(await screen.findByRole('button', { name: new RegExp(group.name) }));
     await user.click(await screen.findByRole('button', { name: 'Type Standard' }));
@@ -839,7 +839,7 @@ test('reads the import again after the types are managed from matching', async (
     ),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+    initialEntries: [`/import?import=${firstImport.id}&step=match`],
   });
   await user.click(await screen.findByRole('button', { name: /Gifts/ }));
   await user.click(await screen.findByRole('button', { name: 'Type Standard' }));
@@ -878,7 +878,7 @@ test('opens matching for an import whose errors are all names to match', async (
   );
 
   // act
-  render(<Component />, { initialEntries: ['/transactions/import'] });
+  render(<Component />, { initialEntries: ['/import'] });
 
   // assert
   expect(await screen.findByRole('heading', { name: 'Match the names' })).toBeVisible();
@@ -909,7 +909,7 @@ test('opens the file of a clean import from the progress', async () => {
       HttpResponse.json({ items: [firstRow], total: 1, page: 1, size: 100, pages: 1 }),
     ),
   );
-  render(<Component />, { initialEntries: ['/transactions/import'] });
+  render(<Component />, { initialEntries: ['/import'] });
   const steps = await screen.findByRole('list', { name: 'Import steps' });
 
   // act
@@ -958,7 +958,7 @@ test('shows every chosen parameter of a creation in the group list', async () =>
 
   // act
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+    initialEntries: [`/import?import=${firstImport.id}&step=match`],
   });
 
   // assert
@@ -999,7 +999,7 @@ test('shows the fields the backend rejected when a decision is saved', async () 
     ),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+    initialEntries: [`/import?import=${firstImport.id}&step=match`],
   });
   expect(await screen.findByText(/1 row with errors/)).toBeVisible();
   await user.click(await screen.findByRole('button', { name: /Gifts/ }));
@@ -1084,7 +1084,7 @@ test('assigns selected and remaining blank accounts without resubmitting assigne
     }),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+    initialEntries: [`/import?import=${firstImport.id}&step=match`],
   });
   await user.click(await screen.findByRole('button', { name: /Blank · EUR/ }));
 
@@ -1177,7 +1177,7 @@ test('keeps a single duplicate and skips every duplicate across pages while keep
     }),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+    initialEntries: [`/import?import=${firstImport.id}&step=match`],
   });
 
   // act
@@ -1286,7 +1286,7 @@ test('prevents giving both blank sides of a transfer the same account', async ()
     }),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+    initialEntries: [`/import?import=${firstImport.id}&step=match`],
   });
   await user.click(await screen.findByRole('button', { name: /Blank · EUR/ }));
   const fromCell = await screen.findByRole('checkbox', { name: 'Row 4 From' });
@@ -1406,7 +1406,7 @@ test('reopens Match to replace a saved same-account conflict without changing ot
       return HttpResponse.json(currentImport);
     }),
   );
-  render(<Component />, { initialEntries: ['/transactions/import'] });
+  render(<Component />, { initialEntries: ['/import'] });
 
   // act
   await user.click(await screen.findByRole('button', { name: 'Continue to matching' }));
@@ -1496,7 +1496,7 @@ test('starts the preview from Match and shows its progress', async () => {
     }),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+    initialEntries: [`/import?import=${firstImport.id}&step=match`],
   });
 
   // act
@@ -1526,7 +1526,7 @@ test('opens an available step from the progress and leaves the others as text', 
     ),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+    initialEntries: [`/import?import=${firstImport.id}&step=match`],
   });
   const steps = await screen.findByRole('list', { name: 'Import steps' });
 
@@ -1583,7 +1583,7 @@ test('shows the previewed balances and restores a deleted account before preview
     }),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=preview`],
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
   });
   expect(await screen.findByText('≈ -€429.10 estimate')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Confirm import' })).toBeDisabled();
@@ -1626,7 +1626,7 @@ test('confirms the import, waits for the apply and links to its transactions', a
     }),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=preview`],
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
   });
 
   // act
@@ -1657,7 +1657,7 @@ test('shows the failure of a run that returned the import to review', async () =
   );
 
   // act
-  render(<Component />, { initialEntries: ['/transactions/import'] });
+  render(<Component />, { initialEntries: ['/import'] });
 
   // assert
   expect(await screen.findByText('The preview could not finish. Try again.')).toBeVisible();
@@ -1683,7 +1683,7 @@ test('returns to the start step after discarding the import named in the URL', a
     ),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=file`],
+    initialEntries: [`/import?import=${firstImport.id}&step=file`],
   });
   await waitFor(() => {
     expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled();
@@ -1727,7 +1727,7 @@ test('shows the result of an apply that finishes on the screen opened without th
   );
 
   // act
-  render(<Component />, { initialEntries: ['/transactions/import'] });
+  render(<Component />, { initialEntries: ['/import'] });
 
   // assert
   expect(await screen.findByRole('heading', { name: 'Importing the transactions' })).toBeVisible();
@@ -1754,7 +1754,7 @@ test('keeps the preview of a run that finishes on the screen opened without the 
   );
 
   // act
-  render(<Component />, { initialEntries: ['/transactions/import'] });
+  render(<Component />, { initialEntries: ['/import'] });
 
   // assert
   expect(await screen.findByRole('heading', { name: 'Preparing the preview' })).toBeVisible();
@@ -1799,7 +1799,7 @@ test('shows the result of an apply when another import opens before the next rea
   );
 
   // act
-  render(<Component />, { initialEntries: ['/transactions/import'] });
+  render(<Component />, { initialEntries: ['/import'] });
 
   // assert
   expect(await screen.findByRole('heading', { name: 'Importing the transactions' })).toBeVisible();
@@ -1816,7 +1816,7 @@ test('shows a load error instead of another import when the import in the URL ca
   );
 
   // act
-  render(<Component />, { initialEntries: [`/transactions/import?import=${firstImport.id}`] });
+  render(<Component />, { initialEntries: [`/import?import=${firstImport.id}`] });
 
   // assert
   expect(await screen.findByText('The import could not be loaded.')).toBeVisible();
@@ -1855,7 +1855,7 @@ test('explains why a deleted account was not restored', async () => {
     ),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=preview`],
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
   });
 
   // act
@@ -1879,7 +1879,7 @@ test('keeps Confirm import disabled when the preview adds no transactions', asyn
 
   // act
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&step=preview`],
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
   });
 
   // assert
