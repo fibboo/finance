@@ -700,12 +700,197 @@ test('keeps an existing match until a new category is confirmed with Save creati
   await user.click(await screen.findByRole('button', { name: /Gifts/ }));
   await user.click(screen.getByRole('button', { name: 'Create' }));
 
+  await user.click(await screen.findByRole('button', { name: 'Type Standard' }));
+
   // act
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), defaultCategoryTypeId);
+  await user.click(
+    within(screen.getByRole('group', { name: 'Type options' })).getByRole('button', {
+      name: 'Standard',
+    }),
+  );
 
   // assert
   expect(screen.getByRole('button', { name: 'Save creation' })).toBeVisible();
   expect(requests).toEqual([]);
+});
+
+test.each([
+  {
+    classificationKind: 'MONEY_ACCOUNT',
+    group: {
+      kind: 'MONEY_ACCOUNT',
+      name: 'Travel card',
+      currency: 'EUR',
+      row_count: 1,
+      issue: null,
+      candidate_ids: [],
+      decisions: [
+        {
+          kind: 'MONEY_ACCOUNT',
+          name: 'Travel card',
+          currency: 'EUR',
+          action: 'CREATE',
+          new_entity: { name: 'Travel card', currency: 'EUR' },
+        },
+      ],
+    },
+    newEntity: { name: 'Travel card', currency: 'EUR', category_purpose: null },
+  },
+  {
+    classificationKind: 'EXPENSE_CATEGORY',
+    group: giftsGroup,
+    newEntity: { name: 'Gifts', currency: null, category_purpose: 'PERSONAL' },
+  },
+] as const)(
+  'adds a $classificationKind type while matching and saves it into the creation',
+  async ({ classificationKind, group, newEntity }) => {
+    // arrange
+    const user = userEvent.setup();
+    const travelType = {
+      id: '7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d',
+      name: 'Travel',
+      kind: classificationKind,
+      is_default: false,
+    } satisfies components['schemas']['Classification'];
+    const typesUrl = `http://localhost/api/accounting/classifications/${classificationKind}`;
+    let types: components['schemas']['Classification'][] = [
+      { id: defaultCategoryTypeId, name: 'Standard', kind: classificationKind, is_default: true },
+    ];
+    const requests: unknown[] = [];
+    server.use(
+      http.get(`${importUrl}/current`, () =>
+        HttpResponse.json({ ...firstImport, error_row_count: 0, entities: [group] }),
+      ),
+      http.get('http://localhost/api/dictionaries/accounting', () =>
+        HttpResponse.json(matchDictionaries),
+      ),
+      http.get('http://localhost/api/accounting/accounts', () =>
+        HttpResponse.json({ page: 1, pages: 0, items: [] }),
+      ),
+      http.get('http://localhost/api/accounting/locations', () =>
+        HttpResponse.json({ page: 1, pages: 0, items: [] }),
+      ),
+      http.get(typesUrl, () => HttpResponse.json(types)),
+      http.post(typesUrl, () => {
+        types = [...types, travelType];
+        return HttpResponse.json(travelType, { status: 201 });
+      }),
+      http.put(`${importUrl}/${firstImport.id}/decisions`, async ({ request }) => {
+        requests.push(await request.json());
+        return HttpResponse.json({ ...firstImport, entities: [group] });
+      }),
+    );
+    render(<Component />, {
+      initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+    });
+    await user.click(await screen.findByRole('button', { name: new RegExp(group.name) }));
+    await user.click(await screen.findByRole('button', { name: 'Type Standard' }));
+    await user.click(screen.getByRole('button', { name: 'Manage types' }));
+    await user.click(screen.getByRole('button', { name: 'New type' }));
+
+    // act
+    await user.type(screen.getByRole('textbox', { name: 'Type name' }), 'Travel{Enter}');
+
+    // assert
+    await waitFor(() => {
+      expect(requests).toEqual([
+        {
+          entities: [
+            {
+              kind: group.kind,
+              name: group.name,
+              currency: group.currency,
+              action: 'CREATE',
+              new_entity: { ...newEntity, classification_id: travelType.id },
+            },
+          ],
+          duplicates: [],
+        },
+      ]);
+    });
+    expect(await screen.findByRole('button', { name: 'Type Travel' })).toBeInTheDocument();
+  },
+);
+
+test('reads the import again after the types are managed from matching', async () => {
+  // arrange
+  const user = userEvent.setup();
+  let importReads = 0;
+  server.use(
+    http.get(`${importUrl}/current`, () => {
+      importReads += 1;
+      return HttpResponse.json({ ...firstImport, error_row_count: 0, entities: [giftsGroup] });
+    }),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+  );
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+  });
+  await user.click(await screen.findByRole('button', { name: /Gifts/ }));
+  await user.click(await screen.findByRole('button', { name: 'Type Standard' }));
+  await user.click(screen.getByRole('button', { name: 'Manage types' }));
+  const readsBeforeClose = importReads;
+
+  // act
+  await user.click(screen.getByRole('button', { name: 'Back to creation form' }));
+
+  // assert
+  await waitFor(() => {
+    expect(importReads).toBeGreaterThan(readsBeforeClose);
+  });
+});
+
+test('shows every chosen parameter of a creation in the group list', async () => {
+  // arrange
+  const cardGroup = {
+    kind: 'MONEY_ACCOUNT',
+    name: 'Backup',
+    currency: 'USD',
+    row_count: 418,
+    issue: null,
+    candidate_ids: [],
+    decisions: [
+      {
+        kind: 'MONEY_ACCOUNT',
+        name: 'Backup',
+        currency: 'USD',
+        action: 'CREATE',
+        new_entity: { name: 'Business account', currency: 'USD', classification_id: null },
+      },
+    ],
+  } satisfies components['schemas']['ImportEntityGroup'];
+  server.use(
+    http.get(`${importUrl}/current`, () =>
+      HttpResponse.json({ ...firstImport, error_row_count: 0, entities: [cardGroup, giftsGroup] }),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+  );
+
+  // act
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+  });
+
+  // assert
+  expect(await screen.findByText('USD · Standard')).toBeVisible();
+  expect(screen.getByText('Business account')).toBeVisible();
+  expect(screen.getByText('Standard · Personal')).toBeVisible();
 });
 
 test('shows the fields the backend rejected when a decision is saved', async () => {

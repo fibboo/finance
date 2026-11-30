@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState, type SubmitEvent } from 'react';
-import { useForm } from 'react-hook-form';
+import { useState, type ReactNode, type SubmitEvent } from 'react';
+import { useForm, useWatch, type UseFormRegisterReturn } from 'react-hook-form';
 
 import { EntityPicker, type EntityPickerItem } from '@/components/entity-picker/entity-picker';
 import { SelectField } from '@/components/select-field/select-field';
@@ -24,6 +24,13 @@ export type ImportEntityOption = EntityPickerItem &
   }>;
 
 type Classification = components['schemas']['Classification'];
+
+export type ImportTypeChoice = Readonly<{
+  kind: Extract<ImportGroup['kind'], 'MONEY_ACCOUNT' | 'CATEGORY'>;
+  selectedId: string;
+  registration: UseFormRegisterReturn;
+  onChoose: (id: string) => void;
+}>;
 type DictionaryItem = components['schemas']['DictionaryItem'];
 
 type EntityDecisionProps = Readonly<{
@@ -32,6 +39,7 @@ type EntityDecisionProps = Readonly<{
   classifications: readonly Classification[];
   purposes: readonly DictionaryItem[];
   isSaving: boolean;
+  renderTypeChoice: (choice: ImportTypeChoice) => ReactNode;
   onSave: (decision: Decision) => void;
 }>;
 
@@ -41,6 +49,7 @@ export function EntityDecision({
   classifications,
   purposes,
   isSaving,
+  renderTypeChoice,
   onSave,
 }: EntityDecisionProps) {
   const decision = group.decisions[0];
@@ -50,7 +59,9 @@ export function EntityDecision({
   const creation = decision?.new_entity;
   const startingClassification = classifications.find(({ is_default }) => is_default)?.id ?? '';
   const {
+    control,
     register,
+    setValue,
     handleSubmit,
     formState: { errors },
   } = useForm<EntityCreationInput, unknown, EntityCreation>({
@@ -64,11 +75,8 @@ export function EntityDecision({
       category_purpose: creation?.category_purpose ?? 'PERSONAL',
     },
   });
+  const selectedType = useWatch({ control, name: 'classification_id' });
   const candidates = options.filter(({ id }) => group.candidate_ids.includes(id));
-  const choices = [
-    { value: '', label: 'Default' },
-    ...classifications.map(({ id, name }) => ({ value: id, label: name })),
-  ];
 
   function selectExisting(id: string) {
     if (isSaving) {
@@ -212,20 +220,21 @@ export function EntityDecision({
                 <input value={group.currency ?? ''} readOnly />
               </label>
             )}
-            {(group.kind === 'MONEY_ACCOUNT' || group.kind === 'CATEGORY') && (
-              <SelectField
-                label="Type"
-                registration={register('classification_id', {
-                  onChange: () => {
-                    if (decision?.action === 'CREATE') {
-                      submitCreation();
-                    }
-                  },
-                })}
-                options={choices}
-                error={errors.classification_id?.message}
-              />
-            )}
+            {(group.kind === 'MONEY_ACCOUNT' || group.kind === 'CATEGORY') &&
+              renderTypeChoice({
+                kind: group.kind,
+                selectedId: selectedType === '' ? startingClassification : selectedType,
+                registration: register('classification_id'),
+                onChoose: (id) => {
+                  if (isSaving) {
+                    return;
+                  }
+                  setValue('classification_id', id, { shouldDirty: true });
+                  if (decision?.action === 'CREATE') {
+                    submitCreation();
+                  }
+                },
+              })}
             {group.kind === 'CATEGORY' && (
               <SelectField
                 label="Purpose"

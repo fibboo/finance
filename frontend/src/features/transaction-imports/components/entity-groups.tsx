@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import type { components } from '@/lib/api-schema';
 
@@ -8,7 +8,7 @@ import {
   type ImportGroup,
 } from '../api/import-decisions';
 import { BlankAssignment } from './blank-assignment';
-import { EntityDecision, type ImportEntityOption } from './entity-decision';
+import { EntityDecision, type ImportEntityOption, type ImportTypeChoice } from './entity-decision';
 import styles from './entity-groups.module.css';
 import controls from './import-controls.module.css';
 import { ImportIcon } from './import-icon';
@@ -25,15 +25,53 @@ export type ImportMatchChoices = Readonly<{
   purposes: readonly DictionaryItem[];
 }>;
 
+function readDecisionNote({
+  group,
+  decision,
+  choices,
+  classifications,
+}: Readonly<{
+  group: ImportGroup;
+  decision: Decision;
+  choices: ImportMatchChoices;
+  classifications: readonly Classification[];
+}>): string {
+  const creation = decision.new_entity;
+  if (decision.action !== 'CREATE' || creation === undefined || creation === null) {
+    const existingNote = choices.options.find(({ id }) => id === decision.entity_id)?.note ?? '';
+    return existingNote;
+  }
+
+  const typeName = classifications.find(({ id, is_default }) =>
+    creation.classification_id == null ? is_default : id === creation.classification_id,
+  )?.name;
+  const purpose = choices.purposes.find(({ key }) => key === creation.category_purpose)?.label;
+  const details = [
+    group.kind === 'MONEY_ACCOUNT' ? group.currency : null,
+    group.kind === 'MONEY_ACCOUNT' || group.kind === 'CATEGORY' ? typeName : null,
+    group.kind === 'CATEGORY' ? purpose : null,
+  ];
+  const note = details.filter((detail) => detail != null).join(' · ');
+  return note;
+}
+
 type EntityGroupsProps = Readonly<{
   importId: string;
   groups: readonly ImportGroup[];
   choices: ImportMatchChoices;
   isSaving: boolean;
+  renderTypeChoice: (choice: ImportTypeChoice) => ReactNode;
   onSave: (change: Readonly<{ group: ImportGroup; decisions: readonly Decision[] }>) => void;
 }>;
 
-export function EntityGroups({ importId, groups, choices, isSaving, onSave }: EntityGroupsProps) {
+export function EntityGroups({
+  importId,
+  groups,
+  choices,
+  isSaving,
+  renderTypeChoice,
+  onSave,
+}: EntityGroupsProps) {
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   return (
@@ -74,6 +112,15 @@ export function EntityGroups({ importId, groups, choices, isSaving, onSave }: En
                       existingName ??
                       group.name ??
                       'No location');
+                const decisionNote =
+                  firstDecision === undefined || group.decisions.length > 1
+                    ? ''
+                    : readDecisionNote({
+                        group,
+                        decision: firstDecision,
+                        choices,
+                        classifications,
+                      });
                 const name =
                   group.name ?? (group.currency !== null ? `Blank · ${group.currency}` : 'Blank');
                 return (
@@ -117,7 +164,12 @@ export function EntityGroups({ importId, groups, choices, isSaving, onSave }: En
                           >
                             {firstDecision.action === 'CREATE' ? 'Create' : 'Use'}
                           </span>
-                          <span className={styles['decisionName']}>{decisionName}</span>
+                          <span className={styles['decisionText']}>
+                            <span className={styles['decisionName']}>{decisionName}</span>
+                            {decisionNote !== '' && (
+                              <span className={styles['decisionNote']}>{decisionNote}</span>
+                            )}
+                          </span>
                         </span>
                       )}
                       <span className={styles['chevron']}>
@@ -144,6 +196,7 @@ export function EntityGroups({ importId, groups, choices, isSaving, onSave }: En
                             classifications={classifications}
                             purposes={choices.purposes}
                             isSaving={isSaving}
+                            renderTypeChoice={renderTypeChoice}
                             onSave={(decision) => {
                               onSave({ group, decisions: [decision] });
                             }}
