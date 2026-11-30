@@ -9,8 +9,8 @@ type MatchSummaryProps = Readonly<{
   isSaving: boolean;
   onBack: () => void;
   onPreview: () => void;
-  onShowNames: () => void;
-  onShowDuplicates: () => void;
+  onShowNames: (() => void) | undefined;
+  onShowDuplicates: (() => void) | undefined;
   onShowErrorRows: () => void;
 }>;
 
@@ -39,22 +39,22 @@ export function MatchSummary({
       <ul className={styles['counts']}>
         <li data-unresolved={unresolved > 0}>
           <ImportIcon icon={unresolved > 0 ? 'warning' : 'check'} />
-          {unresolved > 0 ? (
+          {unresolved > 0 && onShowNames !== undefined ? (
             <button type="button" className={styles['link']} onClick={onShowNames}>
               {unresolved} {unresolved === 1 ? 'name' : 'names'} to decide
             </button>
           ) : (
-            '0 names to decide'
+            `${String(unresolved)} ${unresolved === 1 ? 'name' : 'names'} to decide`
           )}
         </li>
         <li data-unresolved={duplicates > 0}>
           <ImportIcon icon={duplicates > 0 ? 'warning' : 'check'} />
-          {duplicates > 0 ? (
+          {duplicates > 0 && onShowDuplicates !== undefined ? (
             <button type="button" className={styles['link']} onClick={onShowDuplicates}>
               {duplicates} {duplicates === 1 ? 'duplicate' : 'duplicates'} to decide
             </button>
           ) : (
-            '0 duplicates to decide'
+            `${String(duplicates)} ${duplicates === 1 ? 'duplicate' : 'duplicates'} to decide`
           )}
         </li>
         {errorRows > 0 && (

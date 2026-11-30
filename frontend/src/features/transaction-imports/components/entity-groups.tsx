@@ -138,7 +138,7 @@ export function EntityGroups({
                   group.name ?? (group.currency !== null ? `Blank · ${group.currency}` : 'Blank');
                 return (
                   <li
-                    id={readGroupElementId(groups.indexOf(group))}
+                    id={readGroupElementId(group)}
                     className={styles['group']}
                     data-open={isOpen}
                     key={key}

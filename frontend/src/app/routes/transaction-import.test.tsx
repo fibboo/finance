@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { Component } from '@/app/routes/transaction-import';
 import { startSession } from '@/features/auth/api/session';
@@ -973,6 +973,57 @@ test('opens the first name to decide from the summary', async () => {
   expect(screen.getByRole('button', { name: /Gifts/ })).toHaveAttribute('aria-expanded', 'false');
 });
 
+test('scrolls to the duplicates from the summary', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+  server.use(
+    http.get(`${importUrl}/current`, () =>
+      HttpResponse.json({
+        ...firstImport,
+        error_row_count: 0,
+        file_error_row_count: 0,
+        duplicate_row_count: 1,
+        undecided_duplicate_count: 1,
+        entities: [giftsGroup],
+      }),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get(`${importUrl}/${firstImport.id}/rows`, () =>
+      HttpResponse.json({
+        page: 1,
+        pages: 1,
+        items: [{ ...firstRow, errors: [], duplicate_transaction_id: existingTransactionId }],
+      }),
+    ),
+    http.get(
+      `http://localhost/api/accounting/transactions/${existingTransactionId}`,
+      () => new HttpResponse(null, { status: 404 }),
+    ),
+  );
+  render(<Component />, {
+    initialEntries: [`/import?import=${firstImport.id}&step=match`],
+  });
+
+  // act
+  await user.click(await screen.findByRole('button', { name: '1 duplicate to decide' }));
+
+  // assert
+  expect(
+    scroll.mock.contexts.some(
+      (element) => element instanceof Element && element.id === 'import-duplicates',
+    ),
+  ).toBe(true);
+});
+
 test('opens the File rows with errors from the summary', async () => {
   // arrange
   const user = userEvent.setup();
@@ -1007,6 +1058,7 @@ test('opens the File rows with errors from the summary', async () => {
 
   // assert
   expect(await screen.findByRole('checkbox', { name: 'Only rows with errors' })).toBeChecked();
+  expect(await screen.findByText('Main account → Groceries')).toBeVisible();
 });
 
 test('shows every chosen parameter of a creation in the group list', async () => {

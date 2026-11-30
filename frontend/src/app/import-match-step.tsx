@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { LoadError } from '@/components/load-error/load-error';
 import { classificationQueries } from '@/features/accounts/api/classification-queries';
@@ -99,12 +100,17 @@ export function ImportMatchStep({
   }
 
   function showFirstNameToDecide() {
-    const index = entities.findIndex(({ issue }) => issue !== null);
-    const group = entities[index];
-    if (group !== undefined) {
-      setOpenGroup(readGroupKey(group));
-      document.getElementById(readGroupElementId(index))?.scrollIntoView({ behavior: 'smooth' });
+    const group = choices.kinds
+      .flatMap(({ key }) => entities.filter((entity) => entity.kind === key))
+      .find(({ issue }) => issue !== null);
+    if (group === undefined || document.getElementById(readGroupElementId(group)) === null) {
+      return;
     }
+
+    flushSync(() => {
+      setOpenGroup(readGroupKey(group));
+    });
+    document.getElementById(readGroupElementId(group))?.scrollIntoView({ behavior: 'smooth' });
   }
 
   function saveEntity({
@@ -159,10 +165,16 @@ export function ImportMatchStep({
           isSaving={commit.isPending}
           onBack={onBack}
           onPreview={onPreview}
-          onShowNames={showFirstNameToDecide}
-          onShowDuplicates={() => {
-            document.getElementById(DUPLICATES_ELEMENT_ID)?.scrollIntoView({ behavior: 'smooth' });
-          }}
+          onShowNames={catalogsLoaded ? showFirstNameToDecide : undefined}
+          onShowDuplicates={
+            duplicates !== undefined && duplicates.length > 0
+              ? () => {
+                  document
+                    .getElementById(DUPLICATES_ELEMENT_ID)
+                    ?.scrollIntoView({ behavior: 'smooth' });
+                }
+              : undefined
+          }
           onShowErrorRows={onShowErrorRows}
         />
         {rejectedFields !== '' && (
