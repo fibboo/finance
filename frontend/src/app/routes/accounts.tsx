@@ -205,42 +205,44 @@ export function Component() {
                 storeIsDeletedShown({ page: 'accounts', isDeletedShown: nextIsDeletedShown });
               }}
             />
-            {isNothingMatched ? (
-              <NoMatchingEntries
-                entityNames="accounts"
-                isFiltered={hasTypeFilter}
-                onClear={() => {
-                  searchField.focusAfterClear();
-                  setSearchParams(
-                    writeClassificationFilter({
-                      searchParams: writeCatalogSearch({
-                        searchParams: listSearchParams,
-                        search: '',
+            <div className={styles['accountRows']}>
+              {isNothingMatched ? (
+                <NoMatchingEntries
+                  entityNames="accounts"
+                  isFiltered={hasTypeFilter}
+                  onClear={() => {
+                    searchField.focusAfterClear();
+                    setSearchParams(
+                      writeClassificationFilter({
+                        searchParams: writeCatalogSearch({
+                          searchParams: listSearchParams,
+                          search: '',
+                        }),
+                        param: 'account_type',
+                        classificationIds: [],
                       }),
-                      param: 'account_type',
-                      classificationIds: [],
-                    }),
-                    { replace: true },
-                  );
-                }}
-              />
-            ) : hasNoDeletedAccounts ? (
-              <NoEntries
-                iconPath={ACCOUNTS_ICON_PATH}
-                title="No deleted accounts"
-                text="Accounts you delete show up here."
-              />
-            ) : (
-              <AccountGroups
-                accounts={accountPage?.items}
-                classifications={classifications}
-                topAccountId={topAccountId}
-                baseCurrency={baseCurrency}
-                currencyMinorUnitsLoad={currencyMinorUnitsLoad}
-                listSearchParams={listSearchParams}
-                isParamIgnored={isWideDesktop && chosenAccount === undefined}
-              />
-            )}
+                      { replace: true },
+                    );
+                  }}
+                />
+              ) : hasNoDeletedAccounts ? (
+                <NoEntries
+                  iconPath={ACCOUNTS_ICON_PATH}
+                  title="No deleted accounts"
+                  text="Accounts you delete show up here."
+                />
+              ) : (
+                <AccountGroups
+                  accounts={accountPage?.items}
+                  classifications={classifications}
+                  topAccountId={topAccountId}
+                  baseCurrency={baseCurrency}
+                  currencyMinorUnitsLoad={currencyMinorUnitsLoad}
+                  listSearchParams={listSearchParams}
+                  isParamIgnored={isWideDesktop && chosenAccount === undefined}
+                />
+              )}
+            </div>
           </div>
           {isWideDesktop ? (
             (shownAccount !== undefined || accountPage === undefined) && (
