@@ -1,5 +1,6 @@
-import { createBrowserRouter, redirect, type RouteObject } from 'react-router';
+import { createBrowserRouter, type RouteObject } from 'react-router';
 
+import { redirectToImport } from '@/app/import-redirect';
 import { RootErrorBoundary } from '@/app/root-error-boundary';
 import { BootScreen } from '@/components/boot-screen/boot-screen';
 import { restoreSession } from '@/features/auth/api/session';
@@ -135,7 +136,8 @@ const routes: RouteObject[] = [
                   },
                   {
                     path: 'transactions/import',
-                    loader: ({ request }) => redirect(`/import${new URL(request.url).search}`),
+                    ErrorBoundary: RootErrorBoundary,
+                    loader: redirectToImport,
                   },
                   {
                     path: 'import',
