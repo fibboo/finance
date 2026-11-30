@@ -1,0 +1,71 @@
+.editor,
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.modes {
+  display: flex;
+  border-radius: var(--radius-control);
+  background: var(--color-bone);
+  padding: var(--space-0-5);
+}
+
+.modes button,
+.candidate {
+  min-height: var(--size-touch);
+  border-radius: var(--radius-control);
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.modes button {
+  flex: 1;
+  color: var(--color-muted);
+  background: transparent;
+}
+
+.modes button[aria-pressed='true'],
+.candidate {
+  background: var(--color-panel);
+  color: var(--color-ink);
+}
+
+.candidate {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+  align-items: center;
+  padding-inline: var(--space-3);
+}
+
+.candidate[aria-pressed='true'] {
+  background: var(--color-selected);
+}
+
+.readOnlyField {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--font-size-md);
+  color: var(--color-muted);
+}
+
+.readOnlyField input {
+  width: 100%;
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-control);
+  min-height: var(--size-touch);
+  padding: 0 var(--space-3);
+  background: var(--color-panel);
+  color: var(--color-ink);
+  font: inherit;
+}

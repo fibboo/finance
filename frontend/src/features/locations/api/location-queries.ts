@@ -2,6 +2,7 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { apiClient, readData } from '@/lib/api-client';
 import type { components, operations } from '@/lib/api-schema';
+import { readAllPages } from '@/lib/read-all-pages';
 
 type Location = components['schemas']['Location'];
 type LocationPage = components['schemas']['Page_Location_'];
@@ -35,6 +36,13 @@ export const locationQueries = {
     return queryOptions({
       queryKey: [...LOCATIONS_KEY, 'list', query],
       queryFn: () => fetchLocations(query),
+    });
+  },
+  allPages(query: Readonly<Omit<LocationListQuery, 'page' | 'size'>>) {
+    return queryOptions({
+      queryKey: [...LOCATIONS_KEY, 'all-pages', query],
+      queryFn: () =>
+        readAllPages((page) => fetchLocations({ ...query, page, size: LOCATION_PAGE_SIZE })),
     });
   },
   detail(locationId: string) {

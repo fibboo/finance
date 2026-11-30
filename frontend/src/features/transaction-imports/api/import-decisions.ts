@@ -1,0 +1,25 @@
+import type { components } from '@/lib/api-schema';
+
+export type ImportGroup = components['schemas']['ImportEntityGroup'];
+export type EntityDecision = components['schemas']['ImportEntityDecision'];
+export type DuplicateDecision = components['schemas']['ImportDuplicateDecision'];
+export type ImportRow = components['schemas']['TransactionImportRow'];
+export type ImportDecisions = components['schemas']['ImportDecisionsRequest'];
+
+export function readGroupKey(group: Readonly<ImportGroup>): string {
+  const key = JSON.stringify([group.kind, group.name, group.currency]);
+  return key;
+}
+
+export function readDuplicateDecision({
+  row,
+  isKept,
+}: Readonly<{ row: ImportRow; isKept: boolean }>): DuplicateDecision {
+  const decision = {
+    row_number: row.row_number,
+    is_kept: isKept,
+    duplicate_transaction_id: row.duplicate_transaction_id ?? null,
+    duplicate_row_number: row.duplicate_row_number ?? null,
+  };
+  return decision;
+}

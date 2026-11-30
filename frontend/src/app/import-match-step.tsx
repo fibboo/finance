@@ -1,0 +1,201 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
+
+import { LoadError } from '@/components/load-error/load-error';
+import {
+  readDuplicateDecision,
+  readGroupKey,
+  type DuplicateDecision,
+  type EntityDecision,
+  type ImportGroup,
+  type ImportDecisions,
+  type ImportRow,
+} from '@/features/transaction-imports/api/import-decisions';
+import { transactionImportMutations } from '@/features/transaction-imports/api/transaction-import-mutations';
+import { transactionImportQueries } from '@/features/transaction-imports/api/transaction-import-queries';
+import { DuplicateRows } from '@/features/transaction-imports/components/duplicate-rows';
+import { EntityGroups } from '@/features/transaction-imports/components/entity-groups';
+import { MatchSummary } from '@/features/transaction-imports/components/match-summary';
+import { ApiError } from '@/lib/api-error';
+import type { components } from '@/lib/api-schema';
+import { toDateText } from '@/lib/format-date';
+
+import { ImportTransactionMatch } from '@/app/import-transaction-match';
+import styles from '@/app/routes/transaction-import.module.css';
+import { useImportMatchChoices } from '@/app/use-import-match-choices';
+
+type ImportMatchStepProps = Readonly<{
+  transactionImport: components['schemas']['TransactionImport'];
+  dictionaries: components['schemas']['AccountingDictionaries'];
+  onBack: () => void;
+  onPreview: () => void;
+}>;
+
+export function ImportMatchStep({
+  transactionImport,
+  dictionaries,
+  onBack,
+  onPreview,
+}: ImportMatchStepProps) {
+  const { id, entities, duplicate_row_count } = transactionImport;
+  const { choices, accounts, locations } = useImportMatchChoices(dictionaries);
+  const duplicatesQuery = useQuery({
+    ...transactionImportQueries.duplicates(id),
+    enabled: duplicate_row_count > 0,
+  });
+  const duplicates = duplicate_row_count === 0 ? [] : duplicatesQuery.data;
+  const fileRows = useQuery({
+    ...transactionImportQueries.allRows(id),
+    enabled: duplicates?.some((row) => row.duplicate_row_number != null) === true,
+  });
+  const commit = useMutation(transactionImportMutations.decisions(id));
+  const isCommitPending = useRef(false);
+  const isSaving =
+    commit.isPending || duplicates === undefined || transactionImport.status !== 'REVIEW';
+  const rejectedFields =
+    commit.error instanceof ApiError
+      ? commit.error.fieldErrors.map(({ message }) => message).join(' ')
+      : '';
+  const catalogsLoaded = accounts.data !== undefined && locations.data !== undefined;
+  const catalogsFailed =
+    (accounts.isError && accounts.data === undefined) ||
+    (locations.isError && locations.data === undefined);
+  const catalogIsPending = accounts.isPending || locations.isPending;
+
+  function saveDecisions(decisions: ImportDecisions) {
+    isCommitPending.current = true;
+    commit.mutate(decisions, {
+      onSettled() {
+        isCommitPending.current = false;
+      },
+    });
+  }
+
+  function saveEntity({
+    group,
+    decisions,
+  }: Readonly<{ group: ImportGroup; decisions: readonly EntityDecision[] }>) {
+    if (isSaving || isCommitPending.current) {
+      return;
+    }
+    const groupKey = readGroupKey(group);
+    const nextEntities = entities.flatMap((current) =>
+      readGroupKey(current) === groupKey ? decisions : current.decisions,
+    );
+    const savedDuplicates = duplicates.flatMap((row) =>
+      row.is_kept == null ? [] : [readDuplicateDecision({ row, isKept: row.is_kept })],
+    );
+    saveDecisions({ entities: nextEntities, duplicates: savedDuplicates });
+  }
+
+  function saveDuplicates({
+    rows,
+    isKept,
+  }: Readonly<{ rows: readonly ImportRow[]; isKept: boolean }>) {
+    if (isSaving || isCommitPending.current) {
+      return;
+    }
+    const selections = new Set(rows.map(({ row_number }) => row_number));
+    const nextDuplicates: DuplicateDecision[] = duplicates.flatMap((row) => {
+      const choice = selections.has(row.row_number) ? isKept : row.is_kept;
+      return choice == null ? [] : [readDuplicateDecision({ row, isKept: choice })];
+    });
+    saveDecisions({
+      entities: entities.flatMap((group) => group.decisions),
+      duplicates: nextDuplicates,
+    });
+  }
+
+  function renderMatch(row: ImportRow) {
+    if (row.duplicate_transaction_id != null) {
+      return <ImportTransactionMatch id={row.duplicate_transaction_id} />;
+    }
+
+    const matching = fileRows.data?.find(
+      ({ row_number }) => row_number === row.duplicate_row_number,
+    );
+    return (
+      <>
+        <span>File row {row.duplicate_row_number}</span>
+        {matching !== undefined && (
+          <>
+            <strong>
+              {[matching.from_name, matching.to_name].filter((name) => name !== null).join(' → ')}
+            </strong>
+            <span>
+              {[
+                matching.transaction_date === null ? null : toDateText(matching.transaction_date),
+                matching.amount,
+                matching.currency,
+              ]
+                .filter((value) => value !== null)
+                .join(' ')}
+            </span>
+          </>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div className={styles['split']}>
+      <div className={styles['side']}>
+        <MatchSummary
+          transactionImport={transactionImport}
+          isSaving={commit.isPending}
+          onBack={onBack}
+          onPreview={onPreview}
+        />
+        {rejectedFields !== '' && (
+          <p role="alert" className={styles['saveError']}>
+            The decision was not saved: {rejectedFields}
+          </p>
+        )}
+      </div>
+      <div className={styles['main']}>
+        {catalogIsPending && <p role="status">Loading entries…</p>}
+        {catalogsFailed && (
+          <LoadError
+            message="The matching entries could not be loaded."
+            onRetry={() => {
+              if (accounts.isError) {
+                void accounts.refetch();
+              }
+              if (locations.isError) {
+                void locations.refetch();
+              }
+            }}
+          />
+        )}
+        {catalogsLoaded && (
+          <EntityGroups
+            importId={id}
+            groups={entities}
+            choices={choices}
+            isSaving={isSaving}
+            onSave={saveEntity}
+          />
+        )}
+        {duplicate_row_count > 0 && duplicatesQuery.isPending && (
+          <p role="status">Loading duplicates…</p>
+        )}
+        {duplicatesQuery.isError && duplicates === undefined && (
+          <LoadError
+            message="The possible duplicates could not be loaded."
+            onRetry={() => {
+              void duplicatesQuery.refetch();
+            }}
+          />
+        )}
+        {duplicates !== undefined && (
+          <DuplicateRows
+            rows={duplicates}
+            isSaving={isSaving}
+            onDecide={saveDuplicates}
+            renderMatch={renderMatch}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
