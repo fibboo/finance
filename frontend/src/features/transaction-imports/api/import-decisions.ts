@@ -9,7 +9,7 @@ export type ImportDecisions = components['schemas']['ImportDecisionsRequest'];
 export const DUPLICATES_ELEMENT_ID = 'import-duplicates';
 
 export function readGroupElementId(group: Readonly<ImportGroup>): string {
-  const elementId = `import-group-${readGroupKey(group)}`;
+  const elementId = `import-group-${encodeURIComponent(readGroupKey(group))}`;
   return elementId;
 }
 

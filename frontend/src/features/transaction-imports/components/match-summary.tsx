@@ -60,7 +60,12 @@ export function MatchSummary({
         {errorRows > 0 && (
           <li data-unresolved>
             <ImportIcon icon="warning" />
-            <button type="button" className={styles['link']} onClick={onShowErrorRows}>
+            <button
+              type="button"
+              className={styles['link']}
+              disabled={isSaving}
+              onClick={onShowErrorRows}
+            >
               {errorRows} {errorRows === 1 ? 'row' : 'rows'} with errors, such as a transfer whose
               two sides got the same account
             </button>

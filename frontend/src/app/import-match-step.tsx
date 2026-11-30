@@ -85,6 +85,9 @@ export function ImportMatchStep({
       ? commit.error.fieldErrors.map(({ message }) => message).join(' ')
       : '';
   const catalogsLoaded = accounts.data !== undefined && locations.data !== undefined;
+  const firstGroupToDecide = choices.kinds
+    .flatMap(({ key }) => entities.filter((entity) => entity.kind === key))
+    .find(({ issue }) => issue !== null);
   const catalogsFailed =
     (accounts.isError && accounts.data === undefined) ||
     (locations.isError && locations.data === undefined);
@@ -99,18 +102,19 @@ export function ImportMatchStep({
     });
   }
 
-  function showFirstNameToDecide() {
-    const group = choices.kinds
-      .flatMap(({ key }) => entities.filter((entity) => entity.kind === key))
-      .find(({ issue }) => issue !== null);
-    if (group === undefined || document.getElementById(readGroupElementId(group)) === null) {
-      return;
-    }
-
+  function showFirstNameToDecide(group: ImportGroup) {
     flushSync(() => {
       setOpenGroup(readGroupKey(group));
     });
-    document.getElementById(readGroupElementId(group))?.scrollIntoView({ behavior: 'smooth' });
+    const element = document.getElementById(readGroupElementId(group));
+    element?.scrollIntoView({ behavior: 'smooth' });
+    element?.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  function showDuplicates() {
+    const element = document.getElementById(DUPLICATES_ELEMENT_ID);
+    element?.scrollIntoView({ behavior: 'smooth' });
+    element?.querySelector('h2')?.focus({ preventScroll: true });
   }
 
   function saveEntity({
@@ -165,15 +169,15 @@ export function ImportMatchStep({
           isSaving={commit.isPending}
           onBack={onBack}
           onPreview={onPreview}
-          onShowNames={catalogsLoaded ? showFirstNameToDecide : undefined}
-          onShowDuplicates={
-            duplicates !== undefined && duplicates.length > 0
+          onShowNames={
+            catalogsLoaded && firstGroupToDecide !== undefined
               ? () => {
-                  document
-                    .getElementById(DUPLICATES_ELEMENT_ID)
-                    ?.scrollIntoView({ behavior: 'smooth' });
+                  showFirstNameToDecide(firstGroupToDecide);
                 }
               : undefined
+          }
+          onShowDuplicates={
+            duplicates !== undefined && duplicates.length > 0 ? showDuplicates : undefined
           }
           onShowErrorRows={onShowErrorRows}
         />
