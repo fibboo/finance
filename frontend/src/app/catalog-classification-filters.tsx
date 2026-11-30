@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { useId } from 'react';
+import { type Ref, useId, useRef } from 'react';
 
 import catalogStyles from '@/components/catalog-list/catalog-filters.module.css';
-import { DeletedFilter } from '@/components/catalog-list/catalog-filters';
+import { DeletedFilterSwitch } from '@/components/catalog-list/deleted-filter-switch';
 import { LoadError } from '@/components/load-error/load-error';
 import { Skeleton } from '@/components/skeleton/skeleton';
 import type { CategoryPurposeOption } from '@/features/accounts/api/category-purpose-filter';
@@ -25,6 +25,7 @@ type CatalogClassificationFiltersProps = Readonly<{
   chosenIds: readonly string[];
   total: number | undefined;
   isOpen: boolean;
+  triggerRef: Ref<HTMLButtonElement>;
   onOpenChange: (isOpen: boolean) => void;
   onChoose: (ids: readonly string[]) => void;
   onClear: () => void;
@@ -64,6 +65,7 @@ export function CatalogClassificationFilters({
   chosenIds,
   total,
   isOpen,
+  triggerRef,
   onOpenChange,
   onChoose,
   onClear,
@@ -72,6 +74,7 @@ export function CatalogClassificationFilters({
   purpose,
 }: CatalogClassificationFiltersProps) {
   const purposeName = useId();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const classifications = useQuery(classificationQueries.list(kind));
   const count =
     chosenIds.length + (purpose?.selected === undefined ? 0 : 1) + Number(isDeletedShown);
@@ -81,7 +84,7 @@ export function CatalogClassificationFilters({
   const entityNames = isMoneyAccount ? 'accounts' : 'categories';
 
   return (
-    <FilterPanel count={count} isOpen={isOpen} onOpenChange={onOpenChange}>
+    <FilterPanel count={count} isOpen={isOpen} triggerRef={triggerRef} onOpenChange={onOpenChange}>
       {(close) => (
         <>
           <div className={filtersPanelStyles['header']} data-sheet-drag-area>
@@ -90,13 +93,17 @@ export function CatalogClassificationFilters({
               type="button"
               className={`${filtersPanelStyles['reset'] ?? ''} ${styles['clear'] ?? ''}`}
               disabled={count === 0}
-              onClick={onClear}
+              onClick={() => {
+                closeButtonRef.current?.focus();
+                onClear();
+              }}
             >
               Clear
             </button>
             <button
               type="button"
               className={filtersPanelStyles['close']}
+              ref={closeButtonRef}
               aria-label="Close filters"
               onClick={close}
             >
@@ -165,7 +172,11 @@ export function CatalogClassificationFilters({
                 <ClassificationSettings kind={kind} backLabel="Back to filters" />
               </div>
             </div>
-            <DeletedFilter isShown={isDeletedShown} onChange={onDeletedShownChange} />
+            <DeletedFilterSwitch
+              isInPanel
+              isShown={isDeletedShown}
+              onChange={onDeletedShownChange}
+            />
           </div>
           <button
             type="button"

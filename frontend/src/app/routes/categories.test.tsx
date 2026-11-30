@@ -269,9 +269,11 @@ test('requests every checked type and only the deleted categories with Deleted o
 
   // act
   const panel = screen.getByRole('dialog', { name: 'Filters' });
-  await user.click(within(panel).getByRole('button', { name: 'Clear' }));
+  within(panel).getByRole('button', { name: 'Clear' }).focus();
+  await user.keyboard('{Enter}');
 
   // assert
+  expect(within(panel).getByRole('button', { name: 'Close filters' })).toHaveFocus();
   expect(within(panel).getByRole('switch', { name: 'Deleted' })).not.toBeChecked();
   expect(await screen.findByRole('link', { name: 'Groceries' })).toBeInTheDocument();
   expect(localStorage.getItem('deleted-only:categories')).toBe('off');

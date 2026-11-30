@@ -1574,9 +1574,11 @@ test('lists only the deleted accounts struck through with Deleted on, keeps the 
   expect(screen.getByRole('button', { name: 'Edit filters: Deleted' })).toBeInTheDocument();
 
   // act
-  await user.click(screen.getByRole('button', { name: 'Clear' }));
+  screen.getByRole('button', { name: 'Clear' }).focus();
+  await user.keyboard('{Enter}');
 
   // assert
+  expect(filters).toHaveFocus();
   expect(await screen.findByRole('link', { name: 'Wallet' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Edit filters: Deleted' })).not.toBeInTheDocument();
   expect(localStorage.getItem('deleted-only:accounts')).toBe('off');

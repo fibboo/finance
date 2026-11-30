@@ -3,6 +3,7 @@ import { useId, type ReactNode } from 'react';
 import { Skeleton } from '@/components/skeleton/skeleton';
 
 import styles from './catalog-filters.module.css';
+import { DeletedFilterSwitch } from './deleted-filter-switch';
 
 type CatalogSegment<Key extends string> =
   | Readonly<{ kind: 'pending' }>
@@ -89,28 +90,8 @@ export function CatalogFilters<Key extends string>({
         </fieldset>
       )}
       {onDeletedShownChange !== undefined && (
-        <DeletedFilter isShown={isDeletedShown ?? false} onChange={onDeletedShownChange} />
+        <DeletedFilterSwitch isShown={isDeletedShown ?? false} onChange={onDeletedShownChange} />
       )}
     </div>
-  );
-}
-
-export function DeletedFilter({
-  isShown,
-  onChange,
-}: Readonly<{ isShown: boolean; onChange: (isShown: boolean) => void }>) {
-  return (
-    <label className={styles['toggle']}>
-      <input
-        type="checkbox"
-        role="switch"
-        className={styles['switch']}
-        checked={isShown}
-        onChange={(event) => {
-          onChange(event.target.checked);
-        }}
-      />
-      Deleted
-    </label>
   );
 }

@@ -1,4 +1,12 @@
-import { type ReactNode, useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useOutsideClick } from '@/hooks/use-outside-click';
@@ -11,6 +19,7 @@ type FilterPanelProps = Readonly<{
   count: number;
   isOpen: boolean;
   isDisabled?: boolean;
+  triggerRef?: Ref<HTMLButtonElement> | undefined;
   onBeforeClose?: () => void;
   onOpenChange: (isOpen: boolean) => void;
   children: (close: () => void) => ReactNode;
@@ -20,6 +29,7 @@ export function FilterPanel({
   count,
   isOpen,
   isDisabled = false,
+  triggerRef,
   onBeforeClose,
   onOpenChange,
   children,
@@ -103,6 +113,7 @@ export function FilterPanel({
     <div className={styles['filterPanel']}>
       <button
         id={buttonId}
+        ref={triggerRef}
         type="button"
         className={count > 0 ? styles['activeButton'] : styles['button']}
         aria-label="Filters"

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import {
@@ -70,6 +70,7 @@ export function Component() {
   const isWideDesktop = useIsWideDesktop();
   const [isCreating, setIsCreating] = useState(false);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+  const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const listSearchParams = writeSelectedTransaction({ searchParams, transactionId: undefined });
   const search = readCatalogSearch(searchParams);
@@ -186,6 +187,7 @@ export function Component() {
             kind="MONEY_ACCOUNT"
             chosenIds={classificationIds}
             isOpen={isFiltersOpen}
+            triggerRef={filterTriggerRef}
             onOpenChange={setIsFiltersOpen}
             total={accountPage?.total}
             onChoose={selectClassifications}
@@ -218,6 +220,7 @@ export function Component() {
                       setIsFiltersOpen(true);
                     }}
                     onReset={() => {
+                      filterTriggerRef.current?.focus();
                       clearFilters(listSearchParams);
                     }}
                   />

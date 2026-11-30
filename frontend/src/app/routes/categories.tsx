@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 
 import {
@@ -89,6 +89,7 @@ export function Component() {
   const isDesktop = useIsDesktop();
   const [isCreating, setIsCreating] = useState(false);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+  const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const [focusedCategoryId, setFocusedCategoryId] = useState<string | undefined>(undefined);
   const [renamedNeighbourLinkId, setRenamedNeighbourLinkId] = useState<string | undefined>(
     undefined,
@@ -252,6 +253,7 @@ export function Component() {
             kind="EXPENSE_CATEGORY"
             chosenIds={classificationIds}
             isOpen={isFiltersOpen}
+            triggerRef={filterTriggerRef}
             onOpenChange={setIsFiltersOpen}
             total={categoryPage?.total}
             onChoose={chooseClassifications}
@@ -310,6 +312,7 @@ export function Component() {
                     setIsFiltersOpen(true);
                   }}
                   onReset={() => {
+                    filterTriggerRef.current?.focus();
                     clearFilters(listSearchParams);
                   }}
                 />
