@@ -943,9 +943,7 @@ async def _review_import(
     row_keys: dict[int, ImportTransactionKey] = {}
     for row in rows:
         key: DuplicateKey | None = _get_duplicate_key(row=row, matches=matches)
-        ledger_key: ImportTransactionKey | None = None
-        if key is not None and row.currency is not None:
-            ledger_key = _get_ledger_key(key=key, currency=row.currency)
+        ledger_key: ImportTransactionKey | None = None if key is None else _get_ledger_key(key=key, row=row)
 
         if ledger_key is not None:
             row_keys[row.row_number] = ledger_key
@@ -1041,17 +1039,20 @@ def _get_ledger_duplicates(
     return duplicates
 
 
-def _get_ledger_key(*, key: DuplicateKey, currency: CurrencyCode) -> ImportTransactionKey | None:
+def _get_ledger_key(*, key: DuplicateKey, row: TransactionImportRow) -> ImportTransactionKey | None:
     kind, day, from_identity, to_identity, amount = key
     from_id: UUID | None = from_identity if isinstance(from_identity, UUID) else None
     to_id: UUID | None = to_identity if isinstance(to_identity, UUID) else None
     is_from_known: bool = from_id is not None or kind == TransactionType.EXPENSE
     is_to_known: bool = to_id is not None or to_identity is None or kind == TransactionType.INCOME
     has_known_entity: bool = from_id is not None or to_id is not None
-    if not (is_from_known and is_to_known and has_known_entity):
+    if not (is_from_known and is_to_known and has_known_entity) or row.currency is None:
         return None
 
-    result = ImportTransactionKey(kind, day, from_id, to_id, amount, currency)
+    is_purchase: bool = kind == TransactionType.EXPENSE and from_id is None
+    compared_amount: Decimal = row.to_amount if is_purchase and row.to_amount is not None else amount
+    compared_currency: CurrencyCode = row.to_currency if is_purchase and row.to_currency is not None else row.currency
+    result = ImportTransactionKey(kind, day, from_id, to_id, compared_amount, compared_currency)
     return result
 
 

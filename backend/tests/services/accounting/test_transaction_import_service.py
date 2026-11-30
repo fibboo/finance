@@ -695,9 +695,18 @@ async def test_save_decisions_applies_a_duplicate_choice_only_to_its_target(
     assert imported.decisions["duplicates"] == ([decision.model_dump(mode="json")] if is_target else [])
 
 
-@pytest.mark.parametrize(("currency", "is_duplicate"), [("EUR", True), ("USD", False)])
-async def test_upload_matches_expenses_of_a_new_account_by_category_amount_and_currency(
-    db, db_transaction, import_user_id, currency, is_duplicate
+@pytest.mark.parametrize(
+    ("amounts", "is_duplicate"),
+    [
+        ("5,EUR,,", True),
+        ("5,USD,,", False),
+        # paid in USD from the file's spending account, bought for the EUR the ledger's category holds
+        ("0.06,USD,5,EUR", True),
+        ("5,EUR,0.06,USD", False),
+    ],
+)
+async def test_upload_matches_expenses_of_a_new_account_by_the_purchase_amount_and_currency(
+    db, db_transaction, import_user_id, amounts, is_duplicate
 ):
     # arrange
     card, food = await account_crud.create_batch(
@@ -737,8 +746,8 @@ async def test_upload_matches_expenses_of_a_new_account_by_category_amount_and_c
     # the spending account of the file is not in the ledger, so the import plans to create it
     content = (
         ",".join(IMPORT_COLUMN_HEADERS.values()) + "\n"
-        f"Expense,2025-03-01,Spending,Food,5,{currency},,,,,,\n"
-        f"Expense,2025-03-01,Spending,Food,5,{currency},,,,,,\n"
+        f"Expense,2025-03-01,Spending,Food,{amounts},,,,\n"
+        f"Expense,2025-03-01,Spending,Food,{amounts},,,,\n"
     ).encode()
 
     # act
