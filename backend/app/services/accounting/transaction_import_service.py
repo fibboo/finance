@@ -944,7 +944,6 @@ async def _review_import(
     for row in rows:
         key: DuplicateKey | None = _get_duplicate_key(row=row, matches=matches)
         ledger_key: ImportTransactionKey | None = None if key is None else _get_ledger_key(key=key, row=row)
-
         if ledger_key is not None:
             row_keys[row.row_number] = ledger_key
 
@@ -1050,8 +1049,9 @@ def _get_ledger_key(*, key: DuplicateKey, row: TransactionImportRow) -> ImportTr
         return None
 
     is_purchase: bool = kind == TransactionType.EXPENSE and from_id is None
-    compared_amount: Decimal = row.to_amount if is_purchase and row.to_amount is not None else amount
-    compared_currency: CurrencyCode = row.to_currency if is_purchase and row.to_currency is not None else row.currency
+    has_purchase: bool = is_purchase and row.to_amount is not None and row.to_currency is not None
+    compared_amount: Decimal = row.to_amount if has_purchase and row.to_amount is not None else amount
+    compared_currency: CurrencyCode = row.to_currency if has_purchase and row.to_currency is not None else row.currency
     result = ImportTransactionKey(kind, day, from_id, to_id, compared_amount, compared_currency)
     return result
 
