@@ -83,9 +83,13 @@ export function Component() {
   });
   const hasTypeFilter =
     classificationIds.length > 0 && classificationIds.length < (classifications?.length ?? 0);
-  const filterSummary = readCatalogFilterSummary({ classifications, chosenIds: classificationIds });
   const isStoredDeletedShown = useStoredIsDeletedShown('accounts');
   const isDeletedShown = readIsDeletedShown({ searchParams, isStoredDeletedShown });
+  const filterSummary = readCatalogFilterSummary({
+    classifications,
+    chosenIds: classificationIds,
+    isDeletedShown,
+  });
   const accountQuery = {
     size: ACCOUNT_PAGE_SIZE,
     kinds: [...MONEY_ACCOUNT_KINDS],
@@ -127,8 +131,29 @@ export function Component() {
     );
   }
 
-  function clearFilters() {
-    selectClassifications([]);
+  function changeDeleted(isShown: boolean, params = listSearchParams) {
+    setSearchParams(
+      writeIsDeletedShown({
+        searchParams: params,
+        isStoredDeletedShown,
+        isDeletedShown: isShown,
+      }),
+      { replace: true },
+    );
+    storeIsDeletedShown({ page: 'accounts', isDeletedShown: isShown });
+  }
+
+  function clearFilters(params: URLSearchParams) {
+    const filtersCleared = writeClassificationFilter({
+      searchParams: params,
+      param: 'account_type',
+      classificationIds: [],
+    });
+    if (isDeletedShown) {
+      changeDeleted(false, filtersCleared);
+    } else {
+      setSearchParams(filtersCleared, { replace: true });
+    }
   }
 
   function closeForm() {
@@ -164,7 +189,11 @@ export function Component() {
             onOpenChange={setIsFiltersOpen}
             total={accountPage?.total}
             onChoose={selectClassifications}
-            onClear={clearFilters}
+            onClear={() => {
+              clearFilters(listSearchParams);
+            }}
+            isDeletedShown={isDeletedShown}
+            onDeletedShownChange={changeDeleted}
           />
           <NewButton
             entityName="account"
@@ -179,49 +208,31 @@ export function Component() {
       {baseCurrency !== undefined && (
         <div className={isWideDesktop ? styles['accountsWithTransactions'] : styles['accounts']}>
           <div className={isWideDesktop ? styles['list'] : styles['plainList']}>
-            <CatalogFilters
-              segment={undefined}
-              summary={
-                filterSummary.length > 0 ? (
+            {filterSummary.length > 0 && (
+              <CatalogFilters
+                segment={undefined}
+                summary={
                   <FilterSummary
                     summary={filterSummary}
                     onOpen={() => {
                       setIsFiltersOpen(true);
                     }}
-                    onReset={clearFilters}
+                    onReset={() => {
+                      clearFilters(listSearchParams);
+                    }}
                   />
-                ) : undefined
-              }
-              isDeletedShown={isDeletedShown}
-              onDeletedShownChange={(nextIsDeletedShown) => {
-                setSearchParams(
-                  writeIsDeletedShown({
-                    searchParams: listSearchParams,
-                    isStoredDeletedShown,
-                    isDeletedShown: nextIsDeletedShown,
-                  }),
-                  { replace: true },
-                );
-                storeIsDeletedShown({ page: 'accounts', isDeletedShown: nextIsDeletedShown });
-              }}
-            />
+                }
+              />
+            )}
             <div className={styles['accountRows']}>
               {isNothingMatched ? (
                 <NoMatchingEntries
                   entityNames="accounts"
-                  isFiltered={hasTypeFilter}
+                  isFiltered={hasTypeFilter || isDeletedShown}
                   onClear={() => {
                     searchField.focusAfterClear();
-                    setSearchParams(
-                      writeClassificationFilter({
-                        searchParams: writeCatalogSearch({
-                          searchParams: listSearchParams,
-                          search: '',
-                        }),
-                        param: 'account_type',
-                        classificationIds: [],
-                      }),
-                      { replace: true },
+                    clearFilters(
+                      writeCatalogSearch({ searchParams: listSearchParams, search: '' }),
                     );
                   }}
                 />

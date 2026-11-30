@@ -189,7 +189,7 @@ test('shows the active count and lists only the active categories of every type'
   expect(rows[1]).toHaveTextContent('RentFixed · Personal');
   expect(within(list).queryByText('Cigarettes')).not.toBeInTheDocument();
   expect(within(list).queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
-  expect(screen.getByRole('switch', { name: 'Deleted' })).not.toBeChecked();
+  expect(screen.queryByRole('switch', { name: 'Deleted' })).not.toBeInTheDocument();
   expect(requestedQueries.some((query) => query.getAll('statuses').includes('DELETED'))).toBe(
     false,
   );
@@ -228,8 +228,8 @@ test('requests every checked type and only the deleted categories with Deleted o
   // act
   await user.click(screen.getByRole('checkbox', { name: 'Fixed' }));
   await user.click(screen.getByRole('checkbox', { name: 'Periodic' }));
-  await user.click(screen.getByRole('button', { name: 'Close filters' }));
   await user.click(screen.getByRole('switch', { name: 'Deleted' }));
+  await user.click(screen.getByRole('button', { name: 'Close filters' }));
 
   // assert
   await waitFor(() => {
@@ -266,6 +266,15 @@ test('requests every checked type and only the deleted categories with Deleted o
   expect(await screen.findByRole('region', { name: 'Categories', busy: false })).toHaveTextContent(
     'Cigarettes',
   );
+
+  // act
+  const panel = screen.getByRole('dialog', { name: 'Filters' });
+  await user.click(within(panel).getByRole('button', { name: 'Clear' }));
+
+  // assert
+  expect(within(panel).getByRole('switch', { name: 'Deleted' })).not.toBeChecked();
+  expect(await screen.findByRole('link', { name: 'Groceries' })).toBeInTheDocument();
+  expect(localStorage.getItem('deleted-only:categories')).toBe('off');
 });
 
 test('opens with Deleted on when it was turned on on an earlier visit and stores turning it off', async () => {
@@ -289,6 +298,7 @@ test('opens with Deleted on when it was turned on on an earlier visit and stores
   const list = await screen.findByRole('region', { name: 'Categories', busy: false });
   expect(within(list).getByText('Cigarettes')).toBeInTheDocument();
   expect(within(list).queryByText('Groceries')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Edit filters: Deleted' }));
   expect(screen.getByRole('switch', { name: 'Deleted' })).toBeChecked();
 
   // act
@@ -328,9 +338,9 @@ test('reads the toggle and the types from the URL and drops a type that is no cu
   expect(
     await screen.findByRole('region', { name: 'Categories', busy: false }),
   ).toBeInTheDocument();
-  expect(screen.getByRole('switch', { name: 'Deleted' })).toBeChecked();
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Filters' }));
+  expect(screen.getByRole('switch', { name: 'Deleted' })).toBeChecked();
   expect(screen.getByRole('checkbox', { name: 'Periodic' })).toBeChecked();
   expect(screen.getByRole('checkbox', { name: 'Fixed' })).not.toBeChecked();
   expect(
@@ -1677,6 +1687,7 @@ test('drops the chosen transaction when the type filter or Deleted changes the l
 
   // act
   await router.navigate(`/categories?account=${rent.id}&transaction=${rentPayment.id}`);
+  await user.click(screen.getByRole('button', { name: 'Filters' }));
   await user.click(screen.getByRole('switch', { name: 'Deleted' }));
 
   // assert

@@ -593,7 +593,6 @@ test('keeps the focus on the rows while the arrow keys move through them and sho
   await user.tab();
   await user.tab();
   await user.tab();
-  await user.tab();
   expect(screen.getByRole('link', { name: 'Wallet' })).toHaveFocus();
 
   // act
@@ -1545,10 +1544,16 @@ test('lists only the deleted accounts struck through with Deleted on, keeps the 
   );
   const { router } = render(<Component />);
   await screen.findByRole('link', { name: 'Wallet' });
-  expect(screen.getByRole('switch', { name: 'Deleted' })).not.toBeChecked();
+  const filters = screen.getByRole('button', { name: 'Filters' });
+  expect(screen.queryByRole('switch', { name: 'Deleted' })).not.toBeInTheDocument();
+  await user.click(filters);
+  const panel = screen.getByRole('dialog', { name: 'Filters' });
+  const deleted = within(panel).getByRole('switch', { name: 'Deleted' });
+  expect(deleted).not.toBeChecked();
 
   // act
-  await user.click(screen.getByRole('switch', { name: 'Deleted' }));
+  await user.click(deleted);
+  await user.click(within(panel).getByRole('button', { name: 'Close filters' }));
 
   // assert
   const deletedLink = await screen.findByRole('link', { name: 'Travel card (deleted)' });
@@ -1565,6 +1570,16 @@ test('lists only the deleted accounts struck through with Deleted on, keeps the 
   ).toBeInTheDocument();
   expect(new URLSearchParams(router.state.location.search).get('deleted')).toBe('on');
   expect(localStorage.getItem('deleted-only:accounts')).toBe('on');
+  expect(filters).toHaveAccessibleDescription('1 selected');
+  expect(screen.getByRole('button', { name: 'Edit filters: Deleted' })).toBeInTheDocument();
+
+  // act
+  await user.click(screen.getByRole('button', { name: 'Clear' }));
+
+  // assert
+  expect(await screen.findByRole('link', { name: 'Wallet' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit filters: Deleted' })).not.toBeInTheDocument();
+  expect(localStorage.getItem('deleted-only:accounts')).toBe('off');
 });
 
 test('says that no account is deleted when Deleted was turned on on an earlier visit', async () => {
@@ -1591,7 +1606,7 @@ test('says that no account is deleted when Deleted was turned on on an earlier v
   // assert
   expect(await screen.findByText('No deleted accounts')).toBeInTheDocument();
   expect(screen.getByText('Accounts you delete show up here.')).toBeInTheDocument();
-  expect(screen.getByRole('switch', { name: 'Deleted' })).toBeChecked();
+  expect(screen.getByRole('button', { name: 'Edit filters: Deleted' })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Wallet' })).not.toBeInTheDocument();
   expect(screen.queryByRole('dialog', { name: 'Account details' })).not.toBeInTheDocument();
 });

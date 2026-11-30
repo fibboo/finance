@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 
 import catalogStyles from '@/components/catalog-list/catalog-filters.module.css';
+import { DeletedFilter } from '@/components/catalog-list/catalog-filters';
 import { LoadError } from '@/components/load-error/load-error';
 import { Skeleton } from '@/components/skeleton/skeleton';
 import type { CategoryPurposeOption } from '@/features/accounts/api/category-purpose-filter';
@@ -27,6 +28,8 @@ type CatalogClassificationFiltersProps = Readonly<{
   onOpenChange: (isOpen: boolean) => void;
   onChoose: (ids: readonly string[]) => void;
   onClear: () => void;
+  isDeletedShown: boolean;
+  onDeletedShownChange: (isShown: boolean) => void;
   purpose?: Readonly<{
     options: readonly CategoryPurposeOption[];
     selected: CategoryPurpose | undefined;
@@ -38,16 +41,18 @@ export function readCatalogFilterSummary({
   classifications,
   chosenIds,
   purposeLabel,
+  isDeletedShown,
 }: Readonly<{
   classifications: readonly Classification[] | undefined;
   chosenIds: readonly string[];
   purposeLabel?: string | undefined;
+  isDeletedShown: boolean;
 }>): readonly string[] {
   const typeLabels = classifications
     ?.filter(({ id }) => chosenIds.includes(id))
     .map(({ name }) => name)
     .join(', ');
-  const labels = [purposeLabel, typeLabels].filter(
+  const labels = [purposeLabel, typeLabels, isDeletedShown ? 'Deleted' : undefined].filter(
     (label) => label !== undefined && label.length > 0,
   );
   const summary = labels.length === 0 ? [] : [labels.join(' · ')];
@@ -62,11 +67,14 @@ export function CatalogClassificationFilters({
   onOpenChange,
   onChoose,
   onClear,
+  isDeletedShown,
+  onDeletedShownChange,
   purpose,
 }: CatalogClassificationFiltersProps) {
   const purposeName = useId();
   const classifications = useQuery(classificationQueries.list(kind));
-  const count = chosenIds.length + (purpose?.selected === undefined ? 0 : 1);
+  const count =
+    chosenIds.length + (purpose?.selected === undefined ? 0 : 1) + Number(isDeletedShown);
   const isMoneyAccount = kind === 'MONEY_ACCOUNT';
   const legend = isMoneyAccount ? 'Account type' : 'Category type';
   const entityName = isMoneyAccount ? 'account' : 'category';
@@ -157,6 +165,7 @@ export function CatalogClassificationFilters({
                 <ClassificationSettings kind={kind} backLabel="Back to filters" />
               </div>
             </div>
+            <DeletedFilter isShown={isDeletedShown} onChange={onDeletedShownChange} />
           </div>
           <button
             type="button"

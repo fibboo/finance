@@ -118,13 +118,14 @@ export function Component() {
       : readCategoryPurposeFilter({ searchParams, categoryPurposes });
   const hasTypeFilter =
     classificationIds.length > 0 && classificationIds.length < (classifications?.length ?? 0);
+  const isStoredDeletedShown = useStoredIsDeletedShown('categories');
+  const isDeletedShown = readIsDeletedShown({ searchParams, isStoredDeletedShown });
   const filterSummary = readCatalogFilterSummary({
     classifications,
     chosenIds: classificationIds,
+    isDeletedShown,
     purposeLabel: categoryPurposes?.find(({ key }) => key === categoryPurpose)?.label,
   });
-  const isStoredDeletedShown = useStoredIsDeletedShown('categories');
-  const isDeletedShown = readIsDeletedShown({ searchParams, isStoredDeletedShown });
   const { data: activeCategoryPage } = useQuery({
     ...accountQueries.list({ size: ACCOUNT_PAGE_SIZE, kinds: ['EXPENSE'], order: 'recent_use' }),
     throwOnError: isThrownWithoutData,
@@ -175,18 +176,33 @@ export function Component() {
     );
   }
 
-  function clearFilters() {
+  function changeDeleted(isShown: boolean, params = listSearchParams) {
     setSearchParams(
-      writeCategoryPurposeFilter({
-        searchParams: writeClassificationFilter({
-          searchParams: listSearchParams,
-          param: 'category_type',
-          classificationIds: [],
-        }),
-        categoryPurpose: undefined,
+      writeIsDeletedShown({
+        searchParams: params,
+        isStoredDeletedShown,
+        isDeletedShown: isShown,
       }),
       { replace: true },
     );
+    storeIsDeletedShown({ page: 'categories', isDeletedShown: isShown });
+  }
+
+  function clearFilters(params: URLSearchParams) {
+    const filtersCleared = writeClassificationFilter({
+      searchParams: params,
+      param: 'category_type',
+      classificationIds: [],
+    });
+    const nextParams = writeCategoryPurposeFilter({
+      searchParams: filtersCleared,
+      categoryPurpose: undefined,
+    });
+    if (isDeletedShown) {
+      changeDeleted(false, nextParams);
+    } else {
+      setSearchParams(nextParams, { replace: true });
+    }
   }
 
   function closeForm() {
@@ -239,7 +255,11 @@ export function Component() {
             onOpenChange={setIsFiltersOpen}
             total={categoryPage?.total}
             onChoose={chooseClassifications}
-            onClear={clearFilters}
+            onClear={() => {
+              clearFilters(listSearchParams);
+            }}
+            isDeletedShown={isDeletedShown}
+            onDeletedShownChange={changeDeleted}
             {...(categoryPurposes !== undefined && {
               purpose: {
                 options: categoryPurposes,
@@ -280,54 +300,29 @@ export function Component() {
       )}
       <div className={styles['categories']}>
         <div className={styles['list']}>
-          <CatalogFilters
-            segment={undefined}
-            summary={
-              filterSummary.length > 0 ? (
+          {filterSummary.length > 0 && (
+            <CatalogFilters
+              segment={undefined}
+              summary={
                 <FilterSummary
                   summary={filterSummary}
                   onOpen={() => {
                     setIsFiltersOpen(true);
                   }}
-                  onReset={clearFilters}
+                  onReset={() => {
+                    clearFilters(listSearchParams);
+                  }}
                 />
-              ) : undefined
-            }
-            isDeletedShown={isDeletedShown}
-            onDeletedShownChange={(nextIsDeletedShown) => {
-              setSearchParams(
-                writeIsDeletedShown({
-                  searchParams: listSearchParams,
-                  isStoredDeletedShown,
-                  isDeletedShown: nextIsDeletedShown,
-                }),
-                { replace: true },
-              );
-              storeIsDeletedShown({ page: 'categories', isDeletedShown: nextIsDeletedShown });
-            }}
-          />
+              }
+            />
+          )}
           {isNothingMatched ? (
             <NoMatchingEntries
               entityNames="categories"
-              isFiltered={isFiltered}
+              isFiltered={isFiltered || isDeletedShown}
               onClear={() => {
                 searchField.focusAfterClear();
-                setSearchParams(
-                  writeCategoryPurposeFilter({
-                    searchParams: writeClassificationFilter({
-                      searchParams: writeCatalogSearch({
-                        searchParams: listSearchParams,
-                        search: '',
-                      }),
-                      param: 'category_type',
-                      classificationIds: [],
-                    }),
-                    categoryPurpose: undefined,
-                  }),
-                  {
-                    replace: true,
-                  },
-                );
+                clearFilters(writeCatalogSearch({ searchParams: listSearchParams, search: '' }));
               }}
             />
           ) : hasNoEntries ? (
