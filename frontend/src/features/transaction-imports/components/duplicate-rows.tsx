@@ -70,6 +70,7 @@ export function DuplicateRows({ rows, isSaving, renderMatch, onDecide }: Duplica
                     .filter((value) => value !== null && value !== '')
                     .join(' · ')}
                 </span>
+                {row.comment !== null && <span className={controls['muted']}>{row.comment}</span>}
               </div>
               <div className={styles['side']}>{renderMatch(row)}</div>
             </div>

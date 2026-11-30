@@ -960,6 +960,7 @@ async def _review_import(
             equity_ids=[account.id for account in accounts if account.kind == AccountKind.EQUITY],
         )
     )
+    ledger_duplicates: dict[int, UUID] = _get_ledger_duplicates(row_keys=row_keys, ledger_matches=ledger_matches)
     duplicate_decisions: dict[int, ImportDuplicateDecision] = {}
     for decision in decisions.duplicates:
         if request is not None:
@@ -968,19 +969,11 @@ async def _review_import(
 
         duplicate_decisions[decision.row_number] = decision
 
-    matched_counts: dict[ImportTransactionKey, int] = {}
     decision_rows: set[int] = set()
     for row in rows:
         old_transaction_id: UUID | None = row.duplicate_transaction_id
-        key = row_keys.get(row.row_number)
-        row.duplicate_transaction_id = None
+        row.duplicate_transaction_id = ledger_duplicates.get(row.row_number)
         row.is_kept = None
-        if key is not None:
-            transaction_ids: list[UUID] = ledger_matches.get(key, [])
-            matched_count: int = matched_counts.get(key, 0)
-            if matched_count < len(transaction_ids):
-                row.duplicate_transaction_id = transaction_ids[matched_count]
-                matched_counts[key] = matched_count + 1
 
         if _is_duplicate(row=row):
             decision_rows.add(row.row_number)
@@ -1024,6 +1017,28 @@ def _file_errors(*, row: TransactionImportRow) -> list[ImportRowError]:
         errors.append(error)
 
     return errors
+
+
+def _get_ledger_duplicates(
+    *, row_keys: dict[int, ImportTransactionKey], ledger_matches: dict[ImportTransactionKey, list[UUID]]
+) -> dict[int, UUID]:
+    ordered_rows: list[tuple[int, ImportTransactionKey]] = sorted(
+        row_keys.items(),
+        key=lambda item: (
+            item[1].from_id is None or (item[1].transaction_type == TransactionType.INCOME and item[1].to_id is None),
+            item[0],
+        ),
+    )
+    used_ids: set[UUID] = set()
+    duplicates: dict[int, UUID] = {}
+    for row_number, key in ordered_rows:
+        for transaction_id in ledger_matches.get(key, []):
+            if transaction_id not in used_ids:
+                used_ids.add(transaction_id)
+                duplicates[row_number] = transaction_id
+                break
+
+    return duplicates
 
 
 def _get_ledger_key(*, key: DuplicateKey, currency: CurrencyCode) -> ImportTransactionKey | None:

@@ -752,6 +752,67 @@ async def test_upload_matches_expenses_of_a_new_account_by_category_amount_and_c
     assert [row.duplicate_transaction_id for row in stored] == ([expense.id, None] if is_duplicate else [None, None])
 
 
+@pytest.mark.parametrize("transaction_type", [TransactionType.EXPENSE, TransactionType.INCOME])
+async def test_upload_gives_a_ledger_transaction_to_the_row_of_a_known_account_before_a_new_one(
+    db, db_transaction, import_user_id, transaction_type
+):
+    # arrange
+    card, food, salary = await account_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "USD"},
+            {"user_id": import_user_id, "name": "Food", "kind": AccountKind.EXPENSE},
+            {"user_id": import_user_id, "name": "Salary", "kind": AccountKind.INCOME},
+        ],
+    )
+    location = await location_crud.create(db=db, commit=True, obj_in={"user_id": import_user_id, "name": "No location"})
+    is_expense = transaction_type == TransactionType.EXPENSE
+    transaction = await transaction_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "transaction_type": transaction_type,
+            "transaction_date": date(2025, 3, 1),
+            "base_currency_amount": Decimal(5),
+            "location_id": location.id if is_expense else None,
+            "income_period": None if is_expense else date(2025, 3, 1),
+        },
+    )
+    debit_id, credit_id = (card.id, food.id) if is_expense else (salary.id, card.id)
+    await posting_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {
+                "transaction_id": transaction.id,
+                "account_id": account_id,
+                "amount": Decimal(amount),
+                "currency": "USD",
+                "base_amount": Decimal(amount),
+            }
+            for account_id, amount in ((debit_id, -5), (credit_id, 5))
+        ],
+    )
+    # the new account comes first in the file, the known one second
+    if is_expense:
+        lines = "Expense,2025-03-01,Spending,Food,5,USD,,,,,,\nExpense,2025-03-01,Card,Food,5,USD,,,,,,\n"
+    else:
+        lines = "Income,2025-03-01,Salary,Spending,5,USD,,USD,,2025-03,,\nIncome,2025-03-01,Salary,Card,5,USD,,USD,,2025-03,,\n"
+    content = (",".join(IMPORT_COLUMN_HEADERS.values()) + "\n" + lines).encode()
+
+    # act
+    imported = await upload(
+        db=db_transaction, user_id=import_user_id, file=UploadFile(file=BytesIO(content), filename="log.csv")
+    )
+    await db_transaction.commit()
+
+    # assert
+    stored = await transaction_import_row_crud.get_rows(db=db, import_id=imported.id)
+    assert [row.duplicate_transaction_id for row in stored] == [None, transaction.id]
+
+
 async def test_revised_upload_matches_newest_active_owned_transaction_and_preserves_adjustment_sign(
     db, db_transaction, import_user_id
 ):
