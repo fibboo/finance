@@ -18,7 +18,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.execute("UPDATE transaction_imports SET preview = NULL WHERE status = 'REVIEW' AND preview IS NOT NULL")
+    op.execute("UPDATE transaction_imports SET preview = NULL WHERE status IN ('REVIEW', 'PREVIEWING', 'APPLYING') AND preview IS NOT NULL")
     op.execute(
         """
         UPDATE transaction_imports
