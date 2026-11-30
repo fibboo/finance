@@ -1055,6 +1055,35 @@ test('filters by a location of the URL that is not in the list once and drops an
   });
 });
 
+test('shows the transactions of one import from the URL', async () => {
+  // arrange
+  const importId = '3245dc7e-cacd-4b04-9fb0-e51668e4644b';
+  let requestedSearch = '';
+  server.use(
+    http.get('http://localhost/api/accounting/transactions', ({ request }) => {
+      requestedSearch = new URL(request.url).search;
+      return HttpResponse.json({
+        items: [expense],
+        total: 1,
+        page: 1,
+        size: 15,
+        pages: 1,
+      } satisfies components['schemas']['Page_Transaction_']);
+    }),
+  );
+
+  // act
+  render(<Component />, {
+    initialEntries: [`/transactions?import_ids=not-an-id&import_ids=${importId.toUpperCase()}`],
+  });
+
+  // assert
+  expect(await screen.findByText(/From an import/)).toBeVisible();
+  await waitFor(() => {
+    expect(requestedSearch).toBe(`?import_ids=${importId}&size=15&date_to=2026-10-20&page=1`);
+  });
+});
+
 test('clears a location of the URL that is not in the list from the panel', async () => {
   // arrange
   const user = userEvent.setup();

@@ -15,6 +15,7 @@ export function readTransactionsLink(account: Readonly<Pick<Account, 'id' | 'kin
       category_ids: account.kind === 'EXPENSE' ? accountIds : [],
       income_source_ids: account.kind === 'INCOME' ? accountIds : [],
       location_ids: [],
+      import_ids: [],
     }).toString(),
   };
   return transactionsLink;
@@ -29,6 +30,7 @@ export function readLocationTransactionsLink(locationId: string): To {
       category_ids: [],
       income_source_ids: [],
       location_ids: [locationId],
+      import_ids: [],
     }).toString(),
   };
   return transactionsLink;

@@ -1,0 +1,12 @@
+.failure {
+  margin: 0;
+  padding: var(--space-3);
+  border: var(--size-border) solid var(--color-danger);
+  border-radius: var(--radius-control);
+  display: flex;
+  gap: var(--space-2);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-note);
+  color: var(--color-danger);
+  background: var(--color-panel);
+}

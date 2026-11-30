@@ -16,7 +16,7 @@ const errorsSchema = z.enum(['true', 'false']).transform((value) => value === 't
 
 export type ImportStep = 'file' | z.infer<typeof stepSchema>;
 
-function readImportOwner(searchParams: URLSearchParams): string | undefined {
+export function readImportId(searchParams: URLSearchParams): string | undefined {
   const owner = importIdSchema.safeParse(searchParams.get(IMPORT_PARAM));
   return owner.data;
 }
@@ -26,7 +26,7 @@ function writeImportOwner({
   importId,
 }: Readonly<{ searchParams: URLSearchParams; importId: string }>): URLSearchParams {
   const next = new URLSearchParams(searchParams);
-  if (readImportOwner(searchParams) !== importId) {
+  if (readImportId(searchParams) !== importId) {
     next.delete(STEP_PARAM);
     next.delete(PAGE_PARAM);
     next.delete(ERRORS_PARAM);
@@ -40,8 +40,7 @@ export function readImportStep({
   importId,
 }: Readonly<{ searchParams: URLSearchParams; importId: string }>): ImportStep {
   const step = stepSchema.safeParse(searchParams.get(STEP_PARAM));
-  const currentStep =
-    readImportOwner(searchParams) === importId && step.success ? step.data : 'file';
+  const currentStep = readImportId(searchParams) === importId && step.success ? step.data : 'file';
   return currentStep;
 }
 
@@ -69,7 +68,7 @@ export function readImportRowParams({
   searchParams,
   importId,
 }: Readonly<{ searchParams: URLSearchParams; importId: string }>): ImportRowParams {
-  if (readImportOwner(searchParams) !== importId) {
+  if (readImportId(searchParams) !== importId) {
     const defaultParams = { page: 1, hasErrors: undefined };
     return defaultParams;
   }

@@ -1,32 +1,72 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { ImportMatchStep } from '@/app/import-match-step';
+import { ImportPreviewStep } from '@/app/import-preview-step';
 import { LoadError } from '@/components/load-error/load-error';
 import { Page } from '@/components/page/page';
 import { dictionaryQueries } from '@/features/dictionaries/api/dictionary-queries';
 import {
+  readImportId,
   readImportStep,
+  writeImportRowParams,
   writeImportStep,
   type ImportStep,
 } from '@/features/transaction-imports/api/import-row-params';
+import {
+  isImportMatchable,
+  isImportPreviewable,
+  isImportRunning,
+  transactionImportQueries,
+} from '@/features/transaction-imports/api/transaction-import-queries';
 import { transactionImportMutations } from '@/features/transaction-imports/api/transaction-import-mutations';
-import { transactionImportQueries } from '@/features/transaction-imports/api/transaction-import-queries';
 import { FileUpload } from '@/features/transaction-imports/components/file-upload';
-import controls from '@/features/transaction-imports/components/import-controls.module.css';
+import { ImportFailure } from '@/features/transaction-imports/components/import-failure';
 import { ImportIcon } from '@/features/transaction-imports/components/import-icon';
+import { ImportResult } from '@/features/transaction-imports/components/import-result';
 import { ImportRows } from '@/features/transaction-imports/components/import-rows';
 import { ImportSummary } from '@/features/transaction-imports/components/import-summary';
 import { TemplateDownloads } from '@/features/transaction-imports/components/template-downloads';
+import { useTransactionImport } from '@/features/transaction-imports/hooks/use-transaction-import';
+import { writeImportTransactionsSearch } from '@/features/transactions/api/transaction-filters';
+import type { components } from '@/lib/api-schema';
 
 import styles from './transaction-import.module.css';
 
-const importSteps = ['File', 'Match', 'Preview', 'Done'] as const;
+const importSteps = [
+  { step: 'file', label: 'File' },
+  { step: 'match', label: 'Match' },
+  { step: 'preview', label: 'Preview' },
+  { step: 'done', label: 'Done' },
+] as const;
+
+function readIsStepAvailable({
+  transactionImport,
+  step,
+}: Readonly<{
+  transactionImport: components['schemas']['TransactionImport'] | null | undefined;
+  step: ImportStep;
+}>): boolean {
+  if (
+    transactionImport == null ||
+    isImportRunning(transactionImport) ||
+    transactionImport.status === 'APPLIED'
+  ) {
+    return false;
+  }
+
+  const isAvailable =
+    step === 'file' ||
+    (step === 'match' && isImportMatchable(transactionImport)) ||
+    (step === 'preview' && isImportPreviewable(transactionImport));
+  return isAvailable;
+}
 
 export function Component() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const currentImport = useQuery(transactionImportQueries.current());
+  const currentImport = useTransactionImport(readImportId(searchParams));
   const dictionaries = useQuery({
     ...dictionaryQueries.accounting(),
     enabled: currentImport.data !== undefined && currentImport.data !== null,
@@ -34,20 +74,62 @@ export function Component() {
   const upload = useMutation(transactionImportMutations.upload(queryClient));
   const discard = useMutation(transactionImportMutations.discard(queryClient));
   const transactionImport = currentImport.data;
+  const preview = useMutation(
+    transactionImportMutations.run({ importId: transactionImport?.id ?? '', run: 'preview' }),
+  );
+  const isRunning = isImportRunning(transactionImport);
+  const [shownRunImportId, setShownRunImportId] = useState<string | undefined>();
+  if (isRunning && transactionImport != null && transactionImport.id !== shownRunImportId) {
+    setShownRunImportId(transactionImport.id);
+  }
   const requestedStep =
     transactionImport == null
       ? 'file'
-      : readImportStep({ searchParams, importId: transactionImport.id });
+      : transactionImport.id === shownRunImportId
+        ? 'preview'
+        : readImportStep({ searchParams, importId: transactionImport.id });
   const step =
-    requestedStep === 'preview' && transactionImport?.is_ready_for_preview !== true
-      ? 'match'
-      : requestedStep;
-  const currentStep = step === 'match' ? 'Match' : step === 'preview' ? 'Preview' : 'File';
-  const isRunning =
-    transactionImport?.status === 'PREVIEWING' || transactionImport?.status === 'APPLYING';
+    transactionImport?.status === 'APPLIED'
+      ? 'done'
+      : isRunning
+        ? 'preview'
+        : requestedStep === 'preview' &&
+            transactionImport != null &&
+            !isImportPreviewable(transactionImport)
+          ? 'match'
+          : requestedStep;
+  const currentIndex = importSteps.findIndex((importStep) => importStep.step === step);
   const isFileActionDisabled = upload.isPending || discard.isPending || isRunning;
+  const failure =
+    transactionImport?.status === 'REVIEW' && transactionImport.failure !== null
+      ? transactionImport.failure
+      : undefined;
+
+  function startPreview() {
+    preview.mutate(undefined, {
+      onSuccess: () => {
+        showStep('preview');
+      },
+    });
+  }
+
+  function showErrorRows() {
+    setShownRunImportId(undefined);
+    if (transactionImport != null) {
+      const importId = transactionImport.id;
+      setSearchParams(
+        writeImportRowParams({
+          searchParams: writeImportStep({ searchParams, importId, step: 'file' }),
+          importId,
+          page: 1,
+          hasErrors: true,
+        }),
+      );
+    }
+  }
 
   function showStep(nextStep: ImportStep) {
+    setShownRunImportId(undefined);
     if (transactionImport != null) {
       setSearchParams(
         writeImportStep({ searchParams, importId: transactionImport.id, step: nextStep }),
@@ -68,18 +150,43 @@ export function Component() {
       <div className={styles['progress']} data-step={step}>
         <div className={styles['progressTrack']} aria-hidden="true" />
         <ol className={styles['progressSteps']} aria-label="Import steps">
-          {importSteps.map((label, index) => (
+          {importSteps.map(({ step: importStep, label }, index) => (
             <li
-              key={label}
-              aria-current={label === currentStep ? 'step' : undefined}
-              data-complete={index < importSteps.indexOf(currentStep)}
+              key={importStep}
+              aria-current={importStep === step ? 'step' : undefined}
+              data-complete={index < currentIndex}
             >
-              {label !== 'File' && <ImportIcon icon="next" />}
-              {label}
+              {importStep !== 'done' &&
+              importStep !== step &&
+              transactionImport != null &&
+              readIsStepAvailable({ transactionImport, step: importStep }) ? (
+                <Link
+                  className={styles['stepLink']}
+                  to={{
+                    search: writeImportStep({
+                      searchParams,
+                      importId: transactionImport.id,
+                      step: importStep,
+                    }).toString(),
+                  }}
+                  onClick={() => {
+                    setShownRunImportId(undefined);
+                  }}
+                >
+                  {importStep !== 'file' && <ImportIcon icon="next" />}
+                  {label}
+                </Link>
+              ) : (
+                <>
+                  {importStep !== 'file' && <ImportIcon icon="next" />}
+                  {label}
+                </>
+              )}
             </li>
           ))}
         </ol>
       </div>
+      {failure !== undefined && <ImportFailure failure={failure} />}
       {currentImport.isPending && <p role="status">Loading import…</p>}
       {currentImport.isError && transactionImport === undefined && (
         <LoadError
@@ -114,9 +221,7 @@ export function Component() {
           onBack={() => {
             showStep('file');
           }}
-          onPreview={() => {
-            showStep('preview');
-          }}
+          onPreview={startPreview}
         />
       )}
       {step === 'match' && dictionaries.isPending && <p role="status">Loading matching labels…</p>}
@@ -129,20 +234,26 @@ export function Component() {
         />
       )}
       {transactionImport != null && step === 'preview' && (
-        <section className={controls['card']}>
-          <h2 className={controls['cardTitle']}>Ready for preview</h2>
-          <div>
-            <button
-              type="button"
-              className={controls['secondaryButton']}
-              onClick={() => {
-                showStep('match');
-              }}
-            >
-              Back to matching
-            </button>
-          </div>
-        </section>
+        <ImportPreviewStep
+          transactionImport={transactionImport}
+          kinds={dictionaries.data?.import_entity_kinds ?? []}
+          isPreviewPending={preview.isPending}
+          onPreview={startPreview}
+          onBack={() => {
+            showStep('match');
+          }}
+          onShowErrorRows={showErrorRows}
+        />
+      )}
+      {transactionImport != null && step === 'done' && (
+        <ImportResult
+          result={transactionImport.result}
+          transactionsHref={`/transactions?${writeImportTransactionsSearch(transactionImport.id).toString()}`}
+          onImportAnother={() => {
+            queryClient.setQueryData(transactionImportQueries.current().queryKey, null);
+            setSearchParams(new URLSearchParams());
+          }}
+        />
       )}
       {transactionImport != null && step === 'file' && (
         <div className={styles['split']}>
