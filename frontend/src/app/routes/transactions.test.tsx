@@ -780,6 +780,33 @@ test.each([
   },
 );
 
+test('does not list the whole history when an account of the URL fails to load', async () => {
+  // arrange
+  const requestedAccountIds: string[][] = [];
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/:accountId', () =>
+      HttpResponse.json({ message: 'Server error' }, { status: 500 }),
+    ),
+    http.get('http://localhost/api/accounting/transactions', ({ request }) => {
+      requestedAccountIds.push(new URL(request.url).searchParams.getAll('account_ids'));
+      return HttpResponse.json({
+        items: [expense],
+        total: 1,
+        page: 1,
+        size: 15,
+        pages: 1,
+      } satisfies components['schemas']['Page_Transaction_']);
+    }),
+  );
+
+  // act
+  render(<Component />, { initialEntries: [`/transactions?account_ids=${deletedWallet.id}`] });
+
+  // assert
+  expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument();
+  expect(requestedAccountIds).toEqual([]);
+});
+
 test('keeps an unticked deleted account in the picker until Filters closes', async () => {
   // arrange
   const user = userEvent.setup();

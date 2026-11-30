@@ -44,6 +44,7 @@ import { useTransactionFeed } from '@/features/transactions/hooks/use-transactio
 import { TYPED_SEARCH_STATE, useSearchField } from '@/hooks/use-search-field';
 import { useToday } from '@/hooks/use-today';
 import { isMoneyAccountKind, MONEY_ACCOUNT_KINDS } from '@/lib/account-kinds';
+import { ApiError, NOT_FOUND_STATUS } from '@/lib/api-error';
 import type { components } from '@/lib/api-schema';
 import { readMinorUnits } from '@/lib/format-money';
 import { isThrownWithoutData } from '@/lib/query-meta';
@@ -87,6 +88,11 @@ function readUnlistedAccountIds({
           (accountId) => !listedAccounts.some((account) => account.id === accountId),
         );
   return unlistedAccountIds;
+}
+
+function isThrownUnlessNotFound(error: unknown): boolean {
+  const isThrown = !(error instanceof ApiError && error.status === NOT_FOUND_STATUS);
+  return isThrown;
 }
 
 function readJumpDate({
@@ -149,7 +155,10 @@ export function Component() {
         moneyAccounts === undefined || categories === undefined || incomeSources === undefined
           ? undefined
           : [...moneyAccounts.items, ...categories.items, ...incomeSources.items],
-    }).map((accountId) => accountQueries.detail(accountId)),
+    }).map((accountId) => ({
+      ...accountQueries.detail(accountId),
+      throwOnError: isThrownUnlessNotFound,
+    })),
   });
   const unlistedAccounts = unlistedAccountQueries.flatMap((query) =>
     query.data === undefined ? [] : [query.data],
