@@ -2,7 +2,7 @@ import { MutationCache, type Query, QueryCache, QueryClient } from '@tanstack/re
 
 import { showErrorNotification } from '@/components/error-notification/error-notification-store';
 import { ApiError, NOT_FOUND_STATUS, UNAUTHORIZED_STATUS } from '@/lib/api-error';
-import { isNotFoundExpected } from '@/lib/query-meta';
+import { isMutationErrorShownInline, isNotFoundExpected } from '@/lib/query-meta';
 
 const STALE_TIME_MS = 60_000;
 const POLLING_INTERVAL_MS = 30_000;
@@ -29,11 +29,10 @@ function isQueryErrorNotified(error: Error, query: Query<unknown, unknown, unkno
   return isNotified;
 }
 
-function notifyMutationError(error: Error): void {
+function isMutationErrorNotified(error: Error): boolean {
   const isFieldError = error instanceof ApiError && error.fieldErrors.length > 0;
-  if (!isFieldError && !hasEndedSession(error)) {
-    showErrorNotification();
-  }
+  const isNotified = !isFieldError && !hasEndedSession(error);
+  return isNotified;
 }
 
 export function createQueryClient(): QueryClient {
@@ -51,7 +50,11 @@ export function createQueryClient(): QueryClient {
       },
     }),
     mutationCache: new MutationCache({
-      onError: notifyMutationError,
+      onError: (error, _variables, _onMutateResult, mutation) => {
+        if (!isMutationErrorShownInline(mutation.meta) && isMutationErrorNotified(error)) {
+          showErrorNotification();
+        }
+      },
       onSuccess: () => {
         notifiedQueries = new WeakSet();
       },

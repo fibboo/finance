@@ -1,0 +1,71 @@
+@import '@/styles/media.css';
+
+.dropZone {
+  position: relative;
+  min-height: var(--size-import-drop-zone);
+  padding: var(--space-6) var(--space-4);
+  border: var(--size-focus) dashed var(--color-border);
+  border-radius: var(--radius-control);
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-1-5);
+  text-align: center;
+  cursor: pointer;
+  flex-direction: column;
+  flex: auto;
+  display: flex;
+}
+.dropZone:hover {
+  border-color: var(--color-accent);
+}
+.dropInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.dropTitle {
+  font-weight: var(--font-weight-semibold);
+}
+.fileError {
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  gap: var(--space-2);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-note);
+  color: var(--color-danger);
+  background: var(--color-band);
+  margin: 0;
+  display: flex;
+}
+.dropZone > svg {
+  width: var(--size-icon);
+  height: var(--size-icon);
+  color: var(--color-accent);
+}
+.dropZone:has(input:focus-visible) {
+  outline: var(--size-focus) solid var(--color-accent);
+  outline-offset: var(--space-0-5);
+}
+.dropZone:has(input:disabled) {
+  cursor: default;
+  opacity: var(--opacity-disabled);
+}
+.fileError {
+  overflow-wrap: anywhere;
+}
+.replacement {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+@media (--desktop) {
+  .uploadCard {
+    min-height: var(--size-import-upload-card);
+  }
+}

@@ -1,0 +1,83 @@
+import { mutationOptions, type QueryClient } from '@tanstack/react-query';
+
+import { apiClient, readData } from '@/lib/api-client';
+import type { components } from '@/lib/api-schema';
+import { INLINE_MUTATION_ERROR_META } from '@/lib/query-meta';
+
+import { saveFile } from './save-file';
+import { transactionImportQueries } from './transaction-import-queries';
+
+type ImportFileFormat = components['schemas']['ImportFileFormat'];
+type TransactionImport = components['schemas']['TransactionImport'];
+
+async function refreshCurrentImport({
+  queryClient,
+  transactionImport,
+}: Readonly<{
+  queryClient: QueryClient;
+  transactionImport: TransactionImport | null;
+}>): Promise<void> {
+  const { queryKey } = transactionImportQueries.current();
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData(queryKey, transactionImport);
+  await queryClient.invalidateQueries({ queryKey });
+}
+
+export const transactionImportMutations = {
+  template() {
+    return mutationOptions({
+      async mutationFn(fileFormat: ImportFileFormat) {
+        const download = await apiClient.GET('/accounting/transaction-imports/template', {
+          params: { query: { file_format: fileFormat } },
+          parseAs: 'blob',
+        });
+        saveFile({
+          blob: readData(download),
+          disposition: download.response.headers.get('Content-Disposition'),
+        });
+      },
+    });
+  },
+  upload(queryClient: QueryClient) {
+    return mutationOptions({
+      meta: INLINE_MUTATION_ERROR_META,
+      async mutationFn(file: File) {
+        return readData(
+          await apiClient.POST('/accounting/transaction-imports', {
+            body: { file: file.name },
+            bodySerializer() {
+              const body = new FormData();
+              body.append('file', file);
+              return body;
+            },
+          }),
+        );
+      },
+      onSuccess: (transactionImport) => refreshCurrentImport({ queryClient, transactionImport }),
+    });
+  },
+  discard(queryClient: QueryClient) {
+    return mutationOptions({
+      async mutationFn(importId: string) {
+        await apiClient.DELETE('/accounting/transaction-imports/{import_id}', {
+          params: { path: { import_id: importId } },
+        });
+      },
+      onSuccess: () => refreshCurrentImport({ queryClient, transactionImport: null }),
+    });
+  },
+  report() {
+    return mutationOptions({
+      async mutationFn(importId: string) {
+        const download = await apiClient.GET('/accounting/transaction-imports/{import_id}/report', {
+          params: { path: { import_id: importId } },
+          parseAs: 'blob',
+        });
+        saveFile({
+          blob: readData(download),
+          disposition: download.response.headers.get('Content-Disposition'),
+        });
+      },
+    });
+  },
+};

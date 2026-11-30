@@ -1,0 +1,109 @@
+import { useMutation } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+
+import type { components } from '@/lib/api-schema';
+import { toDateText } from '@/lib/format-date';
+
+import { transactionImportMutations } from '../api/transaction-import-mutations';
+import controls from './import-controls.module.css';
+import { ImportIcon } from './import-icon';
+import styles from './import-summary.module.css';
+
+type ImportSummaryProps = Readonly<{
+  transactionImport: components['schemas']['TransactionImport'];
+  upload: ReactNode;
+  isDiscardDisabled: boolean;
+  onDiscard: () => void;
+}>;
+
+export function ImportSummary({
+  transactionImport,
+  upload,
+  isDiscardDisabled,
+  onDiscard,
+}: ImportSummaryProps) {
+  const report = useMutation(transactionImportMutations.report());
+  const { id, file_name, row_count, error_row_count, ignored_columns, already_imported_on } =
+    transactionImport;
+  const hasErrors = error_row_count > 0;
+
+  return (
+    <section className={controls['card']} aria-labelledby="import-file-title">
+      <div className={styles['fileHead']}>
+        <span className={styles['fileMark']}>
+          <ImportIcon icon="file" />
+        </span>
+        <div className={styles['fileText']}>
+          <h2 id="import-file-title" className={styles['fileName']}>
+            {file_name}
+          </h2>
+          <p className={controls['muted']}>
+            {row_count} {row_count === 1 ? 'row' : 'rows'}
+            {hasErrors && (
+              <>
+                {' '}
+                · <span className={styles['dangerText']}>{error_row_count} with errors</span>
+              </>
+            )}
+          </p>
+        </div>
+      </div>
+      {(ignored_columns.length > 0 || already_imported_on !== null) && (
+        <ul className={styles['warnings']}>
+          {ignored_columns.length > 0 && (
+            <li className={styles['warning']}>
+              <ImportIcon icon="warning" />
+              <span>
+                Ignored columns <strong>{ignored_columns.join(', ')}</strong>
+              </span>
+            </li>
+          )}
+          {already_imported_on !== null && (
+            <li className={styles['warning']}>
+              <ImportIcon icon="warning" />
+              <span>This file was already imported on {toDateText(already_imported_on)}.</span>
+            </li>
+          )}
+        </ul>
+      )}
+      {hasErrors && (
+        <p className={controls['text']}>
+          Fix the rows in the file and upload it again. The report lists every error next to its
+          row.
+        </p>
+      )}
+      {hasErrors ? (
+        <div className={controls['buttons']}>
+          <button
+            type="button"
+            className={controls['secondaryButton']}
+            disabled={report.isPending}
+            onClick={() => {
+              report.mutate(id);
+            }}
+          >
+            <ImportIcon icon="download" />
+            Error report
+          </button>
+        </div>
+      ) : (
+        <div className={controls['buttons']}>
+          <button type="button" className={controls['primaryButton']} disabled>
+            Continue to matching
+          </button>
+        </div>
+      )}
+      <div className={controls['buttons']}>
+        {upload}
+        <button
+          type="button"
+          className={controls['dangerButton']}
+          disabled={isDiscardDisabled}
+          onClick={onDiscard}
+        >
+          Discard
+        </button>
+      </div>
+    </section>
+  );
+}

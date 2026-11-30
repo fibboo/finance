@@ -1,0 +1,85 @@
+.card {
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  gap: var(--space-3);
+  background: var(--color-panel);
+  flex-direction: column;
+  display: flex;
+}
+
+.icon {
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.cardTitle {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  margin: 0;
+}
+.text {
+  color: var(--color-muted);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-note);
+  margin: 0;
+}
+.muted {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  margin: 0;
+}
+.buttons {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  display: flex;
+}
+.primaryButton,
+.secondaryButton,
+.dangerButton {
+  min-height: var(--size-touch);
+  padding: 0 var(--space-4);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-full);
+  align-items: center;
+  gap: var(--space-2);
+  font: inherit;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  background: var(--color-band);
+  color: var(--color-ink);
+  cursor: pointer;
+  display: inline-flex;
+}
+.primaryButton {
+  background: var(--color-ink);
+  color: var(--color-ground);
+  font-weight: var(--font-weight-semibold);
+  border-color: transparent;
+}
+.dangerButton {
+  color: var(--color-danger);
+}
+.primaryButton:hover,
+.secondaryButton:hover,
+.dangerButton:hover {
+  border-color: var(--color-accent);
+}
+.primaryButton:disabled {
+  cursor: default;
+}
+.secondaryButton:disabled,
+.dangerButton:disabled,
+.secondaryButton:has(input:disabled) {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+.secondaryButton:has(input:focus-visible) {
+  outline: var(--size-focus) solid var(--color-accent);
+  outline-offset: var(--space-0-5);
+}
