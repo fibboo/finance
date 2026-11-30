@@ -4,7 +4,7 @@ const icons = {
   search: 'M20 20l-4-4m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',
   plus: 'M12 5v14M5 12h14',
   filter: 'M4 6h16M7 12h10M10 18h4',
-  back: 'm15 18-6-6 6-6',
+  back: 'm15 6-6 6 6 6',
   check: 'm5 12 5 5 9-10',
   chevron: 'm6 9 6 6 6-6',
   tag: 'M3 5a2 2 0 0 1 2-2h6l10 10-8 8L3 11zM7 7h.01',
@@ -13,15 +13,15 @@ const icons = {
   edit: 'M4 20h4L19 9l-4-4L4 16z',
   remove: 'M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3',
 };
-const purposes = ['All', 'Personal', 'Income cost'];
+const purposes = ['All', 'Personal', 'Income costs'];
 const catalogs = {
   categories: {
     title: 'Categories', singular: 'category', typeTitle: 'Category types',
     initial: ['Regular', 'Long Term', 'Regular Fix'],
     rows: [
       ['Groceries', 0, 'Personal', 'G'], ['Subscriptions', 2, 'Personal', 'S'],
-      ['Home renovation', 1, 'Personal', 'H'], ['Software', 2, 'Income cost', 'S'],
-      ['Equipment', 1, 'Income cost', 'E'], ['Transport', 0, 'Personal', 'T'],
+      ['Home renovation', 1, 'Personal', 'H'], ['Software', 2, 'Income costs', 'S'],
+      ['Equipment', 1, 'Income costs', 'E'], ['Transport', 0, 'Personal', 'T'],
       ['Old subscriptions', 2, 'Personal', 'O', true],
     ],
   },
@@ -36,21 +36,62 @@ const catalogs = {
   },
 };
 
+const params = new URLSearchParams(location.search);
+let frame = params.get('viewport') === 'desktop' ? 'desktop' : 'phone';
+const capture = ['filters', 'entity', 'manager', 'summary'].includes(params.get('screen'))
+  ? params.get('screen')
+  : null;
+if (capture) document.documentElement.classList.add('export');
+let theme = ['dark', 'light'].includes(params.get('theme'))
+  ? params.get('theme')
+  : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+function updateFrame() {
+  document.documentElement.dataset.viewport = frame;
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll('[data-viewport-choice]').forEach((tab) =>
+    tab.setAttribute('aria-pressed', String(tab.dataset.viewportChoice === frame)),
+  );
+  document.querySelectorAll('[data-theme-choice]').forEach((tab) =>
+    tab.setAttribute('aria-pressed', String(tab.dataset.themeChoice === theme)),
+  );
+}
+updateFrame();
+
 const screens = [...document.querySelectorAll('.preview')].map((root) => ({
   root,
   views: Object.fromEntries(Object.entries(catalogs).map(([key, config]) => [key, {
     config,
     types: config.initial.map((name, id) => ({ id, name })),
     rows: config.rows.map(([name, type, purpose, mark, deleted = false]) => ({ name, type, purpose, mark, deleted })),
-    chosen: new Set(root.dataset.entry === 'filters' ? [0, 2] : []),
+    chosen: new Set(root.dataset.entry === 'filters' ? [2] : []),
     purpose: root.dataset.entry === 'filters' && key === 'categories' ? 'Personal' : 'All',
-    deleted: false, search: '', panel: root.dataset.entry, edit: null, returnTo: '',
+    deleted: false, search: '', panel: root.dataset.entry,
+    edit: null, returnTo: '',
     draftName: key === 'categories' ? 'Insurance' : 'Travel card',
     draftPurpose: 'Personal', draftCurrency: 'USD', draftType: 0,
     typeMenu: root.dataset.entry === 'entity',
   }])),
 }));
-let page = 'categories';
+let page = params.get('catalog') === 'accounts' ? 'accounts' : 'categories';
+if (capture) {
+  const initial = capture === 'entity' ? 'entity' : 'filters';
+  screens.forEach((screen) => {
+    if (screen.root.dataset.entry !== initial) {
+      screen.root.parentElement.hidden = true;
+      return;
+    }
+    const view = screen.views[page];
+    view.panel = capture === 'summary' ? '' : capture;
+    if (capture === 'manager') {
+      view.returnTo = 'filters';
+      view.edit = 'new';
+    }
+    if (capture === 'filters' || capture === 'summary') {
+      view.deleted = true;
+      if (page === 'accounts') view.chosen = new Set([0]);
+    }
+  });
+}
 function escape(value) {
   return String(value).replace(/[&<>"']/g, (character) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
@@ -64,14 +105,18 @@ function action(name, label, symbol, className = '') {
   return `<button class="rowAction ${className}" type="button" data-action="${name}" aria-label="${escape(label)}" title="${escape(label)}">${icon(symbol)}</button>`;
 }
 
-function results(view) {
+function matchingRows(view) {
   const query = view.search.trim().toLowerCase();
   const rows = view.rows.filter((row) => row.deleted === view.deleted &&
     row.name.toLowerCase().includes(query) &&
     (!view.chosen.size || view.chosen.has(row.type)) &&
     (view.purpose === 'All' || view.purpose === row.purpose));
-  return rows.map((row) => `<li><span class="mark${row.purpose === 'Income cost' ? ' cost' : ''}" aria-hidden="true">${escape(row.mark)}</span>
-    <span class="rowIdentity">${escape(row.name)}<span class="defaultLabel">${escape(view.types.find((type) => type.id === row.type)?.name ?? '')}</span></span></li>`).join('') ||
+  return rows;
+}
+
+function results(view) {
+  return matchingRows(view).map((row) => `<li><span class="mark${row.purpose === 'Income costs' ? ' cost' : ''}" aria-hidden="true">${escape(row.mark)}</span>
+    <span class="rowIdentity">${row.deleted ? `<s>${escape(row.name)}</s>` : escape(row.name)}<span class="defaultLabel">${escape(view.types.find((type) => type.id === row.type)?.name ?? '')}</span></span></li>`).join('') ||
     `<li class="empty">No matching ${view.config.title.toLowerCase()}</li>`;
 }
 
@@ -86,7 +131,8 @@ function filterPanel(view, unique) {
       `<label class="check"><input class="checkbox" type="checkbox" name="filterType" value="${type.id}" ${view.chosen.has(type.id) ? 'checked' : ''}>${escape(type.name)}</label>`
     ).join('')}</fieldset>
     <button class="textAction filterManage" type="button" data-action="manager">${icon('tag')} Manage types</button>
-  </div>`;
+  </div>
+  <label class="toggle deletedToggle"><input class="switch" type="checkbox" role="switch" name="deleted" ${view.deleted ? 'checked' : ''}>Deleted</label>`;
 }
 
 function inlineEditor(value = '') {
@@ -137,31 +183,39 @@ function entityPanel(view, unique) {
 function panel(view, unique) {
   if (!view.panel) return '';
   const title = { filters: 'Filters', manager: view.config.typeTitle, entity: 'New ' + view.config.singular }[view.panel];
-  const hasFilter = view.chosen.size > 0 || view.purpose !== 'All';
-  return `<div class="layer"><div class="sheet" role="dialog" aria-label="${title}">
+  const hasFilter = view.chosen.size > 0 || view.purpose !== 'All' || view.deleted;
+  const total = matchingRows(view).length;
+  return `<div class="layer layer-${view.panel}"><div class="sheet" role="dialog" aria-label="${title}">
     <header class="sheetHeader">
       ${view.panel === 'manager' ? action('close', view.returnTo === 'filters' ? 'Back to filters' : 'Back to creation form', 'back') : ''}
       <h3>${title}</h3>
       ${view.panel === 'filters' ? `<button class="textAction" type="button" data-action="clear" ${hasFilter ? '' : 'disabled'}>Clear</button>` : ''}
-      ${view.panel === 'manager' ? '' : action('close', 'Close ' + title.toLowerCase(), 'close')}
+      ${view.panel === 'manager' ? '' : action('close', 'Close ' + title.toLowerCase(), 'close', 'panelClose')}
     </header>
     ${view.panel === 'filters' ? filterPanel(view, unique) : view.panel === 'manager' ? managerPanel(view) : entityPanel(view, unique)}
+    ${view.panel === 'filters' ? `<button class="showResults" type="button" data-action="close">Show ${total} ${total === 1 ? view.config.singular : view.config.title.toLowerCase()}</button>` : ''}
   </div></div>`;
 }
 
 function render(screen, focus) {
   const view = screen.views[page];
-  const count = view.chosen.size + (view.purpose !== 'All' ? 1 : 0);
+  const count = view.chosen.size + (view.purpose !== 'All' ? 1 : 0) + Number(view.deleted);
+  const labels = [
+    view.purpose === 'All' ? '' : view.purpose,
+    view.types.filter((type) => view.chosen.has(type.id)).map((type) => type.name).join(', '),
+    view.deleted ? 'Deleted' : '',
+  ].filter(Boolean).join(' · ');
   const unique = screen.root.id;
-  screen.root.innerHTML = `<div class="catalog" ${view.panel ? 'inert' : ''}>
+  screen.root.innerHTML = `<div class="catalog" ${view.panel && (view.panel !== 'filters' || frame === 'phone') ? 'inert' : ''}>
     <header class="catalogHeader"><h3>${view.config.title}</h3><div class="actionsRow">
       <label class="searchField">${icon('search', 'searchIcon')}<input class="searchInput" type="search" name="search" aria-label="Search ${page}" placeholder="Search" value="${escape(view.search)}"></label>
+      <button class="${count ? 'activeButton' : 'filterButton'}" type="button" data-action="filters" aria-label="Filters" aria-expanded="${view.panel === 'filters'}">${icon('filter', 'filterIcon')} <span class="filterLabel">Filters</span>${count ? `<span class="filterBadge">${count}</span>` : ''}</button>
       <button class="newButton" type="button" data-action="entity">${icon('plus', 'newIcon')} New</button>
     </div></header>
-    <div class="filterBar">
-      <button class="${count ? 'activeButton' : 'filterButton'}" type="button" data-action="filters" aria-haspopup="dialog">${icon('filter', 'filterIcon')} <span class="filterLabel">Filters</span>${count ? `<span class="filterBadge">${count}</span>` : ''}</button>
-      <label class="toggle"><input class="switch" type="checkbox" role="switch" name="deleted" id="deleted-${unique}" ${view.deleted ? 'checked' : ''}>Deleted</label>
-    </div>
+    ${count ? `<div class="filterSummary">
+      <button type="button" data-action="filters" aria-label="Edit filters: ${escape(labels)}">${escape(labels)}</button>
+      <button type="button" data-action="clear-summary">Clear</button>
+    </div>` : ''}
     <ul class="catalogRows" aria-label="Results">${results(view)}</ul></div>${panel(view, unique)}`;
   if (focus) screen.root.querySelector(focus)?.focus({ preventScroll: true });
 }
@@ -202,10 +256,13 @@ for (const screen of screens) {
       render(screen, '[data-action=close]');
     } else if (name === 'close') {
       closePanel(screen, view);
-    } else if (name === 'clear') {
+    } else if (name === 'clear' || name === 'clear-summary') {
       view.chosen.clear();
       view.purpose = 'All';
-      render(screen, '[data-action=close]');
+      view.deleted = false;
+      const focus = name === 'clear-summary' ? '[data-action=filters]'
+        : frame === 'desktop' ? '[name=deleted]' : '.panelClose';
+      render(screen, focus);
     } else if (name === 'add' || name?.startsWith('edit-')) {
       view.edit = name === 'add' ? 'new' : Number(name.slice(5));
       render(screen, '[name=typeName]');
@@ -241,6 +298,12 @@ for (const screen of screens) {
     if (event.target.name === 'search') {
       view.search = event.target.value;
       screen.root.querySelector('.catalogRows').innerHTML = results(view);
+      const show = screen.root.querySelector('.showResults');
+      if (show) {
+        const total = matchingRows(view).length;
+        show.textContent = 'Show ' + total + ' ' +
+          (total === 1 ? view.config.singular : view.config.title.toLowerCase());
+      }
     }
   });
   screen.root.addEventListener('change', (event) => {
@@ -311,3 +374,15 @@ document.querySelectorAll('[data-page]').forEach((button) => button.addEventList
   }
 }));
 
+
+document.querySelectorAll('[data-viewport-choice], [data-theme-choice]').forEach((button) => {
+  button.addEventListener('click', () => {
+    frame = button.dataset.viewportChoice ?? frame;
+    theme = button.dataset.themeChoice ?? theme;
+    updateFrame();
+    screens.forEach((screen) => render(screen));
+  });
+});
+document.querySelectorAll('[data-page]').forEach((tab) =>
+  tab.setAttribute('aria-pressed', String(tab.dataset.page === page)),
+);
