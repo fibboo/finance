@@ -92,7 +92,7 @@ class CRUDTransactionImportRow(CRUDBase[TransactionImportRow, ImportRowSchema, I
 
     async def find_duplicate_transactions(
         self, *, db: AsyncSession, user_id: UUID, keys: set[ImportTransactionKey], equity_ids: list[UUID]
-    ) -> dict[ImportTransactionKey, UUID]:
+    ) -> dict[ImportTransactionKey, list[UUID]]:
         if len(keys) == 0:
             return {}
 
@@ -149,10 +149,10 @@ class CRUDTransactionImportRow(CRUDBase[TransactionImportRow, ImportRowSchema, I
             )
             .order_by(Transaction.id.desc())
         )
-        matches: dict[ImportTransactionKey, UUID] = {}
+        matches: dict[ImportTransactionKey, list[UUID]] = {}
         for kind, day, from_id, to_id, amount, transaction_id in await db.execute(query):
             key = ImportTransactionKey(kind, day, from_id, to_id, amount)
-            matches.setdefault(key, transaction_id)
+            matches.setdefault(key, []).append(transaction_id)
 
         return matches
 
