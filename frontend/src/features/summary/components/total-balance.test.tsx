@@ -127,6 +127,13 @@ test.each([
     ],
     expected: ['1 CHF = $1.00', '1 USD = £1.00'],
   },
+  {
+    rates: [
+      { currency: 'XAU', rate: '0' },
+      { currency: 'EUR', rate: '1.08' },
+    ],
+    expected: ['1 EUR = $1.08'],
+  },
 ])(
   'shows the applied rates in API order with a source disclaimer ($expected)',
   async ({ rates, expected }) => {

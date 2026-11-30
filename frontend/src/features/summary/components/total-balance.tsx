@@ -41,7 +41,28 @@ export function TotalBalance({ baseCurrency, currencyMinorUnitsLoad }: TotalBala
     );
   }
 
-  const estimateRates = summary.estimate_rates;
+  const rateEquations = summary.estimate_rates.flatMap(({ currency, rate }) => {
+    const baseCurrencyRate = Number(rate);
+    if (!Number.isFinite(baseCurrencyRate) || baseCurrencyRate <= 0) {
+      return [];
+    }
+
+    const equation =
+      baseCurrencyRate >= 1
+        ? formatRateEquation({
+            unitCurrency: currency,
+            rate: baseCurrencyRate,
+            rateCurrency: baseCurrency,
+            fractionDigits: RATE_FRACTION_DIGITS,
+          })
+        : formatRateEquation({
+            unitCurrency: baseCurrency,
+            rate: 1 / baseCurrencyRate,
+            rateCurrency: currency,
+            fractionDigits: RATE_FRACTION_DIGITS,
+          });
+    return [{ currency, equation }];
+  });
   const baseMinorUnits = readMinorUnits({
     currencyMinorUnits: currencyMinorUnitsLoad.currencyMinorUnits,
     currency: baseCurrency,
@@ -69,27 +90,12 @@ export function TotalBalance({ baseCurrency, currencyMinorUnitsLoad }: TotalBala
           </span>
         )}
       </p>
-      {estimateRates.length > 0 && (
+      {rateEquations.length > 0 && (
         <div className={styles['rates']}>
           <ul className={styles['rateList']} aria-label="Applied exchange rates">
-            {estimateRates.map(({ currency, rate }) => {
-              const baseCurrencyRate = Number(rate);
-              const equation =
-                baseCurrencyRate >= 1
-                  ? formatRateEquation({
-                      unitCurrency: currency,
-                      rate: baseCurrencyRate,
-                      rateCurrency: baseCurrency,
-                      fractionDigits: RATE_FRACTION_DIGITS,
-                    })
-                  : formatRateEquation({
-                      unitCurrency: baseCurrency,
-                      rate: 1 / baseCurrencyRate,
-                      rateCurrency: currency,
-                      fractionDigits: RATE_FRACTION_DIGITS,
-                    });
-              return <li key={currency}>{equation}</li>;
-            })}
+            {rateEquations.map(({ currency, equation }) => (
+              <li key={currency}>{equation}</li>
+            ))}
           </ul>
           <details className={styles['rateNotice']}>
             <summary
