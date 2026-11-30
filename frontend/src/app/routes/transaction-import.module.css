@@ -1,6 +1,7 @@
 @import '@/styles/media.css';
 
 .split {
+  isolation: isolate;
   gap: var(--space-3);
   flex-direction: column;
   display: flex;
@@ -42,7 +43,7 @@
   color: var(--color-ink);
 }
 .progress {
-  z-index: 2;
+  z-index: 1;
   min-height: var(--size-import-progress);
   padding: var(--space-2) 0 var(--space-3);
   gap: var(--space-2);
@@ -132,4 +133,10 @@
   color: var(--color-danger);
   font-size: var(--font-size-md);
   line-height: var(--line-height-note);
+}
+
+.split :is(a, button, input, select, textarea, [tabindex]) {
+  scroll-margin-top: calc(
+    var(--size-import-progress) + var(--size-import-block-head) + var(--space-2)
+  );
 }

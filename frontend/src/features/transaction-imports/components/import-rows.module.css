@@ -139,3 +139,8 @@
   padding: var(--space-2);
   color: var(--color-muted);
 }
+
+.rowsCard .rowsHead.rowsHead {
+  margin-inline: calc(var(--space-2) * -1);
+  padding-inline: var(--space-4);
+}
