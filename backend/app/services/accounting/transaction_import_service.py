@@ -940,15 +940,17 @@ async def _review_import(
         decisions=decisions.entities,
         validate_decisions=request is not None,
     )
-    row_keys: dict[int, DuplicateKey] = {}
-    transaction_keys: set[ImportTransactionKey] = set()
+    row_keys: dict[int, ImportTransactionKey] = {}
     for row in rows:
         key: DuplicateKey | None = _get_duplicate_key(row=row, matches=matches)
-        if key is not None:
-            row_keys[row.row_number] = key
-            kind, day, from_id, to_id, amount = key
-            if isinstance(from_id, UUID) and (to_id is None or isinstance(to_id, UUID)):
-                transaction_keys.add(ImportTransactionKey(kind, day, from_id, to_id, amount))
+        ledger_key: ImportTransactionKey | None = None
+        if key is not None and row.currency is not None:
+            ledger_key = _get_ledger_key(key=key, currency=row.currency)
+
+        if ledger_key is not None:
+            row_keys[row.row_number] = ledger_key
+
+    transaction_keys: set[ImportTransactionKey] = set(row_keys.values())
 
     ledger_matches: dict[ImportTransactionKey, list[UUID]] = (
         await transaction_import_row_crud.find_duplicate_transactions(
@@ -966,7 +968,7 @@ async def _review_import(
 
         duplicate_decisions[decision.row_number] = decision
 
-    matched_counts: dict[DuplicateKey, int] = {}
+    matched_counts: dict[ImportTransactionKey, int] = {}
     decision_rows: set[int] = set()
     for row in rows:
         old_transaction_id: UUID | None = row.duplicate_transaction_id
@@ -1022,6 +1024,20 @@ def _file_errors(*, row: TransactionImportRow) -> list[ImportRowError]:
         errors.append(error)
 
     return errors
+
+
+def _get_ledger_key(*, key: DuplicateKey, currency: CurrencyCode) -> ImportTransactionKey | None:
+    kind, day, from_identity, to_identity, amount = key
+    from_id: UUID | None = from_identity if isinstance(from_identity, UUID) else None
+    to_id: UUID | None = to_identity if isinstance(to_identity, UUID) else None
+    is_from_known: bool = from_id is not None or kind == TransactionType.EXPENSE
+    is_to_known: bool = to_id is not None or to_identity is None or kind == TransactionType.INCOME
+    has_known_entity: bool = from_id is not None or to_id is not None
+    if not (is_from_known and is_to_known and has_known_entity):
+        return None
+
+    result = ImportTransactionKey(kind, day, from_id, to_id, amount, currency)
+    return result
 
 
 def _get_duplicate_key(*, row: TransactionImportRow, matches: EntityMatches) -> DuplicateKey | None:

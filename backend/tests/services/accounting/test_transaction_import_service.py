@@ -695,6 +695,63 @@ async def test_save_decisions_applies_a_duplicate_choice_only_to_its_target(
     assert imported.decisions["duplicates"] == ([decision.model_dump(mode="json")] if is_target else [])
 
 
+@pytest.mark.parametrize(("currency", "is_duplicate"), [("EUR", True), ("USD", False)])
+async def test_upload_matches_expenses_of_a_new_account_by_category_amount_and_currency(
+    db, db_transaction, import_user_id, currency, is_duplicate
+):
+    # arrange
+    card, food = await account_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "EUR"},
+            {"user_id": import_user_id, "name": "Food", "kind": AccountKind.EXPENSE},
+        ],
+    )
+    location = await location_crud.create(db=db, commit=True, obj_in={"user_id": import_user_id, "name": "No location"})
+    expense = await transaction_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "transaction_type": TransactionType.EXPENSE,
+            "transaction_date": date(2025, 3, 1),
+            "base_currency_amount": None,
+            "location_id": location.id,
+        },
+    )
+    await posting_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {
+                "transaction_id": expense.id,
+                "account_id": account_id,
+                "amount": Decimal(amount),
+                "currency": "EUR",
+                "base_amount": None,
+            }
+            for account_id, amount in ((card.id, -5), (food.id, 5))
+        ],
+    )
+    # the spending account of the file is not in the ledger, so the import plans to create it
+    content = (
+        ",".join(IMPORT_COLUMN_HEADERS.values()) + "\n"
+        f"Expense,2025-03-01,Spending,Food,5,{currency},,,,,,\n"
+        f"Expense,2025-03-01,Spending,Food,5,{currency},,,,,,\n"
+    ).encode()
+
+    # act
+    imported = await upload(
+        db=db_transaction, user_id=import_user_id, file=UploadFile(file=BytesIO(content), filename="log.csv")
+    )
+    await db_transaction.commit()
+
+    # assert
+    stored = await transaction_import_row_crud.get_rows(db=db, import_id=imported.id)
+    assert [row.duplicate_transaction_id for row in stored] == ([expense.id, None] if is_duplicate else [None, None])
+
+
 async def test_revised_upload_matches_newest_active_owned_transaction_and_preserves_adjustment_sign(
     db, db_transaction, import_user_id
 ):
