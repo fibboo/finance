@@ -178,6 +178,7 @@ export function Component() {
               <CatalogClassificationFilters
                 kind="MONEY_ACCOUNT"
                 chosenIds={classificationIds}
+                total={accountPage?.total}
                 onChoose={selectClassifications}
                 onClear={() => {
                   selectClassifications([]);

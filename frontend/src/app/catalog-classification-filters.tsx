@@ -12,6 +12,7 @@ import {
 } from '@/features/accounts/api/classification-queries';
 import { ClassificationSettings } from '@/features/accounts/components/classification-settings';
 import filterStyles from '@/features/transactions/components/filter-panel.module.css';
+import filtersPanelStyles from '@/features/transactions/components/filters-panel.module.css';
 import type { components } from '@/lib/api-schema';
 
 import styles from './catalog-classification-filters.module.css';
@@ -21,6 +22,7 @@ type CategoryPurpose = components['schemas']['CategoryPurpose'];
 type CatalogClassificationFiltersProps = Readonly<{
   kind: ClassificationKind;
   chosenIds: readonly string[];
+  total: number | undefined;
   onChoose: (ids: readonly string[]) => void;
   onClear: () => void;
   purpose?: Readonly<{
@@ -33,6 +35,7 @@ type CatalogClassificationFiltersProps = Readonly<{
 export function CatalogClassificationFilters({
   kind,
   chosenIds,
+  total,
   onChoose,
   onClear,
   purpose,
@@ -42,7 +45,10 @@ export function CatalogClassificationFilters({
   const countId = useId();
   const classifications = useQuery(classificationQueries.list(kind));
   const count = chosenIds.length + (purpose?.selected === undefined ? 0 : 1);
-  const legend = kind === 'MONEY_ACCOUNT' ? 'Account type' : 'Category type';
+  const isMoneyAccount = kind === 'MONEY_ACCOUNT';
+  const legend = isMoneyAccount ? 'Account type' : 'Category type';
+  const entityName = isMoneyAccount ? 'account' : 'category';
+  const entityNames = isMoneyAccount ? 'accounts' : 'categories';
 
   function close() {
     setIsOpen(false);
@@ -96,65 +102,81 @@ export function CatalogClassificationFilters({
                 ×
               </button>
             </div>
-            {purpose !== undefined && (
-              <fieldset className={styles['purposeFilter']} aria-label="Category purpose">
-                <legend className={styles['legend']}>Purpose</legend>
-                <div className={styles['purposeOptions']}>
-                  {[{ key: undefined, label: 'All' }, ...purpose.options].map(({ key, label }) => (
-                    <label key={key ?? 'all'} className={styles['purposeOption']}>
-                      <input
-                        type="radio"
-                        name={purposeName}
-                        checked={purpose.selected === key}
-                        onChange={() => {
-                          purpose.onChoose(key);
-                        }}
-                      />
-                      {label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-            <div>
-              {classifications.data === undefined ? (
-                classifications.isError ? (
-                  <LoadError
-                    message="Could not load types."
-                    onRetry={() => {
-                      void classifications.refetch();
-                    }}
-                  />
-                ) : (
-                  <Skeleton className={styles['skeleton']} />
-                )
-              ) : (
-                classifications.data.length > 0 && (
-                  <fieldset className={styles['typeFilter']} aria-label={legend}>
-                    <legend className={styles['legend']}>Type</legend>
-                    <div className={styles['typeOptions']}>
-                      {classifications.data.map(({ id, name }) => (
-                        <label key={id} className={catalogStyles['check']}>
+            <div className={filtersPanelStyles['content']}>
+              {purpose !== undefined && (
+                <fieldset className={styles['purposeFilter']} aria-label="Category purpose">
+                  <legend className={styles['legend']}>Purpose</legend>
+                  <div className={styles['purposeOptions']}>
+                    {[{ key: undefined, label: 'All' }, ...purpose.options].map(
+                      ({ key, label }) => (
+                        <label key={key ?? 'all'} className={styles['purposeOption']}>
                           <input
-                            type="checkbox"
-                            className={catalogStyles['checkbox']}
-                            checked={chosenIds.includes(id)}
-                            onChange={(event) => {
-                              const nextIds = event.target.checked
-                                ? [...chosenIds, id]
-                                : chosenIds.filter((chosenId) => chosenId !== id);
-                              onChoose(nextIds);
+                            type="radio"
+                            name={purposeName}
+                            checked={purpose.selected === key}
+                            onChange={() => {
+                              purpose.onChoose(key);
                             }}
                           />
-                          {name}
+                          {label}
                         </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                )
+                      ),
+                    )}
+                  </div>
+                </fieldset>
               )}
-              <ClassificationSettings kind={kind} backLabel="Back to filters" />
+              <div>
+                {classifications.data === undefined ? (
+                  classifications.isError ? (
+                    <LoadError
+                      message="Could not load types."
+                      onRetry={() => {
+                        void classifications.refetch();
+                      }}
+                    />
+                  ) : (
+                    <Skeleton className={styles['skeleton']} />
+                  )
+                ) : (
+                  classifications.data.length > 0 && (
+                    <fieldset className={styles['typeFilter']} aria-label={legend}>
+                      <legend className={styles['legend']}>Type</legend>
+                      <div className={styles['typeOptions']}>
+                        {classifications.data.map(({ id, name }) => (
+                          <label key={id} className={catalogStyles['check']}>
+                            <input
+                              type="checkbox"
+                              className={catalogStyles['checkbox']}
+                              checked={chosenIds.includes(id)}
+                              onChange={(event) => {
+                                const nextIds = event.target.checked
+                                  ? [...chosenIds, id]
+                                  : chosenIds.filter((chosenId) => chosenId !== id);
+                                onChoose(nextIds);
+                              }}
+                            />
+                            {name}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )
+                )}
+                <div className={styles['manageTypes']}>
+                  <ClassificationSettings kind={kind} backLabel="Back to filters" />
+                </div>
+              </div>
             </div>
+            <button
+              type="button"
+              className={filtersPanelStyles['show']}
+              aria-busy={total === undefined}
+              onClick={close}
+            >
+              {total === undefined
+                ? `Show ${entityNames}`
+                : `Show ${String(total)} ${total === 1 ? entityName : entityNames}`}
+            </button>
           </section>
         </Sheet>
       )}

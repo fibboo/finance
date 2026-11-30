@@ -250,6 +250,7 @@ export function Component() {
             <CatalogClassificationFilters
               kind="EXPENSE_CATEGORY"
               chosenIds={classificationIds}
+              total={categoryPage?.total}
               onChoose={chooseClassifications}
               onClear={() => {
                 setSearchParams(

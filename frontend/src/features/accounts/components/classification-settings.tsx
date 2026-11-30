@@ -29,7 +29,7 @@ import styles from './classification-settings.module.css';
 
 const CHECK_ICON_PATH = 'm5 12 5 5 9-10';
 const TAG_ICON_PATH = 'M3 5a2 2 0 0 1 2-2h6l10 10-8 8L3 11zM7 7h.01';
-const BACK_ICON_PATH = 'm15 6-6 6 6-6';
+const BACK_ICON_PATH = 'm15 6-6 6 6 6';
 const CLOSE_ICON_PATH = 'M6 6l12 12M18 6 6 18';
 
 type ClassificationSettingsProps = Readonly<{

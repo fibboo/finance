@@ -2064,6 +2064,10 @@ test('keeps purpose together with search, type and Deleted in the request and UR
   expect(cleared.get('category_type')).toBeNull();
   expect(cleared.get('search')).toBe('tools');
   expect(cleared.get('deleted')).toBe('off');
+  const show = await filters.findByRole('button', { name: 'Show 1 category' });
+  await user.click(show);
+  expect(screen.queryByRole('dialog', { name: 'Filters' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Filters' })).toHaveFocus();
 });
 
 test('hides the transaction pane until clearing filters that match no categories', async () => {
