@@ -196,88 +196,96 @@ test('shows the active count and lists only the active categories of every type'
   expect(requestedQueries.some((query) => query.has('classification_ids'))).toBe(false);
 });
 
-test('requests every checked type and only the deleted categories with Deleted on and keeps both in the URL', async () => {
-  // arrange
-  const user = userEvent.setup();
-  const requestedQueries: URLSearchParams[] = [];
-  const deletedRent = { ...rent, status: 'DELETED' } satisfies components['schemas']['Account'];
-  server.use(
-    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
-      const query = new URL(request.url).searchParams;
-      requestedQueries.push(query);
-      const types = query.getAll('classification_ids');
-      const statusCategories = query.getAll('statuses').includes('DELETED')
-        ? [cigarettes, deletedRent]
-        : [groceries, rent];
-      const items = statusCategories.filter(
-        (category) => types.length === 0 || types.includes(category.classification_id),
-      );
-      return HttpResponse.json({
-        items,
-        total: items.length,
-        page: 1,
-        size: 100,
-        pages: 1,
-      } satisfies components['schemas']['Page_Account_']);
-    }),
-  );
-  const { router } = render(<Component />, { initialEntries: ['/categories'] });
-  await user.click(screen.getByRole('button', { name: 'Filters' }));
-  await screen.findByRole('checkbox', { name: 'Fixed' });
+test.each([384, 1440])(
+  'requests every checked type and only the deleted categories with Deleted on at width %s',
+  async (width) => {
+    // arrange
+    vi.stubGlobal('innerWidth', width);
+    const user = userEvent.setup();
+    const requestedQueries: URLSearchParams[] = [];
+    const deletedRent = { ...rent, status: 'DELETED' } satisfies components['schemas']['Account'];
+    server.use(
+      http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        requestedQueries.push(query);
+        const types = query.getAll('classification_ids');
+        const statusCategories = query.getAll('statuses').includes('DELETED')
+          ? [cigarettes, deletedRent]
+          : [groceries, rent];
+        const items = statusCategories.filter(
+          (category) => types.length === 0 || types.includes(category.classification_id),
+        );
+        return HttpResponse.json({
+          items,
+          total: items.length,
+          page: 1,
+          size: 100,
+          pages: 1,
+        } satisfies components['schemas']['Page_Account_']);
+      }),
+    );
+    const { router } = render(<Component />, { initialEntries: ['/categories'] });
+    await user.click(screen.getByRole('button', { name: 'Filters' }));
+    await screen.findByRole('checkbox', { name: 'Fixed' });
 
-  // act
-  await user.click(screen.getByRole('checkbox', { name: 'Fixed' }));
-  await user.click(screen.getByRole('checkbox', { name: 'Periodic' }));
-  await user.click(screen.getByRole('switch', { name: 'Deleted' }));
-  await user.click(screen.getByRole('button', { name: 'Close filters' }));
+    // act
+    await user.click(screen.getByRole('checkbox', { name: 'Fixed' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Periodic' }));
+    await user.click(screen.getByRole('switch', { name: 'Deleted' }));
+    await user.click(screen.getByRole('button', { name: 'Close filters' }));
 
-  // assert
-  await waitFor(() => {
+    // assert
+    await waitFor(() => {
+      expect(
+        requestedQueries.some(
+          (query) =>
+            query.getAll('classification_ids').join() === `${fixedType.id},${periodicType.id}` &&
+            query.getAll('statuses').join() === 'DELETED' &&
+            query.getAll('kinds').join() === 'EXPENSE',
+        ),
+      ).toBe(true);
+    });
+    const list = await screen.findByRole('region', { name: 'Categories', busy: false });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(list).getByText('(deleted)', { exact: false }).closest('s')).toHaveTextContent(
+      'Rent',
+    );
+    await user.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(screen.getByRole('checkbox', { name: 'Fixed' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Periodic' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Variable' })).not.toBeChecked();
+    const searchParams = new URLSearchParams(router.state.location.search);
+    expect(searchParams.getAll('category_type')).toEqual([fixedType.id, periodicType.id]);
+    expect(searchParams.get('deleted')).toBe('on');
+
+    // act
+    await user.click(screen.getByRole('checkbox', { name: 'Fixed' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Periodic' }));
+
+    // assert
+    await waitFor(() => {
+      expect(new URLSearchParams(router.state.location.search).has('category_type')).toBe(false);
+    });
     expect(
-      requestedQueries.some(
-        (query) =>
-          query.getAll('classification_ids').join() === `${fixedType.id},${periodicType.id}` &&
-          query.getAll('statuses').join() === 'DELETED' &&
-          query.getAll('kinds').join() === 'EXPENSE',
-      ),
-    ).toBe(true);
-  });
-  const list = await screen.findByRole('region', { name: 'Categories', busy: false });
-  expect(within(list).getAllByRole('listitem')).toHaveLength(1);
-  expect(within(list).getByText('(deleted)', { exact: false }).closest('s')).toHaveTextContent(
-    'Rent',
-  );
-  await user.click(screen.getByRole('button', { name: 'Filters' }));
-  expect(screen.getByRole('checkbox', { name: 'Fixed' })).toBeChecked();
-  expect(screen.getByRole('checkbox', { name: 'Periodic' })).toBeChecked();
-  expect(screen.getByRole('checkbox', { name: 'Variable' })).not.toBeChecked();
-  const searchParams = new URLSearchParams(router.state.location.search);
-  expect(searchParams.getAll('category_type')).toEqual([fixedType.id, periodicType.id]);
-  expect(searchParams.get('deleted')).toBe('on');
+      await screen.findByRole('region', { name: 'Categories', busy: false }),
+    ).toHaveTextContent('Cigarettes');
 
-  // act
-  await user.click(screen.getByRole('checkbox', { name: 'Fixed' }));
-  await user.click(screen.getByRole('checkbox', { name: 'Periodic' }));
+    // act
+    const panel = screen.getByRole('dialog', { name: 'Filters' });
+    within(panel).getByRole('button', { name: 'Clear' }).focus();
+    await user.keyboard('{Enter}');
 
-  // assert
-  await waitFor(() => {
-    expect(new URLSearchParams(router.state.location.search).has('category_type')).toBe(false);
-  });
-  expect(await screen.findByRole('region', { name: 'Categories', busy: false })).toHaveTextContent(
-    'Cigarettes',
-  );
-
-  // act
-  const panel = screen.getByRole('dialog', { name: 'Filters' });
-  within(panel).getByRole('button', { name: 'Clear' }).focus();
-  await user.keyboard('{Enter}');
-
-  // assert
-  expect(within(panel).getByRole('button', { name: 'Close filters' })).toHaveFocus();
-  expect(within(panel).getByRole('switch', { name: 'Deleted' })).not.toBeChecked();
-  expect(await screen.findByRole('link', { name: 'Groceries' })).toBeInTheDocument();
-  expect(localStorage.getItem('deleted-only:categories')).toBe('off');
-});
+    // assert
+    const focusTarget =
+      width === 384
+        ? within(panel).getByRole('button', { name: 'Close filters' })
+        : within(panel).getByRole('switch', { name: 'Deleted' });
+    expect(focusTarget).toHaveFocus();
+    expect(within(panel).getByRole('switch', { name: 'Deleted' })).not.toBeChecked();
+    expect(await screen.findByRole('link', { name: 'Groceries' })).toBeInTheDocument();
+    expect(localStorage.getItem('deleted-only:categories')).toBe('off');
+  },
+);
 
 test('opens with Deleted on when it was turned on on an earlier visit and stores turning it off', async () => {
   // arrange

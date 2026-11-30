@@ -14,6 +14,7 @@ import {
 import { ClassificationSettings } from '@/features/accounts/components/classification-settings';
 import { FilterPanel } from '@/features/transactions/components/filter-panel';
 import filtersPanelStyles from '@/features/transactions/components/filters-panel.module.css';
+import { useIsDesktop } from '@/hooks/use-is-desktop';
 import type { components } from '@/lib/api-schema';
 
 import styles from './catalog-classification-filters.module.css';
@@ -75,6 +76,8 @@ export function CatalogClassificationFilters({
 }: CatalogClassificationFiltersProps) {
   const purposeName = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const deletedSwitchRef = useRef<HTMLInputElement>(null);
+  const isDesktop = useIsDesktop();
   const classifications = useQuery(classificationQueries.list(kind));
   const count =
     chosenIds.length + (purpose?.selected === undefined ? 0 : 1) + Number(isDeletedShown);
@@ -94,7 +97,8 @@ export function CatalogClassificationFilters({
               className={`${filtersPanelStyles['reset'] ?? ''} ${styles['clear'] ?? ''}`}
               disabled={count === 0}
               onClick={() => {
-                closeButtonRef.current?.focus();
+                const focusTarget = isDesktop ? deletedSwitchRef.current : closeButtonRef.current;
+                focusTarget?.focus();
                 onClear();
               }}
             >
@@ -173,6 +177,7 @@ export function CatalogClassificationFilters({
               </div>
             </div>
             <DeletedFilterSwitch
+              inputRef={deletedSwitchRef}
               isInPanel
               isShown={isDeletedShown}
               onChange={onDeletedShownChange}
