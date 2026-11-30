@@ -45,7 +45,7 @@ test.each([
     fromBase: '-109.16',
     toBase: '109.16',
     isEstimated: true,
-    equations: ['1 USD = 0.9161 EUR'],
+    equations: ['1 USD = €0.9161'],
     labels: ['Estimated valuation in USD'],
   },
   {
@@ -57,7 +57,7 @@ test.each([
     fromBase: '-109.16',
     toBase: '109.16',
     isEstimated: false,
-    equations: ['1 GBP = 1.1377 EUR', '1 USD = 0.9161 EUR'],
+    equations: ['1 GBP = €1.1377', '1 USD = €0.9161'],
     labels: ['Exchange rate', 'Valuation in USD'],
   },
   {
@@ -94,7 +94,7 @@ test.each([
     fromBase: '-13.00',
     toBase: '13.00',
     isEstimated: false,
-    equations: ['1 USD = 106.5931 RSD'],
+    equations: ['1 USD = RSD\u00a0106.5931'],
     labels: ['Exchange rate'],
   },
   {
@@ -107,7 +107,7 @@ test.each([
     fromBase: '-3.79',
     toBase: '3.79',
     isEstimated: false,
-    equations: ['1 EUR = 126.9264 RSD', '1 USD = 100.1346 RSD'],
+    equations: ['1 EUR = RSD\u00a0126.9264', '1 USD = RSD\u00a0100.1346'],
     labels: ['Exchange rate', 'Valuation in USD'],
   },
   {
@@ -120,7 +120,7 @@ test.each([
     fromBase: '-4.00',
     toBase: '4.00',
     isEstimated: false,
-    equations: ['1 USD = 100.0000 RSD'],
+    equations: ['1 USD = RSD\u00a0100.0000'],
     labels: ['Valuation in USD'],
   },
   {
@@ -133,7 +133,7 @@ test.each([
     fromBase: '-4.00',
     toBase: '4.00',
     isEstimated: false,
-    equations: ['1 USD = 100.0000 RSD'],
+    equations: ['1 USD = RSD\u00a0100.0000'],
     labels: ['Valuation in USD'],
   },
   {
@@ -146,7 +146,7 @@ test.each([
     fromBase: '-4.00',
     toBase: '4.00',
     isEstimated: false,
-    equations: ['1 USD = 100.0000 RSD'],
+    equations: ['1 USD = RSD\u00a0100.0000'],
     labels: ['Valuation in USD'],
   },
   {
@@ -159,7 +159,7 @@ test.each([
     fromBase: '-4.00',
     toBase: '4.00',
     isEstimated: false,
-    equations: ['1 EUR = 120.0000 RSD', '1 USD = 0.8750 EUR'],
+    equations: ['1 EUR = RSD\u00a0120.0000', '1 USD = €0.8750'],
     labels: ['Exchange rate', 'Valuation in USD'],
   },
   {
@@ -172,7 +172,7 @@ test.each([
     toBase: null,
     isEstimated: true,
     headerEstimate: '109.16',
-    equations: ['1 USD = 0.9161 EUR'],
+    equations: ['1 USD = €0.9161'],
     labels: ['Estimated valuation in USD'],
   },
   {
@@ -184,7 +184,7 @@ test.each([
     fromBase: '-4.00',
     toBase: '5.00',
     isEstimated: false,
-    equations: ['1 USD = 100.0000 RSD', '1 USD = 80.0000 RSD'],
+    equations: ['1 USD = RSD\u00a0100.0000', '1 USD = RSD\u00a080.0000'],
     labels: ['Valuation in USD (From)', 'Valuation in USD (To)'],
     distinctEquivalent: '≈ +$5.00',
   },
@@ -197,7 +197,7 @@ test.each([
     fromBase: '-110.00',
     toBase: '120.00',
     isEstimated: false,
-    equations: ['1 EUR = 120.0000 RSD', '1 USD = 0.9091 EUR', '1 USD = 100.0000 RSD'],
+    equations: ['1 EUR = RSD\u00a0120.0000', '1 USD = €0.9091', '1 USD = RSD\u00a0100.0000'],
     labels: ['Exchange rate', 'Valuation in USD (From)', 'Valuation in USD (To)'],
     distinctEquivalent: '≈ +$120.00',
   },
@@ -210,7 +210,7 @@ test.each([
     fromBase: '-1.00',
     toBase: '1.00',
     isEstimated: false,
-    equations: ['1 USD = 100.0000 RSD', '1 USD = 100.0000 RSD'],
+    equations: ['1 USD = RSD\u00a0100.0000', '1 USD = RSD\u00a0100.0000'],
     labels: ['Valuation in USD (From)', 'Valuation in USD (To)'],
   },
   {
@@ -234,7 +234,7 @@ test.each([
     fromBase: null,
     toBase: null,
     isEstimated: false,
-    equations: ['1 GBP = 1.1377 EUR'],
+    equations: ['1 GBP = €1.1377'],
     labels: ['Exchange rate'],
   },
   {

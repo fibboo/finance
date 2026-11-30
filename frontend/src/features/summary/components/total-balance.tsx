@@ -7,15 +7,14 @@ import {
   CURRENCIES_LOAD_ERROR,
   type CurrencyMinorUnitsLoad,
   formatMoney,
+  formatRateEquation,
   readMinorUnits,
 } from '@/lib/format-money';
 
 import { summaryQueries } from '../api/summary-queries';
 import styles from './total-balance.module.css';
 
-const MIN_TWO_DECIMAL_RATE = 0.01;
 const RATE_FRACTION_DIGITS = 2;
-const SMALL_RATE_SIGNIFICANT_DIGITS = 15;
 const ESTIMATE_RATE_NOTICE = 'Unknown account rates use public market data.';
 
 type TotalBalanceProps = Readonly<{
@@ -74,21 +73,22 @@ export function TotalBalance({ baseCurrency, currencyMinorUnitsLoad }: TotalBala
         <div className={styles['rates']}>
           <ul className={styles['rateList']} aria-label="Applied exchange rates">
             {estimateRates.map(({ currency, rate }) => {
-              const amount = Number(rate);
-              const rateText = formatMoney({
-                amount,
-                currency: baseCurrency,
-                minorUnits: RATE_FRACTION_DIGITS,
-                maximumSignificantDigits:
-                  amount > 0 && amount < MIN_TWO_DECIMAL_RATE
-                    ? SMALL_RATE_SIGNIFICANT_DIGITS
-                    : undefined,
-              });
-              return (
-                <li key={currency}>
-                  1 {currency} = {rateText}
-                </li>
-              );
+              const baseCurrencyRate = Number(rate);
+              const equation =
+                baseCurrencyRate >= 1
+                  ? formatRateEquation({
+                      unitCurrency: currency,
+                      rate: baseCurrencyRate,
+                      rateCurrency: baseCurrency,
+                      fractionDigits: RATE_FRACTION_DIGITS,
+                    })
+                  : formatRateEquation({
+                      unitCurrency: baseCurrency,
+                      rate: 1 / baseCurrencyRate,
+                      rateCurrency: currency,
+                      fractionDigits: RATE_FRACTION_DIGITS,
+                    });
+              return <li key={currency}>{equation}</li>;
             })}
           </ul>
           <details className={styles['rateNotice']}>

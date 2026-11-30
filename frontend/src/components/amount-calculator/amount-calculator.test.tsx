@@ -235,12 +235,18 @@ test('rejects forbidden typing and paste while grouping every operand', async ()
 });
 
 test.each([
-  { currency: 'JPY', minorUnits: 0, expression: '1000/3', amount: '333' },
-  { currency: 'USD', minorUnits: 2, expression: '1000/3', amount: '333.33' },
-  { currency: 'KWD', minorUnits: 3, expression: '1000/3', amount: '333.333' },
+  { currency: 'JPY', minorUnits: 0, expression: '1000/3', amount: '333', result: '¥333' },
+  { currency: 'USD', minorUnits: 2, expression: '1000/3', amount: '333.33', result: '$333.33' },
+  {
+    currency: 'KWD',
+    minorUnits: 3,
+    expression: '1000/3',
+    amount: '333.333',
+    result: 'KWD 333.333',
+  },
 ])(
-  'rounds the result to the $minorUnits decimals of $currency',
-  async ({ currency, minorUnits, expression, amount }) => {
+  'rounds the result to the $minorUnits decimals of $currency and shows it with its symbol',
+  async ({ currency, minorUnits, expression, amount, result }) => {
     // arrange
     const user = userEvent.setup();
     const onApply = vi.fn();
@@ -255,6 +261,7 @@ test.each([
     );
     await user.click(screen.getByRole('button', { name: 'Calculate amount' }));
     await user.type(screen.getByLabelText('Calculation'), expression);
+    expect(screen.getByText(result)).toBeInTheDocument();
 
     // act
     await user.click(screen.getByRole('button', { name: `Apply ${amount}` }));

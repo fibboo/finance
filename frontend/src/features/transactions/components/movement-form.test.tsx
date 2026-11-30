@@ -948,14 +948,14 @@ test('shows the exchange rate of a transfer with the dearer currency on the left
   await user.click(screen.getByRole('button', { name: /^Euro card/ }));
   const received = screen.getByRole('textbox', { name: 'Amount received' });
   await user.type(received, '1000');
-  expect(received).toHaveAccessibleDescription('1 EUR = 119.1209 GEL');
+  expect(received).toHaveAccessibleDescription('1 EUR = ₾119.1209');
 
   // act
   await user.click(screen.getByRole('button', { name: /^From/ }));
   await user.click(screen.getByRole('button', { name: /^Cash/ }));
 
   // assert
-  expect(received).toHaveAccessibleDescription('1 EUR = 119.1209 USD');
+  expect(received).toHaveAccessibleDescription('1 EUR = $119.1209');
 });
 
 test.each([
@@ -1009,14 +1009,14 @@ test.each([
       await user.click(screen.getByRole('button', { name: 'Calculate amount received' }));
       await user.type(screen.getByLabelText('Calculation'), `${receivedAmount}+0`);
       await user.keyboard('{Enter}');
-      expect(received).toHaveAccessibleDescription('1 EUR = 2.9100 GEL');
+      expect(received).toHaveAccessibleDescription('1 EUR = ₾2.9100');
       const sent = screen.getByRole('textbox', { name: 'Amount sent' });
       await user.clear(sent);
       await user.type(sent, '0');
       expect(received).not.toHaveAccessibleDescription();
       await user.clear(sent);
       await user.type(sent, '500');
-      expect(received).toHaveAccessibleDescription('1 EUR = 2.9100 GEL');
+      expect(received).toHaveAccessibleDescription('1 EUR = ₾2.9100');
     }
 
     // act
@@ -1435,7 +1435,7 @@ test.each([
     title: 'Edit expense',
     transactionType: 'EXPENSE',
     extraAmountLabel: 'Original amount',
-    equation: '1 EUR = 2.9322 GEL',
+    equation: '1 EUR = ₾2.9322',
     transaction: {
       ...expense,
       transaction_date: '2026-10-18',
@@ -1473,7 +1473,7 @@ test.each([
     title: 'Edit income',
     transactionType: 'INCOME',
     extraAmountLabel: 'Original amount',
-    equation: '1 EUR = 2.7500 GEL',
+    equation: '1 EUR = ₾2.7500',
     transaction: {
       ...expense,
       transaction_type: 'INCOME',
@@ -1514,7 +1514,7 @@ test.each([
     title: 'Edit transfer',
     transactionType: 'TRANSFER',
     extraAmountLabel: 'Amount received',
-    equation: '1 EUR = 2.9100 GEL',
+    equation: '1 EUR = ₾2.9100',
     transaction: {
       ...expense,
       transaction_type: 'TRANSFER',
@@ -1931,7 +1931,7 @@ test.each(['EXPENSE', 'INCOME'] as const)(
       'EUR',
     );
     expect(screen.getByRole('textbox', { name: 'Original amount' })).toHaveAccessibleDescription(
-      '1 EUR = 1.1905 USD',
+      '1 EUR = $1.1905',
     );
     expect(
       toggle.compareDocumentPosition(screen.getByLabelText('Original amount')) &
