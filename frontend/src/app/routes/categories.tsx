@@ -280,15 +280,19 @@ export function Component() {
       )}
       <div className={styles['categories']}>
         <div className={styles['list']}>
-          <FilterSummary
-            summary={filterSummary}
-            onOpen={() => {
-              setIsFiltersOpen(true);
-            }}
-            onReset={clearFilters}
-          />
           <CatalogFilters
             segment={undefined}
+            summary={
+              filterSummary.length > 0 ? (
+                <FilterSummary
+                  summary={filterSummary}
+                  onOpen={() => {
+                    setIsFiltersOpen(true);
+                  }}
+                  onReset={clearFilters}
+                />
+              ) : undefined
+            }
             isDeletedShown={isDeletedShown}
             onDeletedShownChange={(nextIsDeletedShown) => {
               setSearchParams(

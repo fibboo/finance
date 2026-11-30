@@ -162,6 +162,10 @@
       var(--color-panel);
   }
 
+  .withSummary {
+    position: sticky;
+  }
+
   .segment {
     background: var(--color-band);
   }
@@ -172,7 +176,7 @@
   }
 }
 
-.additionalFilters {
-  flex: none;
+.summary {
+  flex: 1 0 100%;
   min-width: 0;
 }

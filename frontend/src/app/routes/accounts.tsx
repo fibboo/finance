@@ -179,15 +179,19 @@ export function Component() {
       {baseCurrency !== undefined && (
         <div className={isWideDesktop ? styles['accountsWithTransactions'] : styles['accounts']}>
           <div className={isWideDesktop ? styles['list'] : styles['plainList']}>
-            <FilterSummary
-              summary={filterSummary}
-              onOpen={() => {
-                setIsFiltersOpen(true);
-              }}
-              onReset={clearFilters}
-            />
             <CatalogFilters
               segment={undefined}
+              summary={
+                filterSummary.length > 0 ? (
+                  <FilterSummary
+                    summary={filterSummary}
+                    onOpen={() => {
+                      setIsFiltersOpen(true);
+                    }}
+                    onReset={clearFilters}
+                  />
+                ) : undefined
+              }
               isDeletedShown={isDeletedShown}
               onDeletedShownChange={(nextIsDeletedShown) => {
                 setSearchParams(
