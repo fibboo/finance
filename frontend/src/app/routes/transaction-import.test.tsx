@@ -942,9 +942,26 @@ test('shows every chosen parameter of a creation in the group list', async () =>
       },
     ],
   } satisfies components['schemas']['ImportEntityGroup'];
+  const feesGroup = {
+    ...giftsGroup,
+    name: 'Fees',
+    decisions: [
+      {
+        kind: 'CATEGORY',
+        name: 'Fees',
+        currency: null,
+        action: 'CREATE',
+        new_entity: { name: 'Fees', category_purpose: 'INCOME_COST' },
+      },
+    ],
+  } satisfies components['schemas']['ImportEntityGroup'];
   server.use(
     http.get(`${importUrl}/current`, () =>
-      HttpResponse.json({ ...firstImport, error_row_count: 0, entities: [cardGroup, giftsGroup] }),
+      HttpResponse.json({
+        ...firstImport,
+        error_row_count: 0,
+        entities: [cardGroup, giftsGroup, feesGroup],
+      }),
     ),
     http.get('http://localhost/api/dictionaries/accounting', () =>
       HttpResponse.json(matchDictionaries),
@@ -966,6 +983,8 @@ test('shows every chosen parameter of a creation in the group list', async () =>
   expect(await screen.findByText('USD · Standard')).toBeVisible();
   expect(screen.getByText('Business account')).toBeVisible();
   expect(screen.getByText('Standard · Personal')).toBeVisible();
+  // an income cost is set apart the way the rest of the app marks it, so its label is a node of its own
+  expect(screen.getByText('Income cost')).toBeVisible();
 });
 
 test('shows the fields the backend rejected when a decision is saved', async () => {
