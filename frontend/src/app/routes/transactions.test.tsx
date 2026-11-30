@@ -1792,7 +1792,7 @@ test('shows the selected transaction with its From and To, location and comment'
   // the amount of the transaction and of its Wallet posting
   expect(within(details).getAllByText('-€42.80')).toHaveLength(2);
   expect(within(details).getAllByText('≈ -$46.70')).toHaveLength(1);
-  expect(within(details).getByText('1 USD = 0.9165 EUR')).toBeInTheDocument();
+  expect(within(details).getByText('1 USD = €0.9165')).toBeInTheDocument();
   // From the money account To the category: its mark, name, kind, amount and base-currency value
   expect(within(details).getByRole('region', { name: 'From' })).toHaveTextContent(
     'WWalletEveryday account · USDBalance $412.50-€42.80',

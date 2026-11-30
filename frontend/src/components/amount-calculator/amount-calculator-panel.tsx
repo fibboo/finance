@@ -9,6 +9,7 @@ import {
   readPlainCalculation,
 } from '@/lib/amount-calculation-input';
 import { formatAmountText } from '@/lib/amount-input';
+import { formatMoney } from '@/lib/format-money';
 
 import styles from './amount-calculator-panel.module.css';
 
@@ -84,6 +85,12 @@ export function AmountCalculatorPanel({
     calculation.status === 'success'
       ? formatAmountText({ plainAmount: calculation.amount, minorUnits })
       : undefined;
+  const resultText =
+    calculation.status !== 'success'
+      ? '—'
+      : currency === undefined
+        ? amount
+        : formatMoney({ amount: Number(calculation.amount), currency, minorUnits });
 
   function pressKey(key: string) {
     const input = inputRef.current;
@@ -212,10 +219,7 @@ export function AmountCalculatorPanel({
         />
         <div className={styles['result']} aria-live="polite">
           <span>Result</span>
-          <strong>
-            {amount ?? '—'}
-            {amount !== undefined && currency !== undefined && <small> {currency}</small>}
-          </strong>
+          <strong>{resultText}</strong>
         </div>
         {calculation.status === 'error' && (
           <p id={errorId} className={styles['error']} role="alert">

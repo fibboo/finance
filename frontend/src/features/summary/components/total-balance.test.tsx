@@ -118,7 +118,21 @@ test.each([
       { currency: 'VND', rate: '0.000039' },
       { currency: 'INR', rate: '0.01' },
     ],
-    expected: ['1 JPY = $0.0067', '1 VND = $0.000039', '1 INR = $0.01'],
+    expected: ['1 USD = ¥149.25', '1 USD = ₫25,641.03', '1 USD = ₹100.00'],
+  },
+  {
+    rates: [
+      { currency: 'CHF', rate: '1' },
+      { currency: 'GBP', rate: '0.9999' },
+    ],
+    expected: ['1 CHF = $1.00', '1 USD = £1.00'],
+  },
+  {
+    rates: [
+      { currency: 'XAU', rate: '0' },
+      { currency: 'EUR', rate: '1.08' },
+    ],
+    expected: ['1 EUR = $1.08'],
   },
 ])(
   'shows the applied rates in API order with a source disclaimer ($expected)',
@@ -212,7 +226,7 @@ test.each([
     currency: 'IDR',
     rate: '0.5',
     estimateText: '≈ ¥2,045,000',
-    rateText: '1 IDR = ¥0.50',
+    rateText: '1 JPY = Rp 2.00',
   },
   {
     baseCurrency: 'KWD',
@@ -220,7 +234,7 @@ test.each([
     currency: 'EUR',
     rate: '0.3315',
     estimateText: '≈ KWD 4,201.100',
-    rateText: '1 EUR = KWD 0.33',
+    rateText: '1 KWD = €3.02',
   },
 ])(
   'shows the estimate of a $baseCurrency base with its minor units and the $currency rate $rate with two decimals',

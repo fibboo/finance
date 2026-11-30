@@ -6,6 +6,7 @@ import {
   type CurrencyMinorUnits,
   formatMoney,
   formatRate,
+  formatRateEquation,
   readMinorUnits,
 } from '@/lib/format-money';
 
@@ -256,8 +257,12 @@ export function readExchangeRateEquation({
 
   const equation =
     ratio >= 1
-      ? `1 ${referenceCurrency} = ${formatRate(ratio)} ${currency}`
-      : `1 ${currency} = ${formatRate(1 / ratio)} ${referenceCurrency}`;
+      ? formatRateEquation({ unitCurrency: referenceCurrency, rate: ratio, rateCurrency: currency })
+      : formatRateEquation({
+          unitCurrency: currency,
+          rate: 1 / ratio,
+          rateCurrency: referenceCurrency,
+        });
   return equation;
 }
 

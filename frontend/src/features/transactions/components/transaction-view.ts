@@ -5,6 +5,7 @@ import {
   type CurrencyMinorUnits,
   formatMoney,
   formatRate,
+  formatRateEquation,
   LOCALE,
   readMinorUnits,
 } from '@/lib/format-money';
@@ -348,7 +349,11 @@ export function readTransactionRates({
     const isExchangeRate = group.some((candidate) => candidate.role === undefined);
     const rate = {
       label: isExchangeRate ? 'Exchange rate' : [...new Set(labels)].join(' · '),
-      equation: `1 ${candidate.leftCurrency} = ${rateText} ${candidate.rightCurrency}`,
+      equation: formatRateEquation({
+        unitCurrency: candidate.leftCurrency,
+        rate: candidate.rate,
+        rateCurrency: candidate.rightCurrency,
+      }),
       rateText,
       isExchangeRate,
       isEstimated: group.every((rate) => rate.isEstimated),

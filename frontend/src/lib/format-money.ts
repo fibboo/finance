@@ -27,14 +27,12 @@ export function formatMoney({
   minorUnits,
   signDisplay = 'auto',
   trailingZeroDisplay = 'auto',
-  maximumSignificantDigits,
 }: Readonly<{
   amount: number;
   currency: string;
   minorUnits: number;
   signDisplay?: Intl.NumberFormatOptions['signDisplay'];
   trailingZeroDisplay?: Intl.NumberFormatOptions['trailingZeroDisplay'];
-  maximumSignificantDigits?: Intl.NumberFormatOptions['maximumSignificantDigits'];
 }>): string {
   const money = new Intl.NumberFormat(LOCALE, {
     style: 'currency',
@@ -44,17 +42,38 @@ export function formatMoney({
     maximumFractionDigits: minorUnits,
     signDisplay,
     trailingZeroDisplay,
-    maximumSignificantDigits,
   }).format(amount);
   return money;
 }
 
+const RATE_FRACTION_DIGITS = 4;
+
 const RATE_FORMAT = new Intl.NumberFormat(LOCALE, {
-  minimumFractionDigits: 4,
-  maximumFractionDigits: 4,
+  minimumFractionDigits: RATE_FRACTION_DIGITS,
+  maximumFractionDigits: RATE_FRACTION_DIGITS,
 });
 
 export function formatRate(rate: number): string {
   const rateText = RATE_FORMAT.format(rate);
   return rateText;
+}
+
+export function formatRateEquation({
+  unitCurrency,
+  rate,
+  rateCurrency,
+  fractionDigits = RATE_FRACTION_DIGITS,
+}: Readonly<{
+  unitCurrency: string;
+  rate: number;
+  rateCurrency: string;
+  fractionDigits?: number;
+}>): string {
+  const rateText = formatMoney({
+    amount: rate,
+    currency: rateCurrency,
+    minorUnits: fractionDigits,
+  });
+  const equation = `1 ${unitCurrency} = ${rateText}`;
+  return equation;
 }
