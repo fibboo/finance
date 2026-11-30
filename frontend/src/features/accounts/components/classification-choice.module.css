@@ -1,0 +1,40 @@
+.trigger {
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.options {
+  display: grid;
+  gap: var(--space-0-5);
+  padding: var(--space-1);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-band);
+}
+
+.option {
+  min-height: var(--size-touch);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-segment);
+  background: transparent;
+  color: var(--color-ink);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.option:hover,
+.option[aria-pressed='true'] {
+  background: var(--color-bone);
+}
+
+.manage {
+  border-top: var(--size-border) solid var(--color-border);
+}
+
+.skeleton {
+  width: 100%;
+  height: var(--size-touch);
+}

@@ -78,7 +78,7 @@ export function CategoryForm({ mode, categoryPurposes, onBack }: CategoryFormPro
     classificationId: mode.kind === 'edit' ? mode.category.classification_id : undefined,
   });
   const startingValues = readStartingValues({ mode, classificationId });
-  const { control, register, handleSubmit, setError, formState } = useForm<
+  const { control, register, handleSubmit, setError, setValue, formState } = useForm<
     CategoryFormValues,
     unknown,
     CategoryFormOutput
@@ -91,7 +91,11 @@ export function CategoryForm({ mode, categoryPurposes, onBack }: CategoryFormPro
     control,
     name: ['classification_id', 'name', 'category_purpose'],
   });
-  const selectedType = classifications.data?.length === 1 ? classificationId : chosenType;
+  const isChosenTypeAvailable = classifications.data?.some(({ id }) => id === chosenType) === true;
+  const selectedType =
+    classifications.data?.length === 1 || (mode.kind === 'create' && !isChosenTypeAvailable)
+      ? classificationId
+      : chosenType;
   const isTypeAvailable = classifications.data?.some(({ id }) => id === selectedType) === true;
   const { isNameTaken, isLookupPending, nameTakenMessage } = useAccountNameTaken({
     name,
@@ -142,8 +146,7 @@ export function CategoryForm({ mode, categoryPurposes, onBack }: CategoryFormPro
               name: category.name,
               description: category.description,
               kind: 'EXPENSE',
-              classification_id:
-                classifications.data?.length === 1 ? classificationId : category.classification_id,
+              classification_id: selectedType,
               category_purpose: category.category_purpose,
             });
           } else {
@@ -178,6 +181,15 @@ export function CategoryForm({ mode, categoryPurposes, onBack }: CategoryFormPro
         classifications={classifications.data}
         isError={classifications.isError}
         registration={register('classification_id')}
+        {...(mode.kind === 'create' && {
+          creation: {
+            kind: 'EXPENSE_CATEGORY',
+            selectedId: selectedType,
+            onChoose: (id: string) => {
+              setValue('classification_id', id, { shouldDirty: true });
+            },
+          },
+        })}
         onRetry={() => {
           void classifications.refetch();
         }}

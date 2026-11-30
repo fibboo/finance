@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useForm, useWatch } from 'react-hook-form';
 
 import { DELETE_ICON_PATH, EDIT_ICON_PATH } from '@/components/action-button/action-icons';
@@ -9,7 +10,6 @@ import { LoadError } from '@/components/load-error/load-error';
 import { SelectField } from '@/components/select-field/select-field';
 import { Sheet } from '@/components/sheet/sheet';
 import { Skeleton } from '@/components/skeleton/skeleton';
-import { TextField } from '@/components/text-field/text-field';
 import { ApiError } from '@/lib/api-error';
 
 import {
@@ -28,10 +28,16 @@ import {
 import styles from './classification-settings.module.css';
 
 const CHECK_ICON_PATH = 'm5 12 5 5 9-10';
+const TAG_ICON_PATH = 'M3 5a2 2 0 0 1 2-2h6l10 10-8 8L3 11zM7 7h.01';
+const BACK_ICON_PATH = 'm15 6-6 6 6 6';
 const CLOSE_ICON_PATH = 'M6 6l12 12M18 6 6 18';
 
 type ClassificationSettingsProps = Readonly<{
   kind: ClassificationKind;
+  backLabel: string;
+  onCreated?: (classification: Classification) => void;
+  onOpened?: () => void;
+  onClosed?: () => void;
 }>;
 
 type SettingsView =
@@ -40,13 +46,18 @@ type SettingsView =
   | Readonly<{ kind: 'rename' | 'remove'; id: string }>;
 
 type TypeNameFormProps = Readonly<{
-  kind: ClassificationKind;
   classification?: Classification;
+  isPending: boolean;
   onBack: () => void;
-  onSaved: () => void;
+  onSave: (
+    submission: Readonly<{
+      values: ClassificationNameValues;
+      onError: (error: Error) => void;
+    }>,
+  ) => void;
 }>;
 
-function TypeNameForm({ kind, classification, onBack, onSaved }: TypeNameFormProps) {
+function TypeNameForm({ classification, isPending, onBack, onSave }: TypeNameFormProps) {
   const errorId = useId();
   const form = useForm<ClassificationNameValues>({
     resolver: zodResolver(classificationNameSchema),
@@ -54,14 +65,9 @@ function TypeNameForm({ kind, classification, onBack, onSaved }: TypeNameFormPro
   });
   const { setFocus } = form;
   useLayoutEffect(() => {
-    if (classification !== undefined) {
-      setFocus('name', { shouldSelect: true });
-    }
+    setFocus('name', { shouldSelect: classification !== undefined });
   }, [classification, setFocus]);
 
-  const create = useMutation(classificationMutations.create(kind));
-  const rename = useMutation(classificationMutations.rename(kind));
-  const isPending = create.isPending || rename.isPending;
   const nameError = form.formState.errors.name?.message;
   const serverError = form.formState.errors.root?.['server']?.message;
 
@@ -78,12 +84,7 @@ function TypeNameForm({ kind, classification, onBack, onSaved }: TypeNameFormPro
   }
 
   const submit = form.handleSubmit((values) => {
-    const callbacks = { onSuccess: onSaved, onError: showError };
-    if (classification === undefined) {
-      create.mutate(values, callbacks);
-    } else {
-      rename.mutate({ classification_id: classification.id, ...values }, callbacks);
-    }
+    if (!isPending) onSave({ values, onError: showError });
   });
 
   function cancelOnEscape(event: KeyboardEvent<HTMLInputElement | HTMLButtonElement>) {
@@ -94,37 +95,13 @@ function TypeNameForm({ kind, classification, onBack, onSaved }: TypeNameFormPro
     }
   }
 
-  if (classification === undefined) {
-    return (
-      <EntityForm
-        title="New type"
-        submitLabel="Create type"
-        isSubmitDisabled={isPending}
-        error={serverError}
-        onBack={onBack}
-        onSubmit={(event) => {
-          void submit(event);
-        }}
-      >
-        <TextField
-          label="Name"
-          registration={form.register('name')}
-          placeholder={undefined}
-          maxLength={NAME_MAX_LENGTH}
-          isOptional={false}
-          isMultiline={false}
-          error={nameError}
-        />
-      </EntityForm>
-    );
-  }
-
   return (
     <form
       className={styles['rename']}
-      aria-label={`Rename ${classification.name}`}
+      aria-label={classification === undefined ? 'New type' : `Rename ${classification.name}`}
       noValidate
       onSubmit={(event) => {
+        event.stopPropagation();
         void submit(event);
       }}
     >
@@ -133,6 +110,7 @@ function TypeNameForm({ kind, classification, onBack, onSaved }: TypeNameFormPro
           {...form.register('name')}
           className={styles['renameField']}
           aria-label="Type name"
+          placeholder="Type name"
           aria-invalid={nameError !== undefined}
           aria-describedby={
             nameError !== undefined || serverError !== undefined ? errorId : undefined
@@ -142,7 +120,9 @@ function TypeNameForm({ kind, classification, onBack, onSaved }: TypeNameFormPro
           readOnly={isPending}
           onKeyDown={cancelOnEscape}
         />
-        {classification.is_default && <span className={styles['defaultLabel']}>Default</span>}
+        {classification?.is_default === true && (
+          <span className={styles['defaultLabel']}>Default</span>
+        )}
         {(nameError ?? serverError) !== undefined && (
           <p id={errorId} role="alert" className={styles['fieldError']}>
             {nameError ?? serverError}
@@ -153,8 +133,8 @@ function TypeNameForm({ kind, classification, onBack, onSaved }: TypeNameFormPro
         <button
           type="submit"
           className={`${styles['rowAction'] ?? ''} ${styles['save'] ?? ''}`}
-          aria-label="Save name"
-          title="Save name"
+          aria-label={classification === undefined ? 'Save type' : 'Save name'}
+          title={classification === undefined ? 'Save type' : 'Save name'}
           onKeyDown={cancelOnEscape}
           disabled={isPending}
         >
@@ -216,6 +196,7 @@ function RemoveTypeForm({
       error={form.formState.errors.root?.['server']?.message}
       onBack={onBack}
       onSubmit={(event) => {
+        event.stopPropagation();
         void form.handleSubmit(() => {
           remove.mutate(
             {
@@ -259,12 +240,18 @@ function RemoveTypeForm({
 
 function ClassificationSheet({
   kind,
+  backLabel,
+  onCreated,
   onClose,
-}: ClassificationSettingsProps & Readonly<{ onClose: () => void }>) {
+}: Omit<ClassificationSettingsProps, 'onOpened' | 'onClosed'> & Readonly<{ onClose: () => void }>) {
   const query = useQuery(classificationQueries.list(kind));
+  const create = useMutation(classificationMutations.create(kind));
+  const rename = useMutation(classificationMutations.rename(kind));
+  const isSavingName = create.isPending || rename.isPending;
   const [view, setView] = useState<SettingsView>({ kind: 'list' });
   const focusId = useRef<string | undefined>(undefined);
   const listId = useId();
+  const newTypeRef = useRef<HTMLButtonElement>(null);
   const title = kind === 'MONEY_ACCOUNT' ? 'Account types' : 'Category types';
   const activeClassification =
     view.kind === 'rename' || view.kind === 'remove'
@@ -274,7 +261,7 @@ function ClassificationSheet({
   useLayoutEffect(() => {
     const id = focusId.current;
     if (id !== undefined) {
-      document.getElementById(`${listId}-${id}`)?.focus();
+      (document.getElementById(`${listId}-${id}`) ?? newTypeRef.current)?.focus();
       focusId.current = undefined;
     }
   });
@@ -284,21 +271,35 @@ function ClassificationSheet({
     setView({ kind: 'list' });
   }
 
+  const saveName: TypeNameFormProps['onSave'] = ({ values, onError }) => {
+    if (view.kind === 'create') {
+      create.mutate(values, {
+        onSuccess: (classification) => {
+          onCreated?.(classification);
+          showList(classification.id);
+        },
+        onError,
+      });
+    } else if (view.kind === 'rename') {
+      rename.mutate(
+        { classification_id: view.id, ...values },
+        {
+          onSuccess: (classification) => {
+            showList(classification.id);
+          },
+          onError,
+        },
+      );
+    }
+  };
+
+  function close() {
+    if (!isSavingName) onClose();
+  }
+
   return (
-    <Sheet label={title} onClose={onClose}>
-      {view.kind === 'create' ? (
-        <TypeNameForm
-          kind={kind}
-          onBack={() => {
-            showList();
-          }}
-          onSaved={() => {
-            showList();
-          }}
-        />
-      ) : view.kind === 'remove' &&
-        activeClassification !== undefined &&
-        query.data !== undefined ? (
+    <Sheet label={title} onClose={close}>
+      {view.kind === 'remove' && activeClassification !== undefined && query.data !== undefined ? (
         <RemoveTypeForm
           kind={kind}
           classification={activeClassification}
@@ -313,17 +314,18 @@ function ClassificationSheet({
       ) : (
         <section className={styles['settings']}>
           <div className={styles['header']}>
-            <h2 className={styles['title']}>{title}</h2>
             <button
               type="button"
               className={styles['rowAction']}
-              aria-label="Close"
-              onClick={onClose}
+              aria-label={backLabel}
+              disabled={isSavingName}
+              onClick={close}
             >
               <svg className={styles['icon']} aria-hidden="true" viewBox="0 0 24 24">
-                <path d={CLOSE_ICON_PATH} />
+                <path d={BACK_ICON_PATH} />
               </svg>
             </button>
+            <h2 className={styles['title']}>{title}</h2>
           </div>
           {query.data === undefined ? (
             query.isError ? (
@@ -343,12 +345,10 @@ function ClassificationSheet({
                   <li key={classification.id} className={styles['row']}>
                     {view.kind === 'rename' && view.id === classification.id ? (
                       <TypeNameForm
-                        kind={kind}
                         classification={classification}
+                        isPending={isSavingName}
+                        onSave={saveName}
                         onBack={() => {
-                          showList(classification.id);
-                        }}
-                        onSaved={() => {
                           showList(classification.id);
                         }}
                       />
@@ -366,6 +366,7 @@ function ClassificationSheet({
                             className={styles['rowAction']}
                             aria-label={`Edit ${classification.name}`}
                             title="Edit"
+                            disabled={isSavingName}
                             id={`${listId}-${classification.id}`}
                             onClick={() => {
                               setView({ kind: 'rename', id: classification.id });
@@ -381,6 +382,7 @@ function ClassificationSheet({
                               className={`${styles['rowAction'] ?? ''} ${styles['danger'] ?? ''}`}
                               aria-label={`Delete ${classification.name}`}
                               title="Delete"
+                              disabled={isSavingName}
                               onClick={() => {
                                 setView({ kind: 'remove', id: classification.id });
                               }}
@@ -400,15 +402,27 @@ function ClassificationSheet({
                   </li>
                 ))}
               </ul>
-              <button
-                type="button"
-                className={styles['newType']}
-                onClick={() => {
-                  setView({ kind: 'create' });
-                }}
-              >
-                New type
-              </button>
+              {view.kind === 'create' ? (
+                <TypeNameForm
+                  isPending={isSavingName}
+                  onSave={saveName}
+                  onBack={() => {
+                    showList('new');
+                  }}
+                />
+              ) : (
+                <button
+                  ref={newTypeRef}
+                  type="button"
+                  className={styles['newType']}
+                  disabled={isSavingName}
+                  onClick={() => {
+                    setView({ kind: 'create' });
+                  }}
+                >
+                  <span aria-hidden="true">+</span> New type
+                </button>
+              )}
             </>
           )}
         </section>
@@ -417,27 +431,43 @@ function ClassificationSheet({
   );
 }
 
-export function ClassificationSettings({ kind }: ClassificationSettingsProps) {
+export function ClassificationSettings({
+  kind,
+  backLabel,
+  onCreated,
+  onOpened,
+  onClosed,
+}: ClassificationSettingsProps) {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
       <button
         type="button"
         className={styles['manageTypes']}
+        aria-haspopup="dialog"
         onClick={() => {
+          onOpened?.();
           setIsOpen(true);
         }}
       >
+        <svg className={styles['icon']} aria-hidden="true" viewBox="0 0 24 24">
+          <path d={TAG_ICON_PATH} />
+        </svg>
         Manage types
       </button>
-      {isOpen && (
-        <ClassificationSheet
-          kind={kind}
-          onClose={() => {
-            setIsOpen(false);
-          }}
-        />
-      )}
+      {isOpen &&
+        createPortal(
+          <ClassificationSheet
+            kind={kind}
+            backLabel={backLabel}
+            {...(onCreated === undefined ? {} : { onCreated })}
+            onClose={() => {
+              setIsOpen(false);
+              onClosed?.();
+            }}
+          />,
+          document.body,
+        )}
     </>
   );
 }

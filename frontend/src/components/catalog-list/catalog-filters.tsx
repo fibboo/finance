@@ -3,6 +3,7 @@ import { useId, type ReactNode } from 'react';
 import { Skeleton } from '@/components/skeleton/skeleton';
 
 import styles from './catalog-filters.module.css';
+import { DeletedFilterSwitch } from './deleted-filter-switch';
 
 type CatalogSegment<Key extends string> =
   | Readonly<{ kind: 'pending' }>
@@ -16,21 +17,28 @@ type CatalogSegment<Key extends string> =
 
 type CatalogFiltersProps<Key extends string> = Readonly<{
   segment: CatalogSegment<Key> | undefined;
-  children?: ReactNode;
+  summary?: ReactNode;
   isDeletedShown?: boolean;
   onDeletedShownChange?: (isDeletedShown: boolean) => void;
 }>;
 
 export function CatalogFilters<Key extends string>({
   segment,
-  children,
+  summary,
   isDeletedShown,
   onDeletedShownChange,
 }: CatalogFiltersProps<Key>) {
   const name = useId();
   return (
-    <div className={styles['catalogFilters']}>
-      {children !== undefined && <div className={styles['additionalFilters']}>{children}</div>}
+    <div
+      className={[
+        styles['catalogFilters'],
+        summary === undefined ? undefined : styles['withSummary'],
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      {summary !== undefined && <div className={styles['summary']}>{summary}</div>}
       {segment?.kind === 'pending' && <Skeleton className={styles['segmentSkeleton']} />}
       {segment?.kind === 'shown' && segment.options.length > 2 && (
         <fieldset className={`${styles['segment'] ?? ''} ${styles['checks'] ?? ''}`}>
@@ -82,18 +90,7 @@ export function CatalogFilters<Key extends string>({
         </fieldset>
       )}
       {onDeletedShownChange !== undefined && (
-        <label className={styles['toggle']}>
-          <input
-            type="checkbox"
-            role="switch"
-            className={styles['switch']}
-            checked={isDeletedShown}
-            onChange={(event) => {
-              onDeletedShownChange(event.target.checked);
-            }}
-          />
-          Deleted
-        </label>
+        <DeletedFilterSwitch isShown={isDeletedShown ?? false} onChange={onDeletedShownChange} />
       )}
     </div>
   );
