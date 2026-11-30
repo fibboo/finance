@@ -511,3 +511,55 @@ test('selects a type added inline and keeps the new account currency and name', 
     });
   });
 });
+
+test('uses the default type after removing the selected type from the account draft', async () => {
+  // arrange
+  const otherType = { ...cardType, id: '10000000-0000-4000-8000-000000000004', name: 'Reserve' };
+  const path = 'http://localhost/api/accounting/classifications/MONEY_ACCOUNT';
+  let classifications = [cashType, cardType, otherType];
+  let created: unknown;
+  server.use(
+    http.get(path, () => HttpResponse.json(classifications)),
+    http.delete(path + '/' + cardType.id, () => {
+      classifications = [cashType, otherType];
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ items: [], total: 0, page: 1, size: 100, pages: 1 }),
+    ),
+    http.post('http://localhost/api/accounting/accounts', async ({ request }) => {
+      created = await request.json();
+      return HttpResponse.json(travelCard, { status: 201 });
+    }),
+  );
+  const user = userEvent.setup();
+  render(
+    <MoneyAccountForm
+      mode={{ kind: 'create', name: 'Travel card', onCreated: vi.fn() }}
+      currencies={currencies}
+      baseCurrency="USD"
+      onBack={vi.fn()}
+    />,
+  );
+  await user.click(await screen.findByRole('button', { name: 'Type ' + cashType.name }));
+  await user.click(screen.getByRole('button', { name: cardType.name }));
+
+  // act
+  await user.click(screen.getByRole('button', { name: 'Type ' + cardType.name }));
+  await user.click(screen.getByRole('button', { name: 'Manage types' }));
+  await user.click(await screen.findByRole('button', { name: 'Delete ' + cardType.name }));
+  await user.click(screen.getByRole('button', { name: 'Remove type' }));
+  await user.click(await screen.findByRole('button', { name: 'Back to creation form' }));
+
+  // assert
+  expect(screen.getByRole('button', { name: 'Type ' + cashType.name })).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Travel card');
+  const submit = screen.getByRole('button', { name: 'Create account' });
+  await vi.waitFor(() => {
+    expect(submit).toBeEnabled();
+  });
+  await user.click(submit);
+  await vi.waitFor(() => {
+    expect(created).toMatchObject({ name: 'Travel card', classification_id: cashType.id });
+  });
+});

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, expect, test, vi } from 'vitest';
 
+import { Sheet } from '@/components/sheet/sheet';
 import type { components } from '@/lib/api-schema';
 import { render } from '@/test/render';
 import { server } from '@/test/setup';
@@ -324,9 +325,14 @@ test('creates a type from the category picker and keeps the form draft', async (
   let createdCategory: unknown;
   let classifications = [variableType];
   const onCreated = vi.fn();
+  let finishSave: () => void = () => undefined;
+  const saveResponse = new Promise<void>((resolve) => {
+    finishSave = resolve;
+  });
   server.use(
     http.get(path, () => HttpResponse.json(classifications)),
-    http.post(path, () => {
+    http.post(path, async () => {
+      await saveResponse;
       classifications = [variableType, newType];
       return HttpResponse.json(newType, { status: 201 });
     }),
@@ -354,6 +360,15 @@ test('creates a type from the category picker and keeps the form draft', async (
   await user.click(screen.getByRole('button', { name: 'Manage types' }));
   await user.click(screen.getByRole('button', { name: 'New type' }));
   await user.type(screen.getByRole('textbox', { name: 'Type name' }), 'Annual bills{Enter}');
+  const back = screen.getByRole('button', { name: 'Back to creation form' });
+  await vi.waitFor(() => {
+    expect(back).toBeDisabled();
+  });
+  expect(screen.getByRole('button', { name: 'Edit Variable' })).toBeDisabled();
+  await user.click(back);
+  await user.keyboard('{Escape}');
+  expect(screen.getByRole('dialog', { name: 'Category types' })).toBeInTheDocument();
+  finishSave();
   expect(await screen.findByRole('button', { name: 'Edit Annual bills' })).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Back to creation form' }));
 
@@ -372,5 +387,96 @@ test('creates a type from the category picker and keeps the form draft', async (
       classification_id: newType.id,
       category_purpose: 'INCOME_COST',
     });
+  });
+});
+
+test('closes the Type choices when tabbing out and restores Type focus on Escape within the choices', async () => {
+  // arrange
+  const onClose = vi.fn();
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ items: [], total: 0, page: 1, size: 100, pages: 1 }),
+    ),
+  );
+  const user = userEvent.setup();
+  render(
+    <Sheet label="New category" onClose={onClose}>
+      <CategoryForm
+        mode={{ kind: 'create', name: 'Insurance', onCreated: vi.fn() }}
+        categoryPurposes={categoryPurposes}
+        onBack={onClose}
+      />
+    </Sheet>,
+  );
+  const trigger = await screen.findByRole('button', { name: 'Type Variable' });
+
+  // act
+  trigger.focus();
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('button', { name: 'Variable' })).toHaveFocus();
+  await user.keyboard('{Escape}');
+
+  // assert
+  expect(trigger).toHaveFocus();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.queryByRole('group', { name: 'Type options' })).not.toBeInTheDocument();
+  await user.keyboard('{Enter}');
+  await user.tab();
+  await user.tab();
+  await user.tab();
+  await user.tab();
+  expect(screen.getByRole('textbox', { name: /Description/ })).toHaveFocus();
+  expect(screen.queryByRole('group', { name: 'Type options' })).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Insurance');
+});
+
+test('uses the default type after removing the selected type from the category draft', async () => {
+  // arrange
+  const otherType = periodicType;
+  const path = 'http://localhost/api/accounting/classifications/EXPENSE_CATEGORY';
+  let classifications = [variableType, fixedType, otherType];
+  let created: unknown;
+  server.use(
+    http.get(path, () => HttpResponse.json(classifications)),
+    http.delete(path + '/' + fixedType.id, () => {
+      classifications = [variableType, otherType];
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ items: [], total: 0, page: 1, size: 100, pages: 1 }),
+    ),
+    http.post('http://localhost/api/accounting/accounts', async ({ request }) => {
+      created = await request.json();
+      return HttpResponse.json(coffee, { status: 201 });
+    }),
+  );
+  const user = userEvent.setup();
+  render(
+    <CategoryForm
+      mode={{ kind: 'create', name: 'Insurance', onCreated: vi.fn() }}
+      categoryPurposes={categoryPurposes}
+      onBack={vi.fn()}
+    />,
+  );
+  await user.click(await screen.findByRole('button', { name: 'Type ' + variableType.name }));
+  await user.click(screen.getByRole('button', { name: fixedType.name }));
+
+  // act
+  await user.click(screen.getByRole('button', { name: 'Type ' + fixedType.name }));
+  await user.click(screen.getByRole('button', { name: 'Manage types' }));
+  await user.click(await screen.findByRole('button', { name: 'Delete ' + fixedType.name }));
+  await user.click(screen.getByRole('button', { name: 'Remove type' }));
+  await user.click(await screen.findByRole('button', { name: 'Back to creation form' }));
+
+  // assert
+  expect(screen.getByRole('button', { name: 'Type ' + variableType.name })).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Insurance');
+  const submit = screen.getByRole('button', { name: 'Create category' });
+  await vi.waitFor(() => {
+    expect(submit).toBeEnabled();
+  });
+  await user.click(submit);
+  await vi.waitFor(() => {
+    expect(created).toMatchObject({ name: 'Insurance', classification_id: variableType.id });
   });
 });

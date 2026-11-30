@@ -76,6 +76,8 @@ export function Component() {
     param: 'account_type',
     classifications,
   });
+  const hasTypeFilter =
+    classificationIds.length > 0 && classificationIds.length < (classifications?.length ?? 0);
   const isStoredDeletedShown = useStoredIsDeletedShown('accounts');
   const isDeletedShown = readIsDeletedShown({ searchParams, isStoredDeletedShown });
   const accountQuery = {
@@ -92,11 +94,11 @@ export function Component() {
       ...accountQuery,
       statuses: readListedStatuses(isDeletedShown),
       ...(searchTerm !== undefined && { search_term: searchTerm }),
-      ...(classificationIds.length > 0 && { classification_ids: [...classificationIds] }),
+      ...(hasTypeFilter && { classification_ids: [...classificationIds] }),
     }),
     throwOnError: isThrownWithoutData,
   });
-  const isFiltered = searchTerm !== undefined || classificationIds.length > 0;
+  const isFiltered = searchTerm !== undefined || hasTypeFilter;
   const isNothingMatched = isFiltered && accountPage?.items.length === 0;
   const hasNoDeletedAccounts = isDeletedShown && !isFiltered && accountPage?.items.length === 0;
   const topAccountId = accountPage?.items[0]?.id;
@@ -185,7 +187,7 @@ export function Component() {
             {isNothingMatched ? (
               <NoMatchingEntries
                 entityNames="accounts"
-                isFiltered={classificationIds.length > 0}
+                isFiltered={hasTypeFilter}
                 onClear={() => {
                   searchField.focusAfterClear();
                   setSearchParams(

@@ -91,7 +91,11 @@ export function CategoryForm({ mode, categoryPurposes, onBack }: CategoryFormPro
     control,
     name: ['classification_id', 'name', 'category_purpose'],
   });
-  const selectedType = classifications.data?.length === 1 ? classificationId : chosenType;
+  const isChosenTypeAvailable = classifications.data?.some(({ id }) => id === chosenType) === true;
+  const selectedType =
+    classifications.data?.length === 1 || (mode.kind === 'create' && !isChosenTypeAvailable)
+      ? classificationId
+      : chosenType;
   const isTypeAvailable = classifications.data?.some(({ id }) => id === selectedType) === true;
   const { isNameTaken, isLookupPending, nameTakenMessage } = useAccountNameTaken({
     name,
@@ -142,8 +146,7 @@ export function CategoryForm({ mode, categoryPurposes, onBack }: CategoryFormPro
               name: category.name,
               description: category.description,
               kind: 'EXPENSE',
-              classification_id:
-                classifications.data?.length === 1 ? classificationId : category.classification_id,
+              classification_id: selectedType,
               category_purpose: category.category_purpose,
             });
           } else {

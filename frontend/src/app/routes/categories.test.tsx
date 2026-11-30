@@ -1841,7 +1841,7 @@ test('shows an empty state instead of the list when there are no categories', as
   expect(screen.queryByRole('region', { name: 'Categories' })).not.toBeInTheDocument();
 });
 
-test('treats every checked type as no type filter and shows the empty state of no categories', async () => {
+test('keeps every checked type selected while requesting the unfiltered list', async () => {
   // arrange
   const requestedQueries: URLSearchParams[] = [];
   server.use(
@@ -1869,9 +1869,47 @@ test('treats every checked type as no type filter and shows the empty state of n
   expect(screen.queryByText('No categories match these filters')).not.toBeInTheDocument();
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Filters' }));
-  expect(screen.getByRole('checkbox', { name: 'Periodic' })).not.toBeChecked();
+  const filters = within(screen.getByRole('dialog', { name: 'Filters' }));
+  expect(filters.getAllByRole('checkbox', { checked: true })).toHaveLength(3);
   expect(requestedQueries.some((query) => query.has('classification_ids'))).toBe(false);
-  expect(new URLSearchParams(router.state.location.search).has('category_type')).toBe(false);
+  const periodic = filters.getByRole('checkbox', { name: 'Periodic' });
+  await user.click(periodic);
+  await waitFor(() => {
+    expect(requestedQueries.some((query) => query.getAll('classification_ids').length === 2)).toBe(
+      true,
+    );
+  });
+  await user.click(periodic);
+  expect(filters.getAllByRole('checkbox', { checked: true })).toHaveLength(3);
+  expect(screen.getByRole('button', { name: 'Filters' })).toHaveAccessibleDescription('3 selected');
+  expect(new URLSearchParams(router.state.location.search).getAll('category_type')).toEqual([
+    variableType.id,
+    fixedType.id,
+    periodicType.id,
+  ]);
+  expect(await screen.findByText('No categories yet')).toBeInTheDocument();
+});
+
+test('shows the sole category type above Manage types', async () => {
+  // arrange
+  server.use(
+    http.get('http://localhost/api/accounting/classifications/EXPENSE_CATEGORY', () =>
+      HttpResponse.json([variableType]),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ items: [], total: 0, page: 1, size: 100, pages: 1 }),
+    ),
+  );
+  const user = userEvent.setup();
+  render(<Component />, { initialEntries: ['/categories'] });
+
+  // act
+  await user.click(screen.getByRole('button', { name: 'Filters' }));
+
+  // assert
+  const filters = within(screen.getByRole('dialog', { name: 'Filters' }));
+  expect(await filters.findByRole('checkbox', { name: variableType.name })).not.toBeChecked();
+  expect(filters.getByRole('button', { name: 'Manage types' })).toBeInTheDocument();
 });
 
 test.each([

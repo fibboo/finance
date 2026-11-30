@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { UseFormRegisterReturn } from 'react-hook-form';
 
 import { LoadError } from '@/components/load-error/load-error';
@@ -34,19 +34,15 @@ export function ClassificationChoice({
   const [isOpen, setIsOpen] = useState(false);
   const picker = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const options = useRef<HTMLDivElement>(null);
+  const isManaging = useRef(false);
   const labelId = useId();
   const valueId = useId();
   const optionsId = useId();
 
   useOutsideClick({
     isActive: isOpen,
-    readIsInside: (target) => {
-      const targetDialog = target instanceof Element ? target.closest('dialog[open]') : null;
-      return (
-        picker.current?.contains(target) === true ||
-        (targetDialog !== null && targetDialog !== picker.current?.closest('dialog'))
-      );
-    },
+    readIsInside: (target) => isManaging.current || picker.current?.contains(target) === true,
     readIsOutsideClickAllowed: () => true,
     onOutsideClick: () => {
       setIsOpen(false);
@@ -65,12 +61,29 @@ export function ClassificationChoice({
     }
   });
 
-  useEffect(() => {
+  const closeOnFocusOut = useEffectEvent((event: FocusEvent) => {
+    if (
+      !isManaging.current &&
+      picker.current?.contains(event.relatedTarget instanceof Node ? event.relatedTarget : null) !==
+        true
+    ) {
+      setIsOpen(false);
+    }
+  });
+
+  useLayoutEffect(() => {
     const element = picker.current;
     if (isOpen && element !== null) {
+      const choices = options.current;
+      (
+        choices?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]') ??
+        choices?.querySelector<HTMLButtonElement>('button')
+      )?.focus();
       element.addEventListener('keydown', closeOnEscape);
+      element.addEventListener('focusout', closeOnFocusOut);
       return () => {
         element.removeEventListener('keydown', closeOnEscape);
+        element.removeEventListener('focusout', closeOnFocusOut);
       };
     }
     return undefined;
@@ -117,7 +130,13 @@ export function ClassificationChoice({
         </button>
       </div>
       {isOpen && (
-        <div id={optionsId} className={styles['options']} role="group" aria-label="Type options">
+        <div
+          ref={options}
+          id={optionsId}
+          className={styles['options']}
+          role="group"
+          aria-label="Type options"
+        >
           {classifications.map(({ id, name }) => (
             <button
               key={id}
@@ -139,8 +158,14 @@ export function ClassificationChoice({
               onCreated={({ id }) => {
                 creation.onChoose(id);
               }}
+              onOpened={() => {
+                isManaging.current = true;
+              }}
               onClosed={() => {
-                requestAnimationFrame(closePicker);
+                requestAnimationFrame(() => {
+                  isManaging.current = false;
+                  closePicker();
+                });
               }}
             />
           </div>

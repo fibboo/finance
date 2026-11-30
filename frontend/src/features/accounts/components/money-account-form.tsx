@@ -103,7 +103,11 @@ export function MoneyAccountForm({
     control,
     name: ['color', 'name', 'classification_id'],
   });
-  const selectedType = classifications.data?.length === 1 ? classificationId : chosenType;
+  const isChosenTypeAvailable = classifications.data?.some(({ id }) => id === chosenType) === true;
+  const selectedType =
+    classifications.data?.length === 1 || (mode.kind === 'create' && !isChosenTypeAvailable)
+      ? classificationId
+      : chosenType;
   const isTypeAvailable = classifications.data?.some(({ id }) => id === selectedType) === true;
   const kind = mode.kind === 'edit' ? mode.account.kind : 'ASSET';
   const { isNameTaken, isLookupPending, nameTakenMessage } = useAccountNameTaken({
@@ -180,8 +184,7 @@ export function MoneyAccountForm({
               name: account.name,
               description: account.description,
               kind,
-              classification_id:
-                classifications.data?.length === 1 ? classificationId : account.classification_id,
+              classification_id: selectedType,
               currency: account.currency,
               color,
             });

@@ -385,6 +385,17 @@ test('requests every checked account type of more than two and repeats it in the
     spendingTypeId,
     savingsTypeId,
   ]);
+  await user.click(within(types).getByRole('checkbox', { name: 'Standard' }));
+  expect(within(types).getAllByRole('checkbox', { checked: true })).toHaveLength(3);
+  expect(new URLSearchParams(router.state.location.search).getAll('account_type')).toEqual([
+    spendingTypeId,
+    savingsTypeId,
+    defaultMoneyTypeId,
+  ]);
+  expect(await screen.findByText('Travel card')).toBeInTheDocument();
+  expect(requestedQueries.some((query) => query.getAll('classification_ids').length === 3)).toBe(
+    false,
+  );
 });
 
 const mainCard = {

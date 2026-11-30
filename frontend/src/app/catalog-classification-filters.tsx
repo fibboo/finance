@@ -66,10 +66,12 @@ export function CatalogClassificationFilters({
         </svg>
         Filters
         {count > 0 && (
-          <span id={countId} className={filterStyles['badge']}>
-            {count}
-            <span className="visually-hidden"> selected</span>
-          </span>
+          <>
+            <span className={filterStyles['badge']} aria-hidden="true">
+              {count}
+            </span>
+            <span id={countId} className="visually-hidden">{`${String(count)} selected`}</span>
+          </>
         )}
       </button>
       {isOpen && (
@@ -127,7 +129,7 @@ export function CatalogClassificationFilters({
                   <Skeleton className={styles['skeleton']} />
                 )
               ) : (
-                classifications.data.length > 1 && (
+                classifications.data.length > 0 && (
                   <fieldset className={styles['typeFilter']} aria-label={legend}>
                     <legend className={styles['legend']}>Type</legend>
                     <div className={styles['typeOptions']}>

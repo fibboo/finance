@@ -111,6 +111,8 @@ export function Component() {
     categoryPurposes === undefined
       ? undefined
       : readCategoryPurposeFilter({ searchParams, categoryPurposes });
+  const hasTypeFilter =
+    classificationIds.length > 0 && classificationIds.length < (classifications?.length ?? 0);
   const isStoredDeletedShown = useStoredIsDeletedShown('categories');
   const isDeletedShown = readIsDeletedShown({ searchParams, isStoredDeletedShown });
   const { data: activeCategoryPage } = useQuery({
@@ -124,12 +126,12 @@ export function Component() {
       order: 'recent_use',
       statuses: readListedStatuses(isDeletedShown),
       ...(searchTerm !== undefined && { search_term: searchTerm }),
-      ...(classificationIds.length > 0 && { classification_ids: [...classificationIds] }),
+      ...(hasTypeFilter && { classification_ids: [...classificationIds] }),
       ...(categoryPurpose !== undefined && { category_purposes: [categoryPurpose] }),
     }),
     throwOnError: isThrownWithoutData,
   });
-  const isFiltered = classificationIds.length > 0 || categoryPurpose !== undefined;
+  const isFiltered = hasTypeFilter || categoryPurpose !== undefined;
   const isNothingMatched =
     (searchTerm !== undefined || isFiltered) && categoryPage?.items.length === 0;
   const hasNoEntries = searchTerm === undefined && !isFiltered && categoryPage?.items.length === 0;

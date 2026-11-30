@@ -13,7 +13,7 @@ export function readClassificationFilter({
   param: ClassificationFilterParam;
   classifications: readonly Classification[] | undefined;
 }>): readonly string[] {
-  if (classifications === undefined || classifications.length < 2) {
+  if (classifications === undefined) {
     return [];
   }
 
@@ -22,10 +22,9 @@ export function readClassificationFilter({
     .map((paramValue) => z.uuid().safeParse(paramValue))
     .filter((parsed) => parsed.success)
     .map((parsed) => parsed.data);
-  const chosenIds = classifications
+  const classificationIds = classifications
     .filter((classification) => paramIds.includes(classification.id))
     .map((classification) => classification.id);
-  const classificationIds = chosenIds.length === classifications.length ? [] : chosenIds;
   return classificationIds;
 }
 
