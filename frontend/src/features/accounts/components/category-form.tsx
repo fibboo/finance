@@ -78,7 +78,7 @@ export function CategoryForm({ mode, categoryPurposes, onBack }: CategoryFormPro
     classificationId: mode.kind === 'edit' ? mode.category.classification_id : undefined,
   });
   const startingValues = readStartingValues({ mode, classificationId });
-  const { control, register, handleSubmit, setError, formState } = useForm<
+  const { control, register, handleSubmit, setError, setValue, formState } = useForm<
     CategoryFormValues,
     unknown,
     CategoryFormOutput
@@ -178,6 +178,15 @@ export function CategoryForm({ mode, categoryPurposes, onBack }: CategoryFormPro
         classifications={classifications.data}
         isError={classifications.isError}
         registration={register('classification_id')}
+        {...(mode.kind === 'create' && {
+          creation: {
+            kind: 'EXPENSE_CATEGORY',
+            selectedId: selectedType,
+            onChoose: (id: string) => {
+              setValue('classification_id', id, { shouldDirty: true });
+            },
+          },
+        })}
         onRetry={() => {
           void classifications.refetch();
         }}

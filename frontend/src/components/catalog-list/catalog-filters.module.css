@@ -173,6 +173,6 @@
 }
 
 .additionalFilters {
-  flex-basis: 100%;
+  flex: none;
   min-width: 0;
 }

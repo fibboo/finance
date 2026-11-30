@@ -59,12 +59,12 @@ test.each([
       }),
     );
     const user = userEvent.setup();
-    render(<ClassificationSettings kind={kind} />);
+    render(<ClassificationSettings kind={kind} backLabel="Back to filters" />);
     await user.click(screen.getByRole('button', { name: 'Manage types' }));
     const dialog = within(screen.getByRole('dialog', { name: title }));
     await user.click(await dialog.findByRole('button', { name: 'New type' }));
-    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'Travel');
-    await user.click(dialog.getByRole('button', { name: 'Create type' }));
+    await user.type(dialog.getByRole('textbox', { name: 'Type name' }), 'Travel');
+    await user.click(dialog.getByRole('button', { name: 'Save type' }));
     const edit = await dialog.findByRole('button', { name: 'Edit Travel' });
     await user.click(edit);
     const name = dialog.getByRole('textbox', { name: 'Type name' });
@@ -101,7 +101,7 @@ test.each([
 );
 
 test.each([
-  { open: 'New type', submit: 'Create type', field: 'Name' },
+  { open: 'New type', submit: 'Save type', field: 'Type name' },
   { open: 'Edit Travel', submit: 'Save name', field: 'Type name' },
 ])('shows a duplicate name only at the field when using $open', async ({ open, submit, field }) => {
   // arrange
@@ -130,7 +130,7 @@ test.each([
     http.put(`${path}/${custom.id}`, () => HttpResponse.json(conflict, { status: 409 })),
   );
   const user = userEvent.setup();
-  render(<ClassificationSettings kind={kind} />);
+  render(<ClassificationSettings kind={kind} backLabel="Back to filters" />);
   await user.click(screen.getByRole('button', { name: 'Manage types' }));
   const dialog = within(screen.getByRole('dialog', { name: 'Account types' }));
   await user.click(await dialog.findByRole('button', { name: open }));

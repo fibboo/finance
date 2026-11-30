@@ -1,0 +1,128 @@
+@import '@/styles/media.css';
+
+.filters {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--font-size-heading);
+}
+
+.action {
+  min-width: var(--size-touch);
+  min-height: var(--size-touch);
+  padding-inline: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-muted);
+  font-size: var(--font-size-md);
+  cursor: pointer;
+}
+
+.action:hover:not(:disabled) {
+  background: var(--color-band);
+  color: var(--color-ink);
+}
+
+.action:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+
+.legend {
+  margin-bottom: var(--space-1-5);
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.typeFilter {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.typeOptions {
+  border-radius: var(--radius-control);
+  background: var(--color-band);
+}
+
+.typeOptions label {
+  min-height: var(--size-touch);
+  font-size: var(--font-size-sm);
+}
+
+.typeOptions label + label {
+  border-top: var(--size-border) solid var(--color-border);
+}
+
+.skeleton {
+  height: var(--size-touch);
+}
+
+.purposeFilter {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+}
+
+.purposeOptions {
+  display: inline-flex;
+  gap: var(--space-0-5);
+  padding: var(--space-0-5);
+  border-radius: var(--radius-full);
+  background: var(--color-band);
+}
+
+.purposeOption {
+  position: relative;
+  padding: var(--space-1) var(--space-2-5);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+}
+
+.purposeOption:has(:checked) {
+  background: var(--color-ink);
+  color: var(--color-panel);
+  font-weight: var(--font-weight-medium);
+}
+
+.purposeOption:has(:focus-visible) {
+  outline: var(--size-focus) solid var(--color-ink);
+  outline-offset: var(--size-focus);
+}
+
+.purposeOption:hover {
+  opacity: var(--opacity-hover);
+}
+
+.purposeOption input {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: max(100%, var(--size-touch));
+  margin: 0;
+  transform: translateY(-50%);
+  opacity: 0;
+  cursor: pointer;
+}
+
+@media (--desktop) {
+  .filterSheet {
+    width: min(var(--size-filters-popover), calc(100vw - var(--space-4)));
+  }
+}

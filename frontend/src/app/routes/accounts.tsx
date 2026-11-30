@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { CatalogClassificationFilters } from '@/app/catalog-classification-filters';
 import {
   CATALOG_DESCRIPTION_SEPARATOR,
   CATALOG_FULL_MENU_MIN_WIDTH,
@@ -36,7 +37,6 @@ import {
 import { classificationQueries } from '@/features/accounts/api/classification-queries';
 import { readSelectedAccountId } from '@/features/accounts/api/selected-account';
 import { AccountGroups } from '@/features/accounts/components/account-groups';
-import { ClassificationSettings } from '@/features/accounts/components/classification-settings';
 import { MoneyAccountForm } from '@/features/accounts/components/money-account-form';
 import { currencyQueries } from '@/features/currencies/api/currency-queries';
 import { dictionaryQueries } from '@/features/dictionaries/api/dictionary-queries';
@@ -71,7 +71,6 @@ export function Component() {
   const searchField = useSearchField(search);
   const searchTerm = readSearchTerm(search);
   const { data: classifications } = useQuery(classificationQueries.list('MONEY_ACCOUNT'));
-  const hasTypeFilters = classifications !== undefined && classifications.length > 1;
   const classificationIds = readClassificationFilter({
     searchParams,
     param: 'account_type',
@@ -153,7 +152,6 @@ export function Component() {
               setIsCreating(true);
             }}
           />
-          <ClassificationSettings kind="MONEY_ACCOUNT" />
         </>
       }
     >
@@ -161,17 +159,7 @@ export function Component() {
         <div className={isWideDesktop ? styles['accountsWithTransactions'] : styles['accounts']}>
           <div className={isWideDesktop ? styles['list'] : styles['plainList']}>
             <CatalogFilters
-              segment={
-                hasTypeFilters
-                  ? {
-                      kind: 'shown',
-                      legend: 'Account type',
-                      options: classifications.map(({ id, name }) => ({ key: id, label: name })),
-                      chosenKeys: classificationIds,
-                      onChoose: selectClassifications,
-                    }
-                  : undefined
-              }
+              segment={undefined}
               isDeletedShown={isDeletedShown}
               onDeletedShownChange={(nextIsDeletedShown) => {
                 setSearchParams(
@@ -184,7 +172,16 @@ export function Component() {
                 );
                 storeIsDeletedShown({ page: 'accounts', isDeletedShown: nextIsDeletedShown });
               }}
-            />
+            >
+              <CatalogClassificationFilters
+                kind="MONEY_ACCOUNT"
+                chosenIds={classificationIds}
+                onChoose={selectClassifications}
+                onClear={() => {
+                  selectClassifications([]);
+                }}
+              />
+            </CatalogFilters>
             {isNothingMatched ? (
               <NoMatchingEntries
                 entityNames="accounts"

@@ -62,7 +62,7 @@ beforeEach(() => {
 
 test.each([variableType, fixedType, periodicType])(
   'creates a category with its $name type',
-  async ({ id }) => {
+  async ({ id, name }) => {
     // arrange
     let createdCategory: unknown = null;
     const onCreated = vi.fn();
@@ -91,7 +91,8 @@ test.each([variableType, fixedType, periodicType])(
         onBack={vi.fn()}
       />,
     );
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Type' }), id);
+    await user.click(await screen.findByRole('button', { name: /^Type / }));
+    await user.click(screen.getByRole('button', { name }));
     await vi.waitFor(() => {
       expect(screen.getByRole('button', { name: 'Create category' })).toBeEnabled();
     });
@@ -314,4 +315,62 @@ test('warns only while the edited category purpose differs from the saved purpos
   expect(screen.getByText(/Applies to all past transactions/)).toBeInTheDocument();
   await user.click(screen.getByRole('radio', { name: 'Income costs' }));
   expect(screen.queryByText(/Applies to all past transactions/)).not.toBeInTheDocument();
+});
+
+test('creates a type from the category picker and keeps the form draft', async () => {
+  // arrange
+  const newType = { ...periodicType, name: 'Annual bills' };
+  const path = 'http://localhost/api/accounting/classifications/EXPENSE_CATEGORY';
+  let createdCategory: unknown;
+  let classifications = [variableType];
+  const onCreated = vi.fn();
+  server.use(
+    http.get(path, () => HttpResponse.json(classifications)),
+    http.post(path, () => {
+      classifications = [variableType, newType];
+      return HttpResponse.json(newType, { status: 201 });
+    }),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ items: [], total: 0, page: 1, size: 100, pages: 1 }),
+    ),
+    http.post('http://localhost/api/accounting/accounts', async ({ request }) => {
+      createdCategory = await request.json();
+      return HttpResponse.json(coffee, { status: 201 });
+    }),
+  );
+  const user = userEvent.setup();
+  render(
+    <CategoryForm
+      mode={{ kind: 'create', name: '', onCreated }}
+      categoryPurposes={categoryPurposes}
+      onBack={vi.fn()}
+    />,
+  );
+  await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Insurance');
+  await user.click(screen.getByRole('radio', { name: 'Income costs' }));
+
+  // act
+  await user.click(await screen.findByRole('button', { name: 'Type Variable' }));
+  await user.click(screen.getByRole('button', { name: 'Manage types' }));
+  await user.click(screen.getByRole('button', { name: 'New type' }));
+  await user.type(screen.getByRole('textbox', { name: 'Type name' }), 'Annual bills{Enter}');
+  expect(await screen.findByRole('button', { name: 'Edit Annual bills' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Back to creation form' }));
+
+  // assert
+  expect(await screen.findByRole('button', { name: 'Type Annual bills' })).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Insurance');
+  expect(screen.getByRole('radio', { name: 'Income costs' })).toBeChecked();
+  expect(createdCategory).toBeUndefined();
+  await vi.waitFor(() => {
+    expect(screen.getByRole('button', { name: 'Create category' })).toBeEnabled();
+  });
+  await user.click(screen.getByRole('button', { name: 'Create category' }));
+  await vi.waitFor(() => {
+    expect(createdCategory).toMatchObject({
+      name: 'Insurance',
+      classification_id: newType.id,
+      category_purpose: 'INCOME_COST',
+    });
+  });
 });

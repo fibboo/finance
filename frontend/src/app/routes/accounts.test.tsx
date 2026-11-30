@@ -357,6 +357,7 @@ test('requests every checked account type of more than two and repeats it in the
     }),
   );
   const { router } = render(<Component />);
+  await user.click(await screen.findByRole('button', { name: 'Filters' }));
   const types = await screen.findByRole('group', { name: 'Account type' });
   expect(within(types).queryByRole('radio', { name: 'All' })).not.toBeInTheDocument();
 

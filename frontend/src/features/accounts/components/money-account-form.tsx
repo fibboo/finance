@@ -211,6 +211,15 @@ export function MoneyAccountForm({
         classifications={classifications.data}
         isError={classifications.isError}
         registration={register('classification_id')}
+        {...(mode.kind === 'create' && {
+          creation: {
+            kind: 'MONEY_ACCOUNT',
+            selectedId: selectedType,
+            onChoose: (id: string) => {
+              setValue('classification_id', id, { shouldDirty: true });
+            },
+          },
+        })}
         onRetry={() => {
           void classifications.refetch();
         }}

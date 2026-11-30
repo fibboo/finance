@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 
+import { CatalogClassificationFilters } from '@/app/catalog-classification-filters';
 import {
   CATALOG_DESCRIPTION_SEPARATOR,
   CATALOG_FULL_MENU_MIN_WIDTH,
@@ -51,7 +52,6 @@ import {
 } from '@/features/accounts/api/selected-account';
 import { readCatalogDeleteCopy } from '@/features/accounts/components/catalog-delete-copy';
 import { CategoryForm } from '@/features/accounts/components/category-form';
-import { ClassificationSettings } from '@/features/accounts/components/classification-settings';
 import { RestoreForm } from '@/features/accounts/components/restore-form';
 import { dictionaryQueries } from '@/features/dictionaries/api/dictionary-queries';
 import { summaryQueries } from '@/features/summary/api/summary-queries';
@@ -183,20 +183,6 @@ export function Component() {
   const isClassificationParamUnknown =
     classifications !== undefined &&
     searchParams.getAll('category_type').length !== classificationIds.length;
-  if (isClassificationParamUnknown) {
-    return (
-      <Navigate
-        to={{
-          search: writeClassificationFilter({
-            searchParams,
-            param: 'category_type',
-            classificationIds,
-          }).toString(),
-        }}
-        replace
-      />
-    );
-  }
 
   return (
     <Page
@@ -227,24 +213,25 @@ export function Component() {
               setIsCreating(true);
             }}
           />
-          <ClassificationSettings kind="EXPENSE_CATEGORY" />
         </>
       }
     >
+      {isClassificationParamUnknown && (
+        <Navigate
+          to={{
+            search: writeClassificationFilter({
+              searchParams,
+              param: 'category_type',
+              classificationIds,
+            }).toString(),
+          }}
+          replace
+        />
+      )}
       <div className={styles['categories']}>
         <div className={styles['list']}>
           <CatalogFilters
-            segment={
-              classifications !== undefined && classifications.length > 1
-                ? {
-                    kind: 'shown',
-                    legend: 'Category type',
-                    options: classifications.map(({ id, name }) => ({ key: id, label: name })),
-                    chosenKeys: classificationIds,
-                    onChoose: chooseClassifications,
-                  }
-                : undefined
-            }
+            segment={undefined}
             isDeletedShown={isDeletedShown}
             onDeletedShownChange={(nextIsDeletedShown) => {
               setSearchParams(
@@ -258,32 +245,39 @@ export function Component() {
               storeIsDeletedShown({ page: 'categories', isDeletedShown: nextIsDeletedShown });
             }}
           >
-            {categoryPurposes !== undefined && (
-              <fieldset className={styles['purposeFilter']}>
-                <legend className="visually-hidden">Category purpose</legend>
-                <div className={styles['purposeOptions']}>
-                  {[{ key: undefined, label: 'All' }, ...categoryPurposes].map((option) => (
-                    <label key={option.key ?? 'ALL'} className={styles['purposeOption']}>
-                      <input
-                        type="radio"
-                        name="category_purpose"
-                        checked={categoryPurpose === option.key}
-                        onChange={() => {
-                          setSearchParams(
-                            writeCategoryPurposeFilter({
-                              searchParams: listSearchParams,
-                              categoryPurpose: option.key,
-                            }),
-                            { replace: true },
-                          );
-                        }}
-                      />
-                      {option.label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
+            <CatalogClassificationFilters
+              kind="EXPENSE_CATEGORY"
+              chosenIds={classificationIds}
+              onChoose={chooseClassifications}
+              onClear={() => {
+                setSearchParams(
+                  writeCategoryPurposeFilter({
+                    searchParams: writeClassificationFilter({
+                      searchParams: listSearchParams,
+                      param: 'category_type',
+                      classificationIds: [],
+                    }),
+                    categoryPurpose: undefined,
+                  }),
+                  { replace: true },
+                );
+              }}
+              {...(categoryPurposes !== undefined && {
+                purpose: {
+                  options: categoryPurposes,
+                  selected: categoryPurpose,
+                  onChoose: (nextPurpose: typeof categoryPurpose) => {
+                    setSearchParams(
+                      writeCategoryPurposeFilter({
+                        searchParams: listSearchParams,
+                        categoryPurpose: nextPurpose,
+                      }),
+                      { replace: true },
+                    );
+                  },
+                },
+              })}
+            />
           </CatalogFilters>
           {isNothingMatched ? (
             <NoMatchingEntries
