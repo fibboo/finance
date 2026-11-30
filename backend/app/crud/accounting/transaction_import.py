@@ -142,6 +142,9 @@ class CRUDTransactionImportRow(CRUDBase[TransactionImportRow, ImportRowSchema, I
         from_id = case((is_credit_adjustment, credit.account_id), else_=debit.account_id)
         to_id = case((is_adjustment, None), else_=credit.account_id)
         amount = case((is_credit_adjustment, credit.amount), (is_adjustment, debit.amount), else_=-debit.amount)
+        is_purchase = (imported.c.kind == TransactionType.EXPENSE) & imported.c.from_id.is_(None)
+        compared_amount = case((is_purchase, credit.amount), else_=amount)
+        compared_currency = case((is_purchase, credit.currency), else_=debit.currency)
         query: Select = (
             select(
                 Transaction.transaction_type,
@@ -164,8 +167,8 @@ class CRUDTransactionImportRow(CRUDBase[TransactionImportRow, ImportRowSchema, I
                 Transaction.status == EntityStatusType.ACTIVE,
                 or_(imported.c.from_id.is_(None), from_id == imported.c.from_id),
                 or_(imported.c.to_id.is_(None), to_id == imported.c.to_id),
-                amount == imported.c.amount,
-                debit.currency == imported.c.currency,
+                compared_amount == imported.c.amount,
+                compared_currency == imported.c.currency,
             )
             .order_by(Transaction.id.desc())
         )
