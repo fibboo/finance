@@ -487,7 +487,6 @@ test('opens Match and saves a candidate from another catalog page alongside exis
     row_number: 4,
     is_kept: true,
     duplicate_transaction_id: existingTransactionId,
-    duplicate_row_number: null,
   } as const;
   let currentImport: components['schemas']['TransactionImport'] = {
     ...firstImport,
@@ -1128,8 +1127,8 @@ test('keeps a single duplicate and skips every duplicate across pages while keep
     undecided_duplicate_count: 2,
   };
   let duplicateRows: components['schemas']['TransactionImportRow'][] = [
-    { ...firstRow, duplicate_row_number: 2 },
-    { ...firstRow, row_number: 6, duplicate_row_number: 2 },
+    { ...firstRow, duplicate_transaction_id: existingTransactionId },
+    { ...firstRow, row_number: 6, duplicate_transaction_id: existingTransactionId },
   ];
   const requests: unknown[] = [];
   server.use(
@@ -1150,15 +1149,15 @@ test('keeps a single duplicate and skips every duplicate across pages while keep
     http.get(`${importUrl}/${firstImport.id}/rows`, ({ request }) => {
       const params = new URL(request.url).searchParams;
       const page = Number(params.get('page'));
-      if (params.get('is_duplicate') === 'true') {
-        return HttpResponse.json({ page, pages: 2, items: duplicateRows.slice(page - 1, page) });
-      }
-      return HttpResponse.json({
-        page: 1,
-        pages: 1,
-        items: [{ ...firstRow, row_number: 2, from_name: 'First file record' }],
-      });
+      return HttpResponse.json({ page, pages: 2, items: duplicateRows.slice(page - 1, page) });
     }),
+    http.get(`http://localhost/api/accounting/transactions/${existingTransactionId}`, () =>
+      HttpResponse.json({
+        transaction_date: '2026-11-20',
+        comment: 'Matching ledger entry',
+        postings: [{ account: { id: sourceId, name: 'Freelance', kind: 'INCOME' } }],
+      }),
+    ),
     http.put(`${importUrl}/${firstImport.id}/decisions`, async ({ request }) => {
       requests.push(await request.json());
       if (requests.length === 1) {
@@ -1199,19 +1198,19 @@ test('keeps a single duplicate and skips every duplicate across pages while keep
       'true',
     );
   });
-  expect(screen.getAllByText('First file record → Groceries')).toHaveLength(2);
+  expect(screen.getAllByText('Matching ledger entry')).toHaveLength(2);
   expect(requests).toEqual([
     {
       entities: [sourceDecision],
       duplicates: [
-        { row_number: 4, is_kept: true, duplicate_row_number: 2, duplicate_transaction_id: null },
+        { row_number: 4, is_kept: true, duplicate_transaction_id: existingTransactionId },
       ],
     },
     {
       entities: [sourceDecision],
       duplicates: [
-        { row_number: 4, is_kept: false, duplicate_row_number: 2, duplicate_transaction_id: null },
-        { row_number: 6, is_kept: false, duplicate_row_number: 2, duplicate_transaction_id: null },
+        { row_number: 4, is_kept: false, duplicate_transaction_id: existingTransactionId },
+        { row_number: 6, is_kept: false, duplicate_transaction_id: existingTransactionId },
       ],
     },
   ]);

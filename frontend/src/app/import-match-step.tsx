@@ -21,7 +21,6 @@ import { EntityGroups } from '@/features/transaction-imports/components/entity-g
 import { MatchSummary } from '@/features/transaction-imports/components/match-summary';
 import { ApiError } from '@/lib/api-error';
 import type { components } from '@/lib/api-schema';
-import { toDateText } from '@/lib/format-date';
 
 import { ImportTransactionMatch } from '@/app/import-transaction-match';
 import styles from '@/app/routes/transaction-import.module.css';
@@ -71,10 +70,6 @@ export function ImportMatchStep({
     enabled: duplicate_row_count > 0,
   });
   const duplicates = duplicate_row_count === 0 ? [] : duplicatesQuery.data;
-  const fileRows = useQuery({
-    ...transactionImportQueries.allRows(id),
-    enabled: duplicates?.some((row) => row.duplicate_row_number != null) === true,
-  });
   const commit = useMutation(transactionImportMutations.decisions(id));
   const isCommitPending = useRef(false);
   const isSaving =
@@ -134,33 +129,8 @@ export function ImportMatchStep({
   }
 
   function renderMatch(row: ImportRow) {
-    if (row.duplicate_transaction_id != null) {
-      return <ImportTransactionMatch id={row.duplicate_transaction_id} />;
-    }
-
-    const matching = fileRows.data?.find(
-      ({ row_number }) => row_number === row.duplicate_row_number,
-    );
-    return (
-      <>
-        <span>File row {row.duplicate_row_number}</span>
-        {matching !== undefined && (
-          <>
-            <strong>
-              {[matching.from_name, matching.to_name].filter((name) => name !== null).join(' → ')}
-            </strong>
-            <span>
-              {[
-                matching.transaction_date === null ? null : toDateText(matching.transaction_date),
-                matching.amount,
-                matching.currency,
-              ]
-                .filter((value) => value !== null)
-                .join(' ')}
-            </span>
-          </>
-        )}
-      </>
+    return row.duplicate_transaction_id == null ? null : (
+      <ImportTransactionMatch id={row.duplicate_transaction_id} />
     );
   }
 
