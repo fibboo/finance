@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finance — два входа в Manage types</title>
+<link rel="stylesheet" href="finance-tokens.css">
+<link rel="stylesheet" href="finance-components.css">
+<link rel="stylesheet" href="prototype.css">
+<script src="prototype.js" defer></script>
+</head>
+<body>
+<main>
+  <header class="review">
+    <div><h1>Где открыть Manage types</h1><p>Два входа в один список типов. Нажми <strong>Manage types</strong> в любом макете.</p></div>
+    <div class="switch-page" role="group" aria-label="Раздел приложения">
+      <button type="button" data-page="categories" aria-pressed="true">Categories</button>
+      <button type="button" data-page="accounts" aria-pressed="false">Accounts</button>
+    </div>
+  </header>
+  <div class="previews">
+    <section aria-labelledby="filters-scenario">
+      <h2 id="filters-scenario">1. Внутри Filters</h2>
+      <p class="scenario">Под чекбоксами Type. При возврате выбор сохраняется.</p>
+      <div class="preview" id="filter-preview" data-entry="filters"></div>
+    </section>
+    <section aria-labelledby="form-scenario">
+      <h2 id="form-scenario">2. В поле Type при создании</h2>
+      <p class="scenario">Последний пункт списка. Новый тип выбирается в форме.</p>
+      <div class="preview" id="form-preview" data-entry="entity"></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
