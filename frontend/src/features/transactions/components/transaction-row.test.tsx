@@ -403,7 +403,7 @@ test.each([
         },
       ],
     },
-    cells: ['GroceriesGroceries, deleted', '-$42.80', 'WalletWallet, deleted'],
+    cells: ['Groceries, deleted', '-$42.80', 'Wallet, deleted'],
   },
   {
     kind: 'an income of a deleted source',
@@ -420,7 +420,7 @@ test.each([
         { ...posting, amount: '100.00', base_amount: '100.00', account: wallet },
       ],
     },
-    cells: ['SalarySalary, deleted', '+$100.00', 'Wallet'],
+    cells: ['Salary, deleted', '+$100.00', 'Wallet'],
   },
   {
     kind: 'a transfer from a deleted account',
@@ -437,7 +437,7 @@ test.each([
         { ...posting, amount: '300.00', base_amount: '300.00', account: savings },
       ],
     },
-    cells: ['WalletWallet, deleted → Savings', '$300.00'],
+    cells: ['Wallet, deleted → Savings', '$300.00'],
   },
   {
     kind: 'an adjustment of a deleted account',
@@ -454,7 +454,7 @@ test.each([
         },
       ],
     },
-    cells: ['Adjustment', '+$25.00', 'SavingsSavings, deleted'],
+    cells: ['Adjustment', '+$25.00', 'Savings, deleted'],
   },
 ] satisfies {
   kind: string;

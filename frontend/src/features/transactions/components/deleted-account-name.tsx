@@ -4,11 +4,9 @@ type DeletedAccountNameProps = Readonly<{ name: string }>;
 
 export function DeletedAccountName({ name }: DeletedAccountNameProps) {
   return (
-    <>
-      <span className={styles['deletedAccountName']} aria-hidden="true">
-        {name}
-      </span>
-      <span className="visually-hidden">{`${name}, deleted`}</span>
-    </>
+    <span className={styles['deletedAccountName']}>
+      {name}
+      <span className="visually-hidden">, deleted</span>
+    </span>
   );
 }

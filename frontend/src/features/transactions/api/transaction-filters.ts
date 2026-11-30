@@ -135,6 +135,13 @@ export function hasAccountIdParams(searchParams: URLSearchParams): boolean {
   return hasAccountIds;
 }
 
+export function readAccountIdParams(searchParams: URLSearchParams): string[] {
+  const accountIds = ACCOUNT_ID_PARAMS.flatMap((name) => searchParams.getAll(name)).filter(
+    (accountId) => uuidSchema.safeParse(accountId).success,
+  );
+  return accountIds;
+}
+
 export function writeTransactionFilters(filters: TransactionFilters): URLSearchParams {
   const searchParams = new URLSearchParams();
   for (const name of SINGLE_PARAMS) {

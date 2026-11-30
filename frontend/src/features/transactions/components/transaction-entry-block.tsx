@@ -9,7 +9,7 @@ import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/form
 
 import { DeletedAccountName } from './deleted-account-name';
 import styles from './transaction-entry-block.module.css';
-import { isDeletedAccount, type TransactionEntry } from './transaction-view';
+import { isDeletedAccount, readSpokenText, type TransactionEntry } from './transaction-view';
 
 type Account = components['schemas']['Account'];
 type Posting = components['schemas']['Posting'];
@@ -67,7 +67,12 @@ function EntryName({ account, readAccountLink }: EntryNameProps) {
   }
 
   return (
-    <Link to={accountLink} preventScrollReset className={styles['entryLink']}>
+    <Link
+      to={accountLink}
+      preventScrollReset
+      className={styles['entryLink']}
+      aria-label={isDeletedAccount(account) ? readSpokenText([account]) : undefined}
+    >
       {name}
     </Link>
   );

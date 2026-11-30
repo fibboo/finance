@@ -14,6 +14,7 @@ import styles from './filters-panel.module.css';
 import { ItemFilter } from './item-filter';
 import { PeriodFilter } from './period-filter';
 import { SortFilter } from './sort-filter';
+import { TransactionTextParts } from './transaction-text-parts';
 import { TypeFilter } from './type-filter';
 import type { PendingFilter } from './pending-filter';
 
@@ -36,19 +37,6 @@ type FiltersPanelProps = Readonly<{
   onReset: () => void;
   onClose: () => void;
 }>;
-
-function readPickerItems({
-  items,
-  itemIds,
-}: Readonly<{
-  items: FilterItems[ItemIdParam];
-  itemIds: readonly string[];
-}>): FilterItems[ItemIdParam] {
-  const pickerItems = items.filter(
-    (item) => item.status !== 'DELETED' || itemIds.includes(item.id),
-  );
-  return pickerItems;
-}
 
 function focusTitle(title: HTMLHeadingElement | null) {
   title?.focus();
@@ -186,7 +174,14 @@ export function FiltersPanel({
                 >
                   <span>{title}</span>
                   <span className={styles['choice']}>
-                    {readItemFilterLabel({ itemIds: filters[name], items: items[name] }) ?? 'Any'} ›
+                    <TransactionTextParts
+                      text={
+                        readItemFilterLabel({ itemIds: filters[name], items: items[name] }) ?? [
+                          'Any',
+                        ]
+                      }
+                    />{' '}
+                    ›
                   </span>
                 </button>
               ))}
@@ -208,10 +203,7 @@ export function FiltersPanel({
             key={selectedFilter.name}
             title={selectedFilter.title}
             emptyNote={selectedFilter.emptyNote}
-            items={readPickerItems({
-              items: items[selectedFilter.name],
-              itemIds: filters[selectedFilter.name],
-            })}
+            items={items[selectedFilter.name]}
             optionChoices={optionChoices}
             itemIds={filters[selectedFilter.name]}
             note={

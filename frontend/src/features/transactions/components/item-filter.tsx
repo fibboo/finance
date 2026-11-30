@@ -14,6 +14,7 @@ import {
 
 import { itemFilterFormSchema } from '../schemas/transaction-filter-forms';
 import styles from './item-filter.module.css';
+import { TransactionTextParts } from './transaction-text-parts';
 
 type FilterItem = components['schemas']['Account'] | components['schemas']['Location'];
 type ItemFilterProps = Readonly<{
@@ -95,7 +96,9 @@ export function ItemFilter({
                   <span className={styles['dot']} style={{ color }} aria-hidden="true" />
                 )}
                 <span className={styles['identity']}>
-                  <span className={styles['name']}>{item.name}</span>{' '}
+                  <span className={styles['name']}>
+                    <TransactionTextParts text={[item]} />
+                  </span>{' '}
                   {description !== '' && (
                     <span className={styles['description']}>{description}</span>
                   )}

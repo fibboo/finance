@@ -88,14 +88,14 @@ test.each([
     account: { ...wallet, status: 'DELETED' },
     pageEntryId: null,
     href: `/accounts?account=${wallet.id}`,
-    text: 'FromWWalletWallet, deletedSpending · EUR-€900.00≈ -$1,053.00',
+    text: 'FromWWallet, deletedSpending · EUR-€900.00≈ -$1,053.00',
   },
   {
     kind: 'shows the deleted money account of the page as plain struck text',
     account: { ...wallet, status: 'DELETED' },
     pageEntryId: wallet.id,
     href: null,
-    text: 'FromWWalletWallet, deletedSpending · EUR-€900.00≈ -$1,053.00',
+    text: 'FromWWallet, deletedSpending · EUR-€900.00≈ -$1,053.00',
   },
   {
     kind: 'shows a category with its type, its purpose and a link',
@@ -116,14 +116,14 @@ test.each([
     account: { ...category, status: 'DELETED' },
     pageEntryId: null,
     href: `/accounts?account=${category.id}`,
-    text: 'FromRRentRent, deletedBills · Personal-€900.00≈ -$1,053.00',
+    text: 'FromRRent, deletedBills · Personal-€900.00≈ -$1,053.00',
   },
   {
     kind: 'shows a deleted income source struck through with a link',
     account: { ...incomeSource, status: 'DELETED' },
     pageEntryId: null,
     href: `/accounts?account=${incomeSource.id}`,
-    text: 'FromSSalarySalary, deletedIncome source-€900.00≈ -$1,053.00',
+    text: 'FromSSalary, deletedIncome source-€900.00≈ -$1,053.00',
   },
   {
     kind: 'shows only the purpose of a category without a classification',
