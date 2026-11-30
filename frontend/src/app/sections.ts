@@ -2,13 +2,12 @@ import { matchPath } from 'react-router';
 
 import { TRANSACTIONS_ICON_PATH } from '@/components/action-button/action-icons';
 import { LOCATION_ICON_PATH } from '@/components/location-icon';
+import { IMPORT_ICON_PATH } from '@/features/transaction-imports/components/import-icon';
 
 import { CATEGORY_ICON_PATH } from './category-icon';
 import { INCOME_SOURCE_ICON_PATH } from './income-source-icon';
 
 const HOME_ICON_PATH = 'M4 11 12 4l8 7v9h-5v-6H9v6H4z';
-const IMPORT_ICON_PATH =
-  'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 18v-7M9 14l3-3 3 3';
 export const ACCOUNTS_ICON_PATH =
   'M6 6h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3M3 10h18M16 14.5h2';
 
