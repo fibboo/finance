@@ -512,11 +512,17 @@ test('opens Match and saves a candidate from another catalog page alongside exis
     ),
     http.get(`http://localhost/api/accounting/transactions/${existingTransactionId}`, () =>
       HttpResponse.json({
+        transaction_type: 'INCOME',
         transaction_date: '2026-11-20',
         comment: 'Matching ledger entry',
+        location: null,
         postings: [
-          { account: destination },
-          { account: { id: sourceId, name: 'Freelance', kind: 'INCOME' } },
+          {
+            account: { id: sourceId, name: 'Freelance', kind: 'INCOME' },
+            amount: '-20.00',
+            currency: 'EUR',
+          },
+          { account: destination, amount: '20.00', currency: 'EUR' },
         ],
       }),
     ),
@@ -556,7 +562,7 @@ test('opens Match and saves a candidate from another catalog page alongside exis
     expect(screen.getByRole('button', { name: 'Preview' })).toBeEnabled();
   });
   expect(await screen.findByText('Matching ledger entry')).toBeVisible();
-  expect(screen.getByText('Existing wallet · Freelance')).toBeVisible();
+  expect(screen.getByText('Freelance → Existing wallet')).toBeVisible();
   expect(requests).toEqual([
     { entities: [walletDecision, sourceDecision], duplicates: [duplicateDecision] },
   ]);
@@ -1145,9 +1151,18 @@ test('keeps a single duplicate and skips every duplicate across pages while keep
     duplicate_row_count: 2,
     undecided_duplicate_count: 2,
   };
+  const ledgerDuplicateRow = {
+    ...firstRow,
+    transaction_date: '2026-11-20',
+    from_name: 'Card',
+    amount: '12.00',
+    location_name: 'Corner shop',
+    errors: [],
+    duplicate_transaction_id: existingTransactionId,
+  } satisfies components['schemas']['TransactionImportRow'];
   let duplicateRows: components['schemas']['TransactionImportRow'][] = [
-    { ...firstRow, comment: 'Coffee with Anna', duplicate_transaction_id: existingTransactionId },
-    { ...firstRow, row_number: 6, duplicate_transaction_id: existingTransactionId },
+    { ...ledgerDuplicateRow, comment: 'Coffee with Anna' },
+    { ...ledgerDuplicateRow, row_number: 6 },
   ];
   const requests: unknown[] = [];
   server.use(
@@ -1172,9 +1187,26 @@ test('keeps a single duplicate and skips every duplicate across pages while keep
     }),
     http.get(`http://localhost/api/accounting/transactions/${existingTransactionId}`, () =>
       HttpResponse.json({
+        transaction_type: 'EXPENSE',
         transaction_date: '2026-11-20',
         comment: 'Matching ledger entry',
-        postings: [{ account: { id: sourceId, name: 'Freelance', kind: 'INCOME' } }],
+        location: { id: '6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c', name: 'Corner shop' },
+        postings: [
+          {
+            account: { id: 'aa0bddcb-eabd-4ee2-8a66-642588ab43a3', name: 'Card', kind: 'ASSET' },
+            amount: '-12.00',
+            currency: 'EUR',
+          },
+          {
+            account: {
+              id: 'ab0bddcb-eabd-4ee2-8a66-642588ab43a3',
+              name: 'Groceries',
+              kind: 'EXPENSE',
+            },
+            amount: '12.00',
+            currency: 'EUR',
+          },
+        ],
       }),
     ),
     http.put(`${importUrl}/${firstImport.id}/decisions`, async ({ request }) => {
@@ -1219,6 +1251,10 @@ test('keeps a single duplicate and skips every duplicate across pages while keep
   });
   expect(screen.getAllByText('Matching ledger entry')).toHaveLength(2);
   expect(screen.getByText('Coffee with Anna')).toBeVisible();
+  // both sides show every field the user compares
+  expect(screen.getAllByText('Card → Groceries')).toHaveLength(4);
+  expect(screen.getAllByText('20.11.2026 · 12.00 EUR')).toHaveLength(4);
+  expect(screen.getAllByText('Corner shop')).toHaveLength(4);
   expect(requests).toEqual([
     {
       entities: [sourceDecision],

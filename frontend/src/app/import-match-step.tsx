@@ -130,7 +130,10 @@ export function ImportMatchStep({
 
   function renderMatch(row: ImportRow) {
     return row.duplicate_transaction_id == null ? null : (
-      <ImportTransactionMatch id={row.duplicate_transaction_id} />
+      <ImportTransactionMatch
+        id={row.duplicate_transaction_id}
+        transactionTypes={dictionaries.transaction_types}
+      />
     );
   }
 
@@ -188,6 +191,7 @@ export function ImportMatchStep({
         {duplicates !== undefined && (
           <DuplicateRows
             rows={duplicates}
+            transactionTypes={dictionaries.transaction_types}
             isSaving={isSaving}
             onDecide={saveDuplicates}
             renderMatch={renderMatch}
