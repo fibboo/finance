@@ -922,6 +922,87 @@ test('opens the file of a clean import from the progress', async () => {
   expect(screen.getByRole('checkbox', { name: 'Only rows with errors' })).not.toBeChecked();
 });
 
+test('opens the first name to decide from the summary', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const walletGroup = {
+    kind: 'MONEY_ACCOUNT',
+    name: 'Imported wallet',
+    currency: 'EUR',
+    row_count: 1,
+    issue: 'AMBIGUOUS',
+    candidate_ids: [],
+    decisions: [],
+  } satisfies components['schemas']['ImportEntityGroup'];
+  server.use(
+    http.get(`${importUrl}/current`, () =>
+      HttpResponse.json({
+        ...firstImport,
+        error_row_count: 0,
+        file_error_row_count: 0,
+        entities: [giftsGroup, walletGroup],
+      }),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+  );
+  render(<Component />, {
+    initialEntries: [`/import?import=${firstImport.id}&step=match`],
+  });
+  const wallet = await screen.findByRole('button', { name: /Imported wallet/ });
+  expect(screen.queryByRole('button', { name: /duplicates to decide/ })).not.toBeInTheDocument();
+
+  // act
+  await user.click(screen.getByRole('button', { name: '1 name to decide' }));
+
+  // assert
+  expect(wallet).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: /Gifts/ })).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('opens the File rows with errors from the summary', async () => {
+  // arrange
+  const user = userEvent.setup();
+  server.use(
+    http.get(`${importUrl}/current`, () =>
+      HttpResponse.json({
+        ...firstImport,
+        error_row_count: 1,
+        file_error_row_count: 0,
+        entities: [giftsGroup],
+      }),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get(`${importUrl}/${firstImport.id}/rows`, () =>
+      HttpResponse.json({ items: [firstRow], total: 1, page: 1, size: 100, pages: 1 }),
+    ),
+  );
+  render(<Component />, {
+    initialEntries: [`/import?import=${firstImport.id}&step=match`],
+  });
+
+  // act
+  await user.click(await screen.findByRole('button', { name: /1 row with errors/ }));
+
+  // assert
+  expect(await screen.findByRole('checkbox', { name: 'Only rows with errors' })).toBeChecked();
+});
+
 test('shows every chosen parameter of a creation in the group list', async () => {
   // arrange
   const cardGroup = {

@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 
 import { LoadError } from '@/components/load-error/load-error';
 import { classificationQueries } from '@/features/accounts/api/classification-queries';
 import { ClassificationChoice } from '@/features/accounts/components/classification-choice';
 import {
+  DUPLICATES_ELEMENT_ID,
   readDuplicateDecision,
+  readGroupElementId,
   readGroupKey,
   type DuplicateDecision,
   type EntityDecision,
@@ -55,6 +57,7 @@ type ImportMatchStepProps = Readonly<{
   dictionaries: components['schemas']['AccountingDictionaries'];
   onBack: () => void;
   onPreview: () => void;
+  onShowErrorRows: () => void;
 }>;
 
 export function ImportMatchStep({
@@ -62,7 +65,9 @@ export function ImportMatchStep({
   dictionaries,
   onBack,
   onPreview,
+  onShowErrorRows,
 }: ImportMatchStepProps) {
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const { id, entities, duplicate_row_count } = transactionImport;
   const { choices, accounts, locations } = useImportMatchChoices(dictionaries);
   const duplicatesQuery = useQuery({
@@ -91,6 +96,15 @@ export function ImportMatchStep({
         isCommitPending.current = false;
       },
     });
+  }
+
+  function showFirstNameToDecide() {
+    const index = entities.findIndex(({ issue }) => issue !== null);
+    const group = entities[index];
+    if (group !== undefined) {
+      setOpenGroup(readGroupKey(group));
+      document.getElementById(readGroupElementId(index))?.scrollIntoView({ behavior: 'smooth' });
+    }
   }
 
   function saveEntity({
@@ -142,6 +156,11 @@ export function ImportMatchStep({
           isSaving={commit.isPending}
           onBack={onBack}
           onPreview={onPreview}
+          onShowNames={showFirstNameToDecide}
+          onShowDuplicates={() => {
+            document.getElementById(DUPLICATES_ELEMENT_ID)?.scrollIntoView({ behavior: 'smooth' });
+          }}
+          onShowErrorRows={onShowErrorRows}
         />
         {rejectedFields !== '' && (
           <p role="alert" className={styles['saveError']}>
@@ -171,6 +190,8 @@ export function ImportMatchStep({
             choices={choices}
             isSaving={isSaving}
             renderTypeChoice={(choice) => <ImportTypePicker {...choice} />}
+            openGroup={openGroup}
+            onOpenGroup={setOpenGroup}
             onSave={saveEntity}
           />
         )}

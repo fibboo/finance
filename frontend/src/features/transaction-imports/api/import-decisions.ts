@@ -6,6 +6,13 @@ export type DuplicateDecision = components['schemas']['ImportDuplicateDecision']
 export type ImportRow = components['schemas']['TransactionImportRow'];
 export type ImportDecisions = components['schemas']['ImportDecisionsRequest'];
 
+export const DUPLICATES_ELEMENT_ID = 'import-duplicates';
+
+export function readGroupElementId(index: number): string {
+  const elementId = `import-group-${String(index)}`;
+  return elementId;
+}
+
 export function readGroupKey(group: Readonly<ImportGroup>): string {
   const key = JSON.stringify([group.kind, group.name, group.currency]);
   return key;

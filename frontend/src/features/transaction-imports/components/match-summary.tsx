@@ -9,6 +9,9 @@ type MatchSummaryProps = Readonly<{
   isSaving: boolean;
   onBack: () => void;
   onPreview: () => void;
+  onShowNames: () => void;
+  onShowDuplicates: () => void;
+  onShowErrorRows: () => void;
 }>;
 
 export function MatchSummary({
@@ -16,6 +19,9 @@ export function MatchSummary({
   isSaving,
   onBack,
   onPreview,
+  onShowNames,
+  onShowDuplicates,
+  onShowErrorRows,
 }: MatchSummaryProps) {
   const unresolved = transactionImport.entities.filter(({ issue }) => issue !== null).length;
   const matched = transactionImport.entities.length - unresolved;
@@ -33,17 +39,31 @@ export function MatchSummary({
       <ul className={styles['counts']}>
         <li data-unresolved={unresolved > 0}>
           <ImportIcon icon={unresolved > 0 ? 'warning' : 'check'} />
-          {unresolved} {unresolved === 1 ? 'name' : 'names'} to decide
+          {unresolved > 0 ? (
+            <button type="button" className={styles['link']} onClick={onShowNames}>
+              {unresolved} {unresolved === 1 ? 'name' : 'names'} to decide
+            </button>
+          ) : (
+            '0 names to decide'
+          )}
         </li>
         <li data-unresolved={duplicates > 0}>
           <ImportIcon icon={duplicates > 0 ? 'warning' : 'check'} />
-          {duplicates} {duplicates === 1 ? 'duplicate' : 'duplicates'} to decide
+          {duplicates > 0 ? (
+            <button type="button" className={styles['link']} onClick={onShowDuplicates}>
+              {duplicates} {duplicates === 1 ? 'duplicate' : 'duplicates'} to decide
+            </button>
+          ) : (
+            '0 duplicates to decide'
+          )}
         </li>
         {errorRows > 0 && (
           <li data-unresolved>
             <ImportIcon icon="warning" />
-            {errorRows} {errorRows === 1 ? 'row' : 'rows'} with errors, such as a transfer whose two
-            sides got the same account
+            <button type="button" className={styles['link']} onClick={onShowErrorRows}>
+              {errorRows} {errorRows === 1 ? 'row' : 'rows'} with errors, such as a transfer whose
+              two sides got the same account
+            </button>
           </li>
         )}
         <li>

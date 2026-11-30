@@ -223,6 +223,7 @@ export function Component() {
             showStep('file');
           }}
           onPreview={startPreview}
+          onShowErrorRows={showErrorRows}
         />
       )}
       {step === 'match' && dictionaries.isPending && <p role="status">Loading matching labels…</p>}

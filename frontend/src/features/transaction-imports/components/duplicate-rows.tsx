@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 
 import { toDateText } from '@/lib/format-date';
 
-import type { ImportRow } from '../api/import-decisions';
+import { DUPLICATES_ELEMENT_ID, type ImportRow } from '../api/import-decisions';
 import styles from './duplicate-rows.module.css';
 import controls from './import-controls.module.css';
 
@@ -29,7 +29,11 @@ export function DuplicateRows({ rows, isSaving, renderMatch, onDecide }: Duplica
   }
 
   return (
-    <section className={controls['card']} aria-labelledby="duplicate-rows-title">
+    <section
+      id={DUPLICATES_ELEMENT_ID}
+      className={`${controls['card'] ?? ''} ${styles['card'] ?? ''}`}
+      aria-labelledby="duplicate-rows-title"
+    >
       <h2 id="duplicate-rows-title" className={controls['cardTitle']}>
         Possible duplicates <span className={styles['count']}>{rows.length}</span>
       </h2>

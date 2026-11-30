@@ -26,3 +26,21 @@
 .counts [data-unresolved='true'] svg {
   color: var(--color-warning);
 }
+
+.link {
+  min-height: var(--size-touch);
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: var(--underline-offset-link);
+  background: none;
+  cursor: pointer;
+}
+
+.link:focus-visible {
+  outline: var(--size-focus) solid var(--color-accent);
+  outline-offset: var(--space-0-5);
+}
