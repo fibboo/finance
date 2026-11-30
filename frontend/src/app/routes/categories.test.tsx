@@ -2058,13 +2058,18 @@ test('keeps purpose together with search, type and Deleted in the request and UR
   expect(await screen.findByRole('region', { name: 'Categories', busy: false })).toHaveTextContent(
     'Work tools',
   );
-  await user.click(filters.getByRole('button', { name: 'Clear' }));
+  await user.click(filters.getByRole('button', { name: 'Close filters' }));
+  await user.click(screen.getByRole('button', { name: 'Edit filters: Income costs · Fixed' }));
+  const reopened = within(screen.getByRole('dialog', { name: 'Filters' }));
+  expect(reopened.getByRole('radio', { name: 'Income costs' })).toBeChecked();
+  expect(reopened.getByRole('checkbox', { name: fixedType.name })).toBeChecked();
+  await user.click(reopened.getByRole('button', { name: 'Clear' }));
   const cleared = new URLSearchParams(router.state.location.search);
   expect(cleared.get('category_purpose')).toBeNull();
   expect(cleared.get('category_type')).toBeNull();
   expect(cleared.get('search')).toBe('tools');
   expect(cleared.get('deleted')).toBe('off');
-  const show = await filters.findByRole('button', { name: 'Show 1 category' });
+  const show = await reopened.findByRole('button', { name: 'Show 1 category' });
   await user.click(show);
   expect(screen.queryByRole('dialog', { name: 'Filters' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Filters' })).toHaveFocus();

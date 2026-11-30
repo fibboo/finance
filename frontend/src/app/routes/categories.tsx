@@ -2,7 +2,10 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 
-import { CatalogClassificationFilters } from '@/app/catalog-classification-filters';
+import {
+  CatalogClassificationFilters,
+  readCatalogFilterSummary,
+} from '@/app/catalog-classification-filters';
 import {
   CATALOG_DESCRIPTION_SEPARATOR,
   CATALOG_FULL_MENU_MIN_WIDTH,
@@ -56,6 +59,7 @@ import { RestoreForm } from '@/features/accounts/components/restore-form';
 import { dictionaryQueries } from '@/features/dictionaries/api/dictionary-queries';
 import { summaryQueries } from '@/features/summary/api/summary-queries';
 import { writeSelectedTransaction } from '@/features/transactions/api/selected-transaction';
+import { FilterSummary } from '@/features/transactions/components/filter-summary';
 import { transactionQueries } from '@/features/transactions/api/transaction-queries';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useListedEntry } from '@/hooks/use-listed-entry';
@@ -84,6 +88,7 @@ function readCategoryCount(
 export function Component() {
   const isDesktop = useIsDesktop();
   const [isCreating, setIsCreating] = useState(false);
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const [focusedCategoryId, setFocusedCategoryId] = useState<string | undefined>(undefined);
   const [renamedNeighbourLinkId, setRenamedNeighbourLinkId] = useState<string | undefined>(
     undefined,
@@ -113,6 +118,11 @@ export function Component() {
       : readCategoryPurposeFilter({ searchParams, categoryPurposes });
   const hasTypeFilter =
     classificationIds.length > 0 && classificationIds.length < (classifications?.length ?? 0);
+  const filterSummary = readCatalogFilterSummary({
+    classifications,
+    chosenIds: classificationIds,
+    purposeLabel: categoryPurposes?.find(({ key }) => key === categoryPurpose)?.label,
+  });
   const isStoredDeletedShown = useStoredIsDeletedShown('categories');
   const isDeletedShown = readIsDeletedShown({ searchParams, isStoredDeletedShown });
   const { data: activeCategoryPage } = useQuery({
@@ -165,6 +175,20 @@ export function Component() {
     );
   }
 
+  function clearFilters() {
+    setSearchParams(
+      writeCategoryPurposeFilter({
+        searchParams: writeClassificationFilter({
+          searchParams: listSearchParams,
+          param: 'category_type',
+          classificationIds: [],
+        }),
+        categoryPurpose: undefined,
+      }),
+      { replace: true },
+    );
+  }
+
   function closeForm() {
     setIsCreating(false);
   }
@@ -208,6 +232,30 @@ export function Component() {
               );
             }}
           />
+          <CatalogClassificationFilters
+            kind="EXPENSE_CATEGORY"
+            chosenIds={classificationIds}
+            isOpen={isFiltersOpen}
+            onOpenChange={setIsFiltersOpen}
+            total={categoryPage?.total}
+            onChoose={chooseClassifications}
+            onClear={clearFilters}
+            {...(categoryPurposes !== undefined && {
+              purpose: {
+                options: categoryPurposes,
+                selected: categoryPurpose,
+                onChoose: (nextPurpose: typeof categoryPurpose) => {
+                  setSearchParams(
+                    writeCategoryPurposeFilter({
+                      searchParams: listSearchParams,
+                      categoryPurpose: nextPurpose,
+                    }),
+                    { replace: true },
+                  );
+                },
+              },
+            })}
+          />
           <NewButton
             entityName="category"
             isDisabled={dictionaries === undefined}
@@ -232,6 +280,13 @@ export function Component() {
       )}
       <div className={styles['categories']}>
         <div className={styles['list']}>
+          <FilterSummary
+            summary={filterSummary}
+            onOpen={() => {
+              setIsFiltersOpen(true);
+            }}
+            onReset={clearFilters}
+          />
           <CatalogFilters
             segment={undefined}
             isDeletedShown={isDeletedShown}
@@ -246,42 +301,7 @@ export function Component() {
               );
               storeIsDeletedShown({ page: 'categories', isDeletedShown: nextIsDeletedShown });
             }}
-          >
-            <CatalogClassificationFilters
-              kind="EXPENSE_CATEGORY"
-              chosenIds={classificationIds}
-              total={categoryPage?.total}
-              onChoose={chooseClassifications}
-              onClear={() => {
-                setSearchParams(
-                  writeCategoryPurposeFilter({
-                    searchParams: writeClassificationFilter({
-                      searchParams: listSearchParams,
-                      param: 'category_type',
-                      classificationIds: [],
-                    }),
-                    categoryPurpose: undefined,
-                  }),
-                  { replace: true },
-                );
-              }}
-              {...(categoryPurposes !== undefined && {
-                purpose: {
-                  options: categoryPurposes,
-                  selected: categoryPurpose,
-                  onChoose: (nextPurpose: typeof categoryPurpose) => {
-                    setSearchParams(
-                      writeCategoryPurposeFilter({
-                        searchParams: listSearchParams,
-                        categoryPurpose: nextPurpose,
-                      }),
-                      { replace: true },
-                    );
-                  },
-                },
-              })}
-            />
-          </CatalogFilters>
+          />
           {isNothingMatched ? (
             <NoMatchingEntries
               entityNames="categories"

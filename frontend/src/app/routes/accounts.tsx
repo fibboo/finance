@@ -2,7 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
-import { CatalogClassificationFilters } from '@/app/catalog-classification-filters';
+import {
+  CatalogClassificationFilters,
+  readCatalogFilterSummary,
+} from '@/app/catalog-classification-filters';
 import {
   CATALOG_DESCRIPTION_SEPARATOR,
   CATALOG_FULL_MENU_MIN_WIDTH,
@@ -41,6 +44,7 @@ import { MoneyAccountForm } from '@/features/accounts/components/money-account-f
 import { currencyQueries } from '@/features/currencies/api/currency-queries';
 import { dictionaryQueries } from '@/features/dictionaries/api/dictionary-queries';
 import { writeSelectedTransaction } from '@/features/transactions/api/selected-transaction';
+import { FilterSummary } from '@/features/transactions/components/filter-summary';
 import { useIsWideDesktop } from '@/hooks/use-is-desktop';
 import { TYPED_SEARCH_STATE, useSearchField } from '@/hooks/use-search-field';
 import { MONEY_ACCOUNT_KINDS } from '@/lib/account-kinds';
@@ -65,6 +69,7 @@ export function Component() {
   const currencyMinorUnitsLoad = useCurrencyMinorUnits();
   const isWideDesktop = useIsWideDesktop();
   const [isCreating, setIsCreating] = useState(false);
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const listSearchParams = writeSelectedTransaction({ searchParams, transactionId: undefined });
   const search = readCatalogSearch(searchParams);
@@ -78,6 +83,7 @@ export function Component() {
   });
   const hasTypeFilter =
     classificationIds.length > 0 && classificationIds.length < (classifications?.length ?? 0);
+  const filterSummary = readCatalogFilterSummary({ classifications, chosenIds: classificationIds });
   const isStoredDeletedShown = useStoredIsDeletedShown('accounts');
   const isDeletedShown = readIsDeletedShown({ searchParams, isStoredDeletedShown });
   const accountQuery = {
@@ -121,6 +127,10 @@ export function Component() {
     );
   }
 
+  function clearFilters() {
+    selectClassifications([]);
+  }
+
   function closeForm() {
     setIsCreating(false);
   }
@@ -147,6 +157,15 @@ export function Component() {
               );
             }}
           />
+          <CatalogClassificationFilters
+            kind="MONEY_ACCOUNT"
+            chosenIds={classificationIds}
+            isOpen={isFiltersOpen}
+            onOpenChange={setIsFiltersOpen}
+            total={accountPage?.total}
+            onChoose={selectClassifications}
+            onClear={clearFilters}
+          />
           <NewButton
             entityName="account"
             isDisabled={currencies === undefined || baseCurrency === undefined}
@@ -160,6 +179,13 @@ export function Component() {
       {baseCurrency !== undefined && (
         <div className={isWideDesktop ? styles['accountsWithTransactions'] : styles['accounts']}>
           <div className={isWideDesktop ? styles['list'] : styles['plainList']}>
+            <FilterSummary
+              summary={filterSummary}
+              onOpen={() => {
+                setIsFiltersOpen(true);
+              }}
+              onReset={clearFilters}
+            />
             <CatalogFilters
               segment={undefined}
               isDeletedShown={isDeletedShown}
@@ -174,17 +200,7 @@ export function Component() {
                 );
                 storeIsDeletedShown({ page: 'accounts', isDeletedShown: nextIsDeletedShown });
               }}
-            >
-              <CatalogClassificationFilters
-                kind="MONEY_ACCOUNT"
-                chosenIds={classificationIds}
-                total={accountPage?.total}
-                onChoose={selectClassifications}
-                onClear={() => {
-                  selectClassifications([]);
-                }}
-              />
-            </CatalogFilters>
+            />
             {isNothingMatched ? (
               <NoMatchingEntries
                 entityNames="accounts"

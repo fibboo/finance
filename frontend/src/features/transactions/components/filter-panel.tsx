@@ -29,6 +29,7 @@ export function FilterPanel({
 }: FilterPanelProps) {
   const buttonId = useId();
   const panelId = useId();
+  const countId = useId();
   const handleRef = useRef<HTMLSpanElement>(null);
   function close() {
     onBeforeClose?.();
@@ -66,6 +67,7 @@ export function FilterPanel({
         type="button"
         className={count > 0 ? styles['activeButton'] : styles['button']}
         aria-label="Filters"
+        aria-describedby={count === 0 ? undefined : countId}
         aria-expanded={isOpen}
         aria-controls={panelId}
         disabled={isDisabled}
@@ -81,8 +83,15 @@ export function FilterPanel({
           <path d="M4 6h16M7 12h10M10 18h4" />
         </svg>
         <span className={styles['label']}>Filters</span>
-        {count > 0 && <span className={styles['badge']}>{count}</span>}
+        {count > 0 && (
+          <span className={styles['badge']} aria-hidden="true">
+            {count}
+          </span>
+        )}
       </button>
+      {count > 0 && (
+        <span id={countId} className="visually-hidden">{`${String(count)} selected`}</span>
+      )}
       {isOpen && (
         <>
           <div className={panelStyles['backdrop']} aria-hidden="true" />

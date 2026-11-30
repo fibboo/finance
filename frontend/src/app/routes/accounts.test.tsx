@@ -396,6 +396,14 @@ test('requests every checked account type of more than two and repeats it in the
   expect(requestedQueries.some((query) => query.getAll('classification_ids').length === 3)).toBe(
     false,
   );
+  await user.keyboard('{Escape}');
+  const summary = screen.getByRole('button', { name: 'Edit filters: Standard, Spending, Savings' });
+  await user.click(summary);
+  expect(screen.getByRole('dialog', { name: 'Filters' })).toBeInTheDocument();
+  await user.keyboard('{Escape}');
+  await user.click(screen.getByRole('button', { name: 'Clear' }));
+  expect(new URLSearchParams(router.state.location.search).getAll('account_type')).toEqual([]);
+  expect(summary).not.toBeInTheDocument();
 });
 
 const mainCard = {
