@@ -1146,7 +1146,7 @@ test('keeps a single duplicate and skips every duplicate across pages while keep
     undecided_duplicate_count: 2,
   };
   let duplicateRows: components['schemas']['TransactionImportRow'][] = [
-    { ...firstRow, duplicate_transaction_id: existingTransactionId },
+    { ...firstRow, comment: 'Coffee with Anna', duplicate_transaction_id: existingTransactionId },
     { ...firstRow, row_number: 6, duplicate_transaction_id: existingTransactionId },
   ];
   const requests: unknown[] = [];
@@ -1218,6 +1218,7 @@ test('keeps a single duplicate and skips every duplicate across pages while keep
     );
   });
   expect(screen.getAllByText('Matching ledger entry')).toHaveLength(2);
+  expect(screen.getByText('Coffee with Anna')).toBeVisible();
   expect(requests).toEqual([
     {
       entities: [sourceDecision],
