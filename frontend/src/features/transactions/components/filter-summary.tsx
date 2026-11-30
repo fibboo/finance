@@ -1,9 +1,15 @@
 import styles from './filter-summary.module.css';
+import { TransactionTextParts } from './transaction-text-parts';
+import { readSpokenText, type TransactionText } from './transaction-view';
 
-type FilterSummaryProps = Readonly<{ summary: string; onOpen: () => void; onReset: () => void }>;
+type FilterSummaryProps = Readonly<{
+  summary: TransactionText;
+  onOpen: () => void;
+  onReset: () => void;
+}>;
 
 export function FilterSummary({ summary, onOpen, onReset }: FilterSummaryProps) {
-  if (summary === '') {
+  if (summary.length === 0) {
     return null;
   }
   return (
@@ -11,10 +17,10 @@ export function FilterSummary({ summary, onOpen, onReset }: FilterSummaryProps) 
       <button
         type="button"
         className={styles['text']}
-        aria-label={`Edit filters: ${summary}`}
+        aria-label={`Edit filters: ${readSpokenText(summary)}`}
         onClick={onOpen}
       >
-        {summary}
+        <TransactionTextParts text={summary} />
       </button>
       <button type="button" className={styles['clear']} onClick={onReset}>
         Clear

@@ -666,6 +666,234 @@ test('drops the income sources of a URL that also has categories', async () => {
   expect(requestedAccountIds).toEqual([[cafes.id]]);
 });
 
+const deletedWallet = {
+  ...wallet,
+  id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a04',
+  status: 'DELETED',
+} satisfies components['schemas']['Account'];
+
+const deletedGroceries = {
+  ...category,
+  id: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e61',
+  status: 'DELETED',
+} satisfies components['schemas']['Account'];
+
+// a full page of active money accounts, which the deleted ones must not take slots of
+const pageOfCards = Array.from({ length: 99 }, (_, index) => ({
+  ...wallet,
+  name: `Card ${String(index + 1)}`,
+  id: `7f0c2f4e-8c1a-4b9e-9d1f-${String(index).padStart(12, '0')}`,
+})) satisfies components['schemas']['Account'][];
+
+test.each([
+  {
+    kind: 'money account',
+    param: 'account_ids',
+    list: /^Accounts/,
+    deleted: deletedWallet,
+    active: wallet,
+    checkboxCount: 101,
+  },
+  {
+    kind: 'category',
+    param: 'category_ids',
+    list: /^Categories/,
+    deleted: deletedGroceries,
+    active: category,
+    checkboxCount: 3,
+  },
+])(
+  'filters by a deleted $kind of the URL and marks it apart from the active one of its name',
+  async ({ param, list, deleted, active, checkboxCount }) => {
+    // arrange
+    const user = userEvent.setup();
+    const unknownId = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    const requestedAccountIds: string[][] = [];
+    const requestedDetailIds: string[] = [];
+    server.use(
+      http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+        const searchParams = new URL(request.url).searchParams;
+        const kinds = searchParams.getAll('kinds');
+        const items = kinds.includes('ASSET')
+          ? [wallet, ...pageOfCards]
+          : kinds.includes('EXPENSE')
+            ? [category, cafes]
+            : [];
+        return searchParams.has('statuses')
+          ? HttpResponse.json(null, { status: 400 })
+          : HttpResponse.json({
+              items,
+              total: items.length,
+              page: 1,
+              size: 100,
+              pages: 1,
+            } satisfies components['schemas']['Page_Account_']);
+      }),
+      http.get('http://localhost/api/accounting/accounts/:accountId', ({ params }) => {
+        const accountId = String(params['accountId']);
+        requestedDetailIds.push(accountId);
+        const account = [deletedWallet, deletedGroceries].find((item) => item.id === accountId);
+        return account === undefined
+          ? HttpResponse.json(
+              { error_code: 'NOT_FOUND', message: 'Account not found' },
+              { status: 404 },
+            )
+          : HttpResponse.json(account);
+      }),
+      http.get('http://localhost/api/accounting/transactions', ({ request }) => {
+        requestedAccountIds.push(new URL(request.url).searchParams.getAll('account_ids'));
+        return HttpResponse.json({
+          items: [expense],
+          total: 1,
+          page: 1,
+          size: 15,
+          pages: 1,
+        } satisfies components['schemas']['Page_Transaction_']);
+      }),
+    );
+    render(<Component />, {
+      initialEntries: [`/transactions?${param}=${deleted.id}&${param}=${unknownId}`],
+    });
+    expect(
+      await screen.findByRole('button', { name: `Edit filters: ${deleted.name}, deleted` }),
+    ).toBeInTheDocument();
+
+    // act
+    await user.click(screen.getByRole('button', { name: 'Filters' }));
+    if (screen.queryByRole('button', { name: 'Back to filters' }) !== null) {
+      await user.click(screen.getByRole('button', { name: 'Back to filters' }));
+    }
+    await user.click(screen.getByRole('button', { name: list }));
+
+    // assert
+    const picker = screen.getByRole('dialog', { name: 'Filters' });
+    expect(
+      within(picker).getByRole('checkbox', { name: new RegExp(`^${deleted.name}, deleted`) }),
+    ).toBeChecked();
+    expect(
+      within(picker).getByRole('checkbox', { name: new RegExp(`^${active.name} `) }),
+    ).not.toBeChecked();
+    // the whole active page and the chosen deleted entry
+    expect(within(picker).getAllByRole('checkbox')).toHaveLength(checkboxCount);
+    expect(requestedAccountIds).toEqual([[deleted.id]]);
+    expect([...new Set(requestedDetailIds)].sort()).toEqual([deleted.id, unknownId].sort());
+  },
+);
+
+test('does not list the whole history when an account of the URL fails to load', async () => {
+  // arrange
+  const requestedAccountIds: string[][] = [];
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/:accountId', () =>
+      HttpResponse.json({ message: 'Server error' }, { status: 500 }),
+    ),
+    http.get('http://localhost/api/accounting/transactions', ({ request }) => {
+      requestedAccountIds.push(new URL(request.url).searchParams.getAll('account_ids'));
+      return HttpResponse.json({
+        items: [expense],
+        total: 1,
+        page: 1,
+        size: 15,
+        pages: 1,
+      } satisfies components['schemas']['Page_Transaction_']);
+    }),
+  );
+
+  // act
+  render(<Component />, { initialEntries: [`/transactions?account_ids=${deletedWallet.id}`] });
+
+  // assert
+  expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument();
+  expect(requestedAccountIds).toEqual([]);
+});
+
+test('keeps an unticked deleted account in the picker until Filters closes', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const requestedAccountIds: string[][] = [];
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const searchParams = new URL(request.url).searchParams;
+      const kinds = searchParams.getAll('kinds');
+      const items = kinds.includes('ASSET')
+        ? [wallet]
+        : kinds.includes('EXPENSE')
+          ? [category, cafes]
+          : [];
+      return searchParams.has('statuses')
+        ? HttpResponse.json(null, { status: 400 })
+        : HttpResponse.json({
+            items,
+            total: items.length,
+            page: 1,
+            size: 100,
+            pages: 1,
+          } satisfies components['schemas']['Page_Account_']);
+    }),
+    http.get('http://localhost/api/accounting/accounts/:accountId', ({ params }) => {
+      const accountId = String(params['accountId']);
+      const account = [deletedWallet, deletedGroceries].find((item) => item.id === accountId);
+      return account === undefined
+        ? HttpResponse.json(
+            { error_code: 'NOT_FOUND', message: 'Account not found' },
+            { status: 404 },
+          )
+        : HttpResponse.json(account);
+    }),
+    http.get('http://localhost/api/accounting/transactions', ({ request }) => {
+      requestedAccountIds.push(new URL(request.url).searchParams.getAll('account_ids'));
+      return HttpResponse.json({
+        items: [expense],
+        total: 1,
+        page: 1,
+        size: 15,
+        pages: 1,
+      } satisfies components['schemas']['Page_Transaction_']);
+    }),
+  );
+  render(<Component />, { initialEntries: [`/transactions?account_ids=${deletedWallet.id}`] });
+  await user.click(await screen.findByRole('button', { name: /^Edit filters:/ }));
+  if (screen.queryByRole('button', { name: 'Back to filters' }) !== null) {
+    await user.click(screen.getByRole('button', { name: 'Back to filters' }));
+  }
+  await user.click(screen.getByRole('button', { name: /^Accounts/ }));
+  const picker = screen.getByRole('dialog', { name: 'Filters' });
+
+  // act
+  await user.click(within(picker).getByRole('checkbox', { name: /^Wallet, deleted/ }));
+
+  // assert
+  await waitFor(() => {
+    expect(requestedAccountIds).toEqual([[deletedWallet.id], []]);
+  });
+  expect(within(picker).getByRole('checkbox', { name: /^Wallet, deleted/ })).not.toBeChecked();
+
+  // act
+  await user.click(within(picker).getByRole('checkbox', { name: /^Wallet, deleted/ }));
+
+  // assert
+  expect(within(picker).getByRole('checkbox', { name: /^Wallet, deleted/ })).toBeChecked();
+  expect(
+    await screen.findByRole('button', { name: 'Edit filters: Wallet, deleted' }),
+  ).toBeInTheDocument();
+
+  // act
+  await user.click(within(picker).getByRole('checkbox', { name: /^Wallet, deleted/ }));
+  await user.click(screen.getByRole('button', { name: /^Show/ }));
+  await user.click(screen.getByRole('button', { name: 'Filters' }));
+  if (screen.queryByRole('button', { name: 'Back to filters' }) !== null) {
+    await user.click(screen.getByRole('button', { name: 'Back to filters' }));
+  }
+  await user.click(screen.getByRole('button', { name: /^Accounts/ }));
+
+  // assert
+  expect(
+    within(screen.getByRole('dialog', { name: 'Filters' })).queryByRole('checkbox', {
+      name: /^Wallet, deleted/,
+    }),
+  ).not.toBeInTheDocument();
+});
+
 test('loads the list without waiting for the accounts when no account is filtered', async () => {
   // arrange
   server.use(
@@ -2075,7 +2303,7 @@ test('marks the deleted account in the title and blocks Delete with its name', a
       name: 'Transfer Wallet, deleted → Savings',
     }),
   ).toBeInTheDocument();
-  expect(within(details).queryByRole('link', { name: /Wallet/ })).not.toBeInTheDocument();
+  expect(within(details).getByRole('link', { name: 'Wallet, deleted' })).toBeInTheDocument();
   const deleteButton = within(details).getByRole('button', { name: 'Delete transaction' });
   expect(deleteButton).toHaveAttribute('aria-disabled', 'true');
   expect(deleteButton).toHaveAccessibleDescription('Wallet is deleted.');

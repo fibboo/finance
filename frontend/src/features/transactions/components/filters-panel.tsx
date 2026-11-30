@@ -14,6 +14,7 @@ import styles from './filters-panel.module.css';
 import { ItemFilter } from './item-filter';
 import { PeriodFilter } from './period-filter';
 import { SortFilter } from './sort-filter';
+import { TransactionTextParts } from './transaction-text-parts';
 import { TypeFilter } from './type-filter';
 import type { PendingFilter } from './pending-filter';
 
@@ -173,7 +174,14 @@ export function FiltersPanel({
                 >
                   <span>{title}</span>
                   <span className={styles['choice']}>
-                    {readItemFilterLabel({ itemIds: filters[name], items: items[name] }) ?? 'Any'} ›
+                    <TransactionTextParts
+                      text={
+                        readItemFilterLabel({ itemIds: filters[name], items: items[name] }) ?? [
+                          'Any',
+                        ]
+                      }
+                    />{' '}
+                    ›
                   </span>
                 </button>
               ))}

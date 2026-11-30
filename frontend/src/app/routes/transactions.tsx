@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from '@tanstack/react-query';
+import { queryOptions, useQueries, useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
@@ -18,6 +18,7 @@ import { writeSelectedTransaction } from '@/features/transactions/api/selected-t
 import {
   readAppliedFilterCount,
   hasAccountIdParams,
+  readAccountIdParams,
   hasNarrowingFilters,
   isSortedByDate,
   readTransactionFilterQuery,
@@ -42,13 +43,15 @@ import { useDateJump } from '@/features/transactions/hooks/use-date-jump';
 import { useTransactionFeed } from '@/features/transactions/hooks/use-transaction-feed';
 import { TYPED_SEARCH_STATE, useSearchField } from '@/hooks/use-search-field';
 import { useToday } from '@/hooks/use-today';
-import { MONEY_ACCOUNT_KINDS } from '@/lib/account-kinds';
+import { isMoneyAccountKind, MONEY_ACCOUNT_KINDS } from '@/lib/account-kinds';
+import { ApiError, NOT_FOUND_STATUS } from '@/lib/api-error';
 import type { components } from '@/lib/api-schema';
 import { readMinorUnits } from '@/lib/format-money';
 import { isThrownWithoutData } from '@/lib/query-meta';
 
 import styles from './transactions.module.css';
 
+type Account = components['schemas']['Account'];
 type AccountKind = components['schemas']['AccountKind'];
 
 export const handle = { fullMenuMinWidth: TRANSACTION_FULL_MENU_MIN_WIDTH };
@@ -71,6 +74,27 @@ function readAccountsQuery(kinds: readonly AccountKind[]) {
   return accountsQuery;
 }
 
+function readUnlistedAccountIds({
+  accountIds,
+  listedAccounts,
+}: Readonly<{
+  accountIds: readonly string[];
+  listedAccounts: readonly Readonly<Account>[] | undefined;
+}>): string[] {
+  const unlistedAccountIds =
+    listedAccounts === undefined
+      ? []
+      : [...new Set(accountIds)].filter(
+          (accountId) => !listedAccounts.some((account) => account.id === accountId),
+        );
+  return unlistedAccountIds;
+}
+
+function isThrownUnlessNotFound(error: unknown): boolean {
+  const isThrown = !(error instanceof ApiError && error.status === NOT_FOUND_STATUS);
+  return isThrown;
+}
+
 function readJumpDate({
   date,
   filters,
@@ -84,6 +108,7 @@ export function Component() {
   const filtersPanelRef = useRef<FiltersPanelHandle>(null);
   const [filterResetVersion, setFilterResetVersion] = useState(0);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+  const [keptAccountIds, setKeptAccountIds] = useState<readonly string[]>([]);
   const baseCurrency = useBaseCurrency();
   const currencyMinorUnitsLoad = useCurrencyMinorUnits();
   const currencyMinorUnits =
@@ -122,13 +147,41 @@ export function Component() {
     ...locationQueries.list({ size: LOCATION_PAGE_SIZE, order: 'recent_use' }),
     throwOnError: isThrownWithoutData,
   });
+  const chosenAccountIds = readAccountIdParams(searchParams);
+  const unlistedAccountQueries = useQueries({
+    queries: readUnlistedAccountIds({
+      accountIds: [...chosenAccountIds, ...keptAccountIds],
+      listedAccounts:
+        moneyAccounts === undefined || categories === undefined || incomeSources === undefined
+          ? undefined
+          : [...moneyAccounts.items, ...categories.items, ...incomeSources.items],
+    }).map((accountId) => ({
+      ...accountQueries.detail(accountId),
+      throwOnError: isThrownUnlessNotFound,
+    })),
+  });
+  const unlistedAccounts = unlistedAccountQueries.flatMap((query) =>
+    query.data === undefined ? [] : [query.data],
+  );
   const accounts =
-    moneyAccounts === undefined || categories === undefined || incomeSources === undefined
+    moneyAccounts === undefined ||
+    categories === undefined ||
+    incomeSources === undefined ||
+    unlistedAccountQueries.some((query) => query.isPending)
       ? undefined
       : {
-          account_ids: moneyAccounts.items,
-          category_ids: categories.items,
-          income_source_ids: incomeSources.items,
+          account_ids: [
+            ...moneyAccounts.items,
+            ...unlistedAccounts.filter((account) => isMoneyAccountKind(account.kind)),
+          ],
+          category_ids: [
+            ...categories.items,
+            ...unlistedAccounts.filter((account) => account.kind === 'EXPENSE'),
+          ],
+          income_source_ids: [
+            ...incomeSources.items,
+            ...unlistedAccounts.filter((account) => account.kind === 'INCOME'),
+          ],
         };
   const filters =
     dictionaries === undefined ||
@@ -167,7 +220,12 @@ export function Component() {
           transactionOrders: dictionaries.transaction_orders,
           items: filterItems,
         })
-      : '';
+      : [];
+
+  function changeFiltersOpen(isOpen: boolean) {
+    setIsFiltersOpen(isOpen);
+    setKeptAccountIds(isOpen ? chosenAccountIds : []);
+  }
 
   function resetFilters() {
     setFilterResetVersion((version) => version + 1);
@@ -220,7 +278,7 @@ export function Component() {
               filters === undefined ||
               filterItems === undefined
             }
-            onOpenChange={setIsFiltersOpen}
+            onOpenChange={changeFiltersOpen}
             onBeforeClose={() => {
               filtersPanelRef.current?.applyPendingChanges();
             }}
@@ -260,11 +318,11 @@ export function Component() {
     >
       <div className={styles['transactions']}>
         <div className={styles['feed']}>
-          {filterSummary !== '' && (
+          {filterSummary.length > 0 && (
             <FilterSummary
               summary={filterSummary}
               onOpen={() => {
-                setIsFiltersOpen(true);
+                changeFiltersOpen(true);
               }}
               onReset={resetFilters}
             />

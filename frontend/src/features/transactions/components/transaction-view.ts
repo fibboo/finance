@@ -14,7 +14,9 @@ type Account = components['schemas']['Account'];
 type Posting = components['schemas']['Posting'];
 type DictionaryItem = components['schemas']['DictionaryItem'];
 
-export type TransactionText = readonly (string | Readonly<Account>)[];
+export type TransactionText = readonly (
+  string | Readonly<Pick<Account, 'id' | 'name' | 'status'>>
+)[];
 
 type CurrencyAmount = Readonly<{ amount: number; currency: string }>;
 
@@ -62,7 +64,7 @@ export function formatAccountList(accountNames: readonly string[]): string {
   return accountList;
 }
 
-export function isDeletedAccount(account: Readonly<Account>): boolean {
+export function isDeletedAccount(account: Readonly<Pick<Account, 'status'>>): boolean {
   const isDeleted = account.status === 'DELETED';
   return isDeleted;
 }
@@ -79,6 +81,19 @@ export function readDeletedMoneyAccountNames(transaction: Readonly<Transaction>)
 export function readPlainText(text: TransactionText): string {
   const plainText = text.map((part) => (typeof part === 'string' ? part : part.name)).join('');
   return plainText;
+}
+
+export function readSpokenText(text: TransactionText): string {
+  const spokenText = text
+    .map((part) =>
+      typeof part === 'string'
+        ? part
+        : isDeletedAccount(part)
+          ? `${part.name}, deleted`
+          : part.name,
+    )
+    .join('');
+  return spokenText;
 }
 
 function readOptionalAmount(amount: string | null | undefined): number | null {
