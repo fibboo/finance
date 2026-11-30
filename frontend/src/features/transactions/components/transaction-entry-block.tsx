@@ -56,18 +56,19 @@ type EntryNameProps = Readonly<{
 }>;
 
 function EntryName({ account, readAccountLink }: EntryNameProps) {
-  if (isDeletedAccount(account)) {
-    return <DeletedAccountName name={account.name} />;
-  }
-
+  const name = isDeletedAccount(account) ? (
+    <DeletedAccountName name={account.name} />
+  ) : (
+    account.name
+  );
   const accountLink = readAccountLink(account);
   if (accountLink === undefined) {
-    return account.name;
+    return name;
   }
 
   return (
     <Link to={accountLink} preventScrollReset className={styles['entryLink']}>
-      {account.name}
+      {name}
     </Link>
   );
 }

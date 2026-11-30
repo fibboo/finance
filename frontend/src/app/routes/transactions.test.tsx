@@ -2075,7 +2075,7 @@ test('marks the deleted account in the title and blocks Delete with its name', a
       name: 'Transfer Wallet, deleted → Savings',
     }),
   ).toBeInTheDocument();
-  expect(within(details).queryByRole('link', { name: /Wallet/ })).not.toBeInTheDocument();
+  expect(within(details).getByRole('link', { name: 'Wallet, deleted' })).toBeInTheDocument();
   const deleteButton = within(details).getByRole('button', { name: 'Delete transaction' });
   expect(deleteButton).toHaveAttribute('aria-disabled', 'true');
   expect(deleteButton).toHaveAccessibleDescription('Wallet is deleted.');
