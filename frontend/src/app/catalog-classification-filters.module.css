@@ -114,8 +114,8 @@
 }
 
 .purposeOption:has(:focus-visible) {
-  outline: var(--size-focus) solid var(--color-ink);
-  outline-offset: var(--size-focus);
+  outline: var(--size-focus) solid currentColor;
+  outline-offset: calc(var(--size-focus) * -1);
 }
 
 .purposeOption:hover {
