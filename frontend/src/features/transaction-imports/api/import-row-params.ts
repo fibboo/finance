@@ -6,7 +6,7 @@ const PAGE_PARAM = 'page';
 const ERRORS_PARAM = 'errors';
 
 const importIdSchema = z.uuid();
-const stepSchema = z.enum(['match', 'preview']);
+const stepSchema = z.enum(['file', 'match', 'preview']);
 const pageSchema = z
   .string()
   .regex(/^[1-9]\d*$/)
@@ -14,7 +14,7 @@ const pageSchema = z
   .pipe(z.int().positive());
 const errorsSchema = z.enum(['true', 'false']).transform((value) => value === 'true');
 
-export type ImportStep = 'file' | z.infer<typeof stepSchema>;
+export type ImportStep = z.infer<typeof stepSchema>;
 
 export function readImportId(searchParams: URLSearchParams): string | undefined {
   const owner = importIdSchema.safeParse(searchParams.get(IMPORT_PARAM));
@@ -38,9 +38,10 @@ function writeImportOwner({
 export function readImportStep({
   searchParams,
   importId,
-}: Readonly<{ searchParams: URLSearchParams; importId: string }>): ImportStep {
+}: Readonly<{ searchParams: URLSearchParams; importId: string }>): ImportStep | undefined {
   const step = stepSchema.safeParse(searchParams.get(STEP_PARAM));
-  const currentStep = readImportId(searchParams) === importId && step.success ? step.data : 'file';
+  const currentStep =
+    readImportId(searchParams) === importId && step.success ? step.data : undefined;
   return currentStep;
 }
 
@@ -54,11 +55,7 @@ export function writeImportStep({
   step: ImportStep;
 }>): URLSearchParams {
   const next = writeImportOwner({ searchParams, importId });
-  if (step === 'file') {
-    next.delete(STEP_PARAM);
-  } else {
-    next.set(STEP_PARAM, step);
-  }
+  next.set(STEP_PARAM, step);
   return next;
 }
 
