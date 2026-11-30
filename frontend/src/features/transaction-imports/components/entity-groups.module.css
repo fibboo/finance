@@ -89,6 +89,12 @@
   min-width: 0;
   overflow: hidden;
 }
+.highlightedNote {
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-badge);
+  background: var(--color-income-cost-row);
+  color: var(--color-income-cost-icon);
+}
 .decisionNote {
   color: var(--color-muted);
   font-size: var(--font-size-sm);

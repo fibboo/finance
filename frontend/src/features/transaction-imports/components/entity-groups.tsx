@@ -25,6 +25,8 @@ export type ImportMatchChoices = Readonly<{
   purposes: readonly DictionaryItem[];
 }>;
 
+type DecisionNote = Readonly<{ note: string; highlightedNote: string | undefined }>;
+
 function readDecisionNote({
   group,
   decision,
@@ -35,10 +37,14 @@ function readDecisionNote({
   decision: Decision;
   choices: ImportMatchChoices;
   classifications: readonly Classification[];
-}>): string {
+}>): DecisionNote {
   const creation = decision.new_entity;
   if (decision.action !== 'CREATE' || creation === undefined || creation === null) {
-    const existingNote = choices.options.find(({ id }) => id === decision.entity_id)?.note ?? '';
+    const existing = choices.options.find(({ id }) => id === decision.entity_id);
+    const existingNote = {
+      note: existing?.note ?? '',
+      highlightedNote: existing?.highlightedNote,
+    };
     return existingNote;
   }
 
@@ -46,13 +52,17 @@ function readDecisionNote({
     creation.classification_id == null ? is_default : id === creation.classification_id,
   )?.name;
   const purpose = choices.purposes.find(({ key }) => key === creation.category_purpose)?.label;
+  const isIncomeCost = group.kind === 'CATEGORY' && creation.category_purpose === 'INCOME_COST';
   const details = [
     group.kind === 'MONEY_ACCOUNT' ? group.currency : null,
     group.kind === 'MONEY_ACCOUNT' || group.kind === 'CATEGORY' ? typeName : null,
-    group.kind === 'CATEGORY' ? purpose : null,
+    group.kind === 'CATEGORY' && !isIncomeCost ? purpose : null,
   ];
-  const note = details.filter((detail) => detail != null).join(' · ');
-  return note;
+  const creationNote = {
+    note: details.filter((detail) => detail != null).join(' · '),
+    highlightedNote: isIncomeCost ? purpose : undefined,
+  };
+  return creationNote;
 }
 
 type EntityGroupsProps = Readonly<{
@@ -114,7 +124,7 @@ export function EntityGroups({
                       'No location');
                 const decisionNote =
                   firstDecision === undefined || group.decisions.length > 1
-                    ? ''
+                    ? { note: '', highlightedNote: undefined }
                     : readDecisionNote({
                         group,
                         decision: firstDecision,
@@ -166,8 +176,19 @@ export function EntityGroups({
                           </span>
                           <span className={styles['decisionText']}>
                             <span className={styles['decisionName']}>{decisionName}</span>
-                            {decisionNote !== '' && (
-                              <span className={styles['decisionNote']}>{decisionNote}</span>
+                            {(decisionNote.note !== '' ||
+                              decisionNote.highlightedNote !== undefined) && (
+                              <span className={styles['decisionNote']}>
+                                {decisionNote.note}
+                                {decisionNote.note !== '' &&
+                                  decisionNote.highlightedNote !== undefined &&
+                                  ' · '}
+                                {decisionNote.highlightedNote !== undefined && (
+                                  <span className={styles['highlightedNote']}>
+                                    {decisionNote.highlightedNote}
+                                  </span>
+                                )}
+                              </span>
                             )}
                           </span>
                         </span>
