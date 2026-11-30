@@ -1,3 +1,5 @@
+@import '@/styles/media.css';
+
 .title {
   margin: 0;
   font-size: var(--font-size-lg);
@@ -64,4 +66,17 @@
   font-weight: var(--font-weight-medium);
   color: var(--color-accent);
   background: var(--color-selected);
+}
+
+@media (--desktop) {
+  .scroll {
+    overflow-x: visible;
+  }
+
+  .table thead th {
+    z-index: 1;
+    background: var(--color-panel);
+    position: sticky;
+    top: calc(var(--size-import-progress) + var(--size-import-block-head));
+  }
 }

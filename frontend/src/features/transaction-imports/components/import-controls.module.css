@@ -84,3 +84,28 @@
   outline: var(--size-focus) solid var(--color-accent);
   outline-offset: var(--space-0-5);
 }
+
+.stickyHead.stickyHead {
+  z-index: 1;
+  margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) 0;
+  padding: var(--space-4) var(--space-4) var(--space-2);
+  position: sticky;
+  top: var(--size-import-progress);
+}
+
+.stickyHead.stickyHead::before,
+.stickyHead.stickyHead::after {
+  z-index: -1;
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.stickyHead.stickyHead::before {
+  background: var(--color-ground);
+}
+
+.stickyHead.stickyHead::after {
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  background: var(--color-panel);
+}
