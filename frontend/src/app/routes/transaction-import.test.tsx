@@ -17,6 +17,7 @@ const firstImport = {
   file_format: 'CSV',
   row_count: 3,
   error_row_count: 2,
+  file_error_row_count: 2,
   entities: [],
   duplicate_row_count: 0,
   undecided_duplicate_count: 0,

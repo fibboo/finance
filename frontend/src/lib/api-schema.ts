@@ -1555,6 +1555,8 @@ export interface components {
             row_count: number;
             /** Error Row Count */
             error_row_count: number;
+            /** File Error Row Count */
+            file_error_row_count: number;
             /** Entities */
             entities: components["schemas"]["ImportEntityGroup"][];
             /** Duplicate Row Count */

@@ -151,6 +151,23 @@ async def test_upload_validates_rows_and_preserves_entered_names(db, db_transact
     assert same_currency.errors == []
 
 
+async def test_upload_counts_the_rows_with_file_errors_apart_from_matching_errors(db, db_transaction, import_user_id):
+    # arrange
+    content = (
+        ",".join(IMPORT_COLUMN_HEADERS.values()) + "\n"
+        "Transfer,2025-03-01,Card,Card,25.00,EUR,,EUR,,,,,\n"
+        "Expense,2025-02-30,Unknown card,Unknown category,12.00,EUR,,,,,Unknown place,,\n"
+    ).encode()
+    file = UploadFile(file=BytesIO(content), filename="bank.csv")
+
+    # act
+    result = await upload(db=db_transaction, user_id=import_user_id, file=file)
+    await db_transaction.commit()
+
+    # assert
+    assert (result.error_row_count, result.file_error_row_count) == (2, 1)
+
+
 async def test_upload_checks_amount_precision_by_row_currency(db, db_transaction, import_user_id):
     # arrange
     # the user's base currency is USD; JPY has no decimals, EUR two and KWD three, and each amount sits just inside
