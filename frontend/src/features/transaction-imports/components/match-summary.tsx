@@ -65,7 +65,7 @@ export function MatchSummary({
             <button
               type="button"
               className={styles['link']}
-              disabled={isSaving}
+              disabled={isSaving || isPreviewPending}
               onClick={onShowErrorRows}
             >
               {errorRows} {errorRows === 1 ? 'row' : 'rows'} with errors, such as a transfer whose

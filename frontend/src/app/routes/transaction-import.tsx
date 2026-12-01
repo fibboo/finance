@@ -159,6 +159,7 @@ export function Component() {
             >
               {importStep !== 'done' &&
               importStep !== step &&
+              !preview.isPending &&
               transactionImport != null &&
               readIsStepAvailable({ transactionImport, step: importStep }) ? (
                 <Link

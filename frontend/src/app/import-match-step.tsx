@@ -81,7 +81,10 @@ export function ImportMatchStep({
   const commit = useMutation(transactionImportMutations.decisions(id));
   const isCommitPending = useRef(false);
   const isSaving =
-    commit.isPending || duplicates === undefined || transactionImport.status !== 'REVIEW';
+    commit.isPending ||
+    isPreviewPending ||
+    duplicates === undefined ||
+    transactionImport.status !== 'REVIEW';
   const rejectedFields =
     commit.error instanceof ApiError
       ? commit.error.fieldErrors.map(({ message }) => message).join(' ')

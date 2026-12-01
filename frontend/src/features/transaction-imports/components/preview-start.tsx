@@ -26,7 +26,12 @@ export function PreviewStart({ isReady, isPending, onPreview, onBack }: PreviewS
         >
           Preview
         </button>
-        <button type="button" className={controls['secondaryButton']} onClick={onBack}>
+        <button
+          type="button"
+          className={controls['secondaryButton']}
+          disabled={isPending}
+          onClick={onBack}
+        >
           Back to matching
         </button>
       </div>
