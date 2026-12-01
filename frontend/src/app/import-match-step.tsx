@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { LoadError } from '@/components/load-error/load-error';
 import { classificationQueries } from '@/features/accounts/api/classification-queries';
 import { ClassificationChoice } from '@/features/accounts/components/classification-choice';
 import {
+  DUPLICATES_ELEMENT_ID,
   readDuplicateDecision,
+  readGroupElementId,
   readGroupKey,
   type DuplicateDecision,
   type EntityDecision,
@@ -55,6 +58,7 @@ type ImportMatchStepProps = Readonly<{
   dictionaries: components['schemas']['AccountingDictionaries'];
   onBack: () => void;
   onPreview: () => void;
+  onShowErrorRows: () => void;
 }>;
 
 export function ImportMatchStep({
@@ -62,7 +66,9 @@ export function ImportMatchStep({
   dictionaries,
   onBack,
   onPreview,
+  onShowErrorRows,
 }: ImportMatchStepProps) {
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const { id, entities, duplicate_row_count } = transactionImport;
   const { choices, accounts, locations } = useImportMatchChoices(dictionaries);
   const duplicatesQuery = useQuery({
@@ -79,6 +85,9 @@ export function ImportMatchStep({
       ? commit.error.fieldErrors.map(({ message }) => message).join(' ')
       : '';
   const catalogsLoaded = accounts.data !== undefined && locations.data !== undefined;
+  const firstGroupToDecide = choices.kinds
+    .flatMap(({ key }) => entities.filter((entity) => entity.kind === key))
+    .find(({ issue }) => issue !== null);
   const catalogsFailed =
     (accounts.isError && accounts.data === undefined) ||
     (locations.isError && locations.data === undefined);
@@ -91,6 +100,21 @@ export function ImportMatchStep({
         isCommitPending.current = false;
       },
     });
+  }
+
+  function showFirstNameToDecide(group: ImportGroup) {
+    flushSync(() => {
+      setOpenGroup(readGroupKey(group));
+    });
+    const element = document.getElementById(readGroupElementId(group));
+    element?.scrollIntoView({ behavior: 'smooth' });
+    element?.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  function showDuplicates() {
+    const element = document.getElementById(DUPLICATES_ELEMENT_ID);
+    element?.scrollIntoView({ behavior: 'smooth' });
+    element?.querySelector('h2')?.focus({ preventScroll: true });
   }
 
   function saveEntity({
@@ -145,6 +169,17 @@ export function ImportMatchStep({
           isSaving={commit.isPending}
           onBack={onBack}
           onPreview={onPreview}
+          onShowNames={
+            catalogsLoaded && firstGroupToDecide !== undefined
+              ? () => {
+                  showFirstNameToDecide(firstGroupToDecide);
+                }
+              : undefined
+          }
+          onShowDuplicates={
+            duplicates !== undefined && duplicates.length > 0 ? showDuplicates : undefined
+          }
+          onShowErrorRows={onShowErrorRows}
         />
         {rejectedFields !== '' && (
           <p role="alert" className={styles['saveError']}>
@@ -174,6 +209,8 @@ export function ImportMatchStep({
             choices={choices}
             isSaving={isSaving}
             renderTypeChoice={(choice) => <ImportTypePicker {...choice} />}
+            openGroup={openGroup}
+            onOpenGroup={setOpenGroup}
             onSave={saveEntity}
           />
         )}
