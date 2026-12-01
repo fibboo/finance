@@ -2,6 +2,7 @@ import { matchPath } from 'react-router';
 
 import { TRANSACTIONS_ICON_PATH } from '@/components/action-button/action-icons';
 import { LOCATION_ICON_PATH } from '@/components/location-icon';
+import { IMPORT_ICON_PATH } from '@/features/transaction-imports/components/import-icon';
 
 import { CATEGORY_ICON_PATH } from './category-icon';
 import { INCOME_SOURCE_ICON_PATH } from './income-source-icon';
@@ -29,6 +30,11 @@ export const MORE_SECTIONS = [
     name: 'Income sources',
     path: '/income-sources',
     iconPath: INCOME_SOURCE_ICON_PATH,
+  },
+  {
+    name: 'Import',
+    path: '/import',
+    iconPath: IMPORT_ICON_PATH,
   },
 ] as const satisfies readonly Section[];
 
