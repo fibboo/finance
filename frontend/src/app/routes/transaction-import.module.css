@@ -1,0 +1,142 @@
+@import '@/styles/media.css';
+
+.split {
+  isolation: isolate;
+  gap: var(--space-3);
+  flex-direction: column;
+  display: flex;
+}
+.side,
+.main {
+  gap: var(--space-3);
+  flex-direction: column;
+  min-width: 0;
+  display: flex;
+}
+@media (--desktop) {
+  .split {
+    align-items: flex-start;
+    gap: var(--space-4);
+    flex-direction: row;
+  }
+  .split .side {
+    flex: 0 0 var(--size-import-sidebar);
+    position: sticky;
+    top: var(--size-import-progress);
+  }
+  .split .main {
+    flex: auto;
+  }
+}
+.back {
+  min-height: var(--size-touch);
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border-radius: var(--radius-full);
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--font-size-base);
+  text-decoration: none;
+  display: inline-flex;
+}
+.back:hover {
+  color: var(--color-ink);
+}
+.progress {
+  z-index: 1;
+  min-height: var(--size-import-progress);
+  padding: var(--space-2) 0 var(--space-3);
+  gap: var(--space-2);
+  background: var(--color-ground);
+  flex-direction: column;
+  flex: none;
+  display: flex;
+  position: sticky;
+  top: 0;
+}
+.progressTrack {
+  height: var(--size-line);
+  border-radius: var(--radius-full);
+  background: var(--color-track);
+  overflow: hidden;
+}
+.progressSteps {
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+}
+.progressTrack::before {
+  content: '';
+  display: block;
+  width: 25%;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+}
+.progressSteps li {
+  min-height: var(--size-touch);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+.stepLink {
+  min-width: var(--size-touch);
+  min-height: var(--size-touch);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: var(--underline-offset-link);
+}
+.stepLink:hover {
+  color: var(--color-ink);
+  text-decoration-color: currentColor;
+}
+.stepLink:focus-visible {
+  outline: var(--size-focus) solid var(--color-accent);
+  outline-offset: var(--space-0-5);
+  border-radius: var(--radius-badge);
+}
+.progressSteps li[aria-current='step'] {
+  color: var(--color-ink);
+  font-weight: var(--font-weight-semibold);
+}
+.progressSteps svg {
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+}
+
+.progress[data-step='match'] .progressTrack::before {
+  width: 50%;
+}
+
+.progress[data-step='preview'] .progressTrack::before {
+  width: 75%;
+}
+
+.progress[data-step='done'] .progressTrack::before {
+  width: 100%;
+}
+
+.progressSteps li[data-complete='true'] {
+  color: var(--color-accent);
+}
+
+.saveError {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-note);
+}
+
+.split :is(a, button, input, select, textarea, [tabindex]) {
+  scroll-margin-top: calc(
+    var(--size-import-progress) + var(--size-import-block-head) + var(--space-2)
+  );
+}

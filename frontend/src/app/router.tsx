@@ -1,5 +1,6 @@
 import { createBrowserRouter, type RouteObject } from 'react-router';
 
+import { redirectToImport } from '@/app/import-redirect';
 import { RootErrorBoundary } from '@/app/root-error-boundary';
 import { BootScreen } from '@/components/boot-screen/boot-screen';
 import { restoreSession } from '@/features/auth/api/session';
@@ -56,6 +57,13 @@ function importIncomeSourcesRoute() {
   });
 }
 
+function importTransactionImportRoute() {
+  return loadSectionRoute({
+    pathname: '/import',
+    importRoute: () => import('@/app/routes/transaction-import'),
+  });
+}
+
 function preloadSectionRoutes() {
   void Promise.allSettled([
     importHomeRoute(),
@@ -64,6 +72,7 @@ function preloadSectionRoutes() {
     importCategoriesRoute(),
     importLocationsRoute(),
     importIncomeSourcesRoute(),
+    importTransactionImportRoute(),
   ]);
 }
 
@@ -124,6 +133,16 @@ const routes: RouteObject[] = [
                     path: 'transactions',
                     ErrorBoundary: RootErrorBoundary,
                     lazy: importTransactionsRoute,
+                  },
+                  {
+                    path: 'transactions/import',
+                    ErrorBoundary: RootErrorBoundary,
+                    loader: redirectToImport,
+                  },
+                  {
+                    path: 'import',
+                    ErrorBoundary: RootErrorBoundary,
+                    lazy: importTransactionImportRoute,
                   },
                   {
                     path: 'accounts',

@@ -3,6 +3,7 @@ import { queryOptions } from '@tanstack/react-query';
 import { apiClient, readData } from '@/lib/api-client';
 import type { components, operations } from '@/lib/api-schema';
 import { NOT_FOUND_EXPECTED_META } from '@/lib/query-meta';
+import { readAllPages } from '@/lib/read-all-pages';
 
 type Account = components['schemas']['Account'];
 type AccountPage = components['schemas']['Page_Account_'];
@@ -36,6 +37,13 @@ export const accountQueries = {
     return queryOptions({
       queryKey: [...ACCOUNTS_KEY, 'list', query],
       queryFn: () => fetchAccounts(query),
+    });
+  },
+  allPages(query: Readonly<Omit<AccountListQuery, 'page' | 'size'>>) {
+    return queryOptions({
+      queryKey: [...ACCOUNTS_KEY, 'all-pages', query],
+      queryFn: () =>
+        readAllPages((page) => fetchAccounts({ ...query, page, size: ACCOUNT_PAGE_SIZE })),
     });
   },
   detail(accountId: string) {

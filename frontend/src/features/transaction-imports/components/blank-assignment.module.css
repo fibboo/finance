@@ -1,0 +1,74 @@
+@import '@/styles/media.css';
+
+.blank,
+.blankBar,
+.blankRows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.blankRows {
+  gap: var(--space-0-5);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--font-size-md);
+  color: var(--color-muted);
+}
+
+.field select {
+  min-height: var(--size-touch);
+  padding: 0 var(--space-3);
+  background: var(--color-panel);
+  color: var(--color-ink);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-control);
+  font: inherit;
+}
+
+.blankRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+  min-height: var(--size-touch);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-panel);
+}
+
+.blankRow input {
+  accent-color: var(--color-accent);
+}
+
+.blankText {
+  flex: auto;
+  min-width: 0;
+}
+
+.blankTitle {
+  display: block;
+}
+
+.blankAmount {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (--desktop) {
+  .blankBar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: end;
+  }
+
+  .field {
+    flex: auto;
+  }
+}

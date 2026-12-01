@@ -133,6 +133,12 @@
   --size-skeleton-balance-lg: 3.125rem;
   --size-account-mark-sm: 1.75rem;
   --size-account-mark-lg: 2.5rem;
+  --size-import-sidebar: 24rem;
+  --size-import-progress: 4.75rem;
+  --size-import-block-head: 3rem;
+  --size-import-upload-card: 22rem;
+  --size-import-progress-text: 28rem;
+  --size-import-drop-zone: 9rem;
   --size-toggle-width: 2.25rem;
   --size-toggle-height: 1.375rem;
   --size-toggle-knob: 1rem;

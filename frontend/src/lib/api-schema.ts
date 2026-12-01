@@ -1096,10 +1096,11 @@ export interface components {
             row_number: number;
             /** Is Kept */
             is_kept: boolean;
-            /** Duplicate Transaction Id */
-            duplicate_transaction_id?: string | null;
-            /** Duplicate Row Number */
-            duplicate_row_number?: number | null;
+            /**
+             * Duplicate Transaction Id
+             * Format: uuid
+             */
+            duplicate_transaction_id: string;
         };
         /**
          * ImportEntityAction
@@ -1555,6 +1556,8 @@ export interface components {
             row_count: number;
             /** Error Row Count */
             error_row_count: number;
+            /** File Error Row Count */
+            file_error_row_count: number;
             /** Entities */
             entities: components["schemas"]["ImportEntityGroup"][];
             /** Duplicate Row Count */
@@ -1613,8 +1616,6 @@ export interface components {
             errors: components["schemas"]["ImportRowError"][];
             /** Duplicate Transaction Id */
             duplicate_transaction_id?: string | null;
-            /** Duplicate Row Number */
-            duplicate_row_number?: number | null;
             /** Is Kept */
             is_kept?: boolean | null;
         };

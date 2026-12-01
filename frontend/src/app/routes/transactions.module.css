@@ -26,3 +26,40 @@
     gap: var(--space-4);
   }
 }
+
+.importAction {
+  min-width: var(--size-touch);
+  min-height: var(--size-touch);
+  flex: none;
+  padding: 0 var(--space-2);
+  border: var(--size-focus) solid transparent;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1-5);
+  color: var(--color-ink);
+  background: var(--color-panel);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+}
+
+.importAction:hover {
+  border-color: var(--color-accent);
+}
+
+.importLabel {
+  display: none;
+}
+
+@media (--desktop) {
+  .importLabel {
+    display: inline;
+  }
+
+  .importAction {
+    padding: 0 var(--space-3);
+    background: var(--color-band);
+  }
+}

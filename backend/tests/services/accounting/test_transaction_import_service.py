@@ -151,6 +151,23 @@ async def test_upload_validates_rows_and_preserves_entered_names(db, db_transact
     assert same_currency.errors == []
 
 
+async def test_upload_counts_the_rows_with_file_errors_apart_from_matching_errors(db, db_transaction, import_user_id):
+    # arrange
+    content = (
+        ",".join(IMPORT_COLUMN_HEADERS.values()) + "\n"
+        "Transfer,2025-03-01,Card,Card,25.00,EUR,,EUR,,,,,\n"
+        "Expense,2025-02-30,Unknown card,Unknown category,12.00,EUR,,,,,Unknown place,,\n"
+    ).encode()
+    file = UploadFile(file=BytesIO(content), filename="bank.csv")
+
+    # act
+    result = await upload(db=db_transaction, user_id=import_user_id, file=file)
+    await db_transaction.commit()
+
+    # assert
+    assert (result.error_row_count, result.file_error_row_count) == (2, 1)
+
+
 async def test_upload_checks_amount_precision_by_row_currency(db, db_transaction, import_user_id):
     # arrange
     # the user's base currency is USD; JPY has no decimals, EUR two and KWD three, and each amount sits just inside
@@ -559,17 +576,15 @@ async def test_save_decisions_resolves_rows_recomputes_duplicates_and_clears_pre
         entity_id=first.id,
     )
     entities = [selection]
-    duplicates = []
     if last_account == "second":
         entities.append(selection.model_copy(update={"entity_id": second.id, "row_numbers": [4]}))
-        duplicates.append(ImportDuplicateDecision(row_number=3, is_kept=False, duplicate_row_number=2))
 
     # act
     saved = await save_decisions(
         db=db_transaction,
         user_id=import_user_id,
         import_id=imported.id,
-        request=ImportDecisionsRequest(entities=entities, duplicates=duplicates),
+        request=ImportDecisionsRequest(entities=entities, duplicates=[]),
     )
     await db_transaction.commit()
 
@@ -578,38 +593,60 @@ async def test_save_decisions_resolves_rows_recomputes_duplicates_and_clears_pre
     assert saved.entities[0].decisions == entities
     assert saved.is_ready_for_preview == (expected_error is None)
     assert saved.error_row_count == int(expected_error is not None)
-    assert saved.duplicate_row_count == 1
-    assert saved.undecided_duplicate_count == int(last_account is None)
+    assert (saved.duplicate_row_count, saved.undecided_duplicate_count) == (0, 0)
     await db.refresh(imported)
     assert imported.preview is None
-    assert imported.decisions["duplicates"] == [entry.model_dump(mode="json") for entry in duplicates]
-    stored_duplicate = await transaction_import_row_crud.get(db=db, import_id=imported.id, row_number=3)
-    assert stored_duplicate.duplicate_row_number == 2
-    assert stored_duplicate.is_kept is (False if last_account is not None else None)
+    assert imported.decisions["duplicates"] == []
+    stored_repeat = await transaction_import_row_crud.get(db=db, import_id=imported.id, row_number=3)
+    assert (stored_repeat.duplicate_transaction_id, stored_repeat.is_kept) == (None, None)
     stored_transfer = await transaction_import_row_crud.get(db=db, import_id=imported.id, row_number=4)
     assert [error["code"] for error in stored_transfer.errors] == ([expected_error] if expected_error else [])
 
 
-@pytest.mark.parametrize(("expected_duplicate_row", "is_kept"), [(2, None), (3, False)])
+@pytest.mark.parametrize("is_target", [True, False])
 async def test_save_decisions_applies_a_duplicate_choice_only_to_its_target(
-    db, db_transaction, import_user_id, expected_duplicate_row, is_kept
+    db, db_transaction, import_user_id, is_target
 ):
     # arrange
-    first, second = await account_crud.create_batch(
+    card, equity = await account_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
-            {"user_id": import_user_id, "name": name, "kind": AccountKind.ASSET, "currency": "EUR"}
-            for name in ("First card", "Second card")
+            {"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "EUR"},
+            {"user_id": import_user_id, "name": "Adjustments", "kind": AccountKind.EQUITY},
+        ],
+    )
+    adjustment = await transaction_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "transaction_type": TransactionType.ADJUSTMENT,
+            "transaction_date": date(2025, 3, 1),
+            "base_currency_amount": Decimal(5),
+        },
+    )
+    await posting_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {
+                "transaction_id": adjustment.id,
+                "account_id": account_id,
+                "amount": Decimal(amount),
+                "currency": "EUR",
+                "base_amount": Decimal(amount),
+            }
+            for account_id, amount in ((card.id, -5), (equity.id, 5))
         ],
     )
     selection = ImportEntityDecision(
         kind=ImportEntityKind.MONEY_ACCOUNT,
         name=None,
         currency="EUR",
-        row_numbers=[4],
+        row_numbers=[2],
         action=ImportEntityAction.USE_EXISTING,
-        entity_id=first.id,
+        entity_id=card.id,
     )
     imported = await transaction_import_crud.create(
         db=db,
@@ -621,51 +658,168 @@ async def test_save_decisions_applies_a_duplicate_choice_only_to_its_target(
             "file_format": "CSV",
             "file_hash": "a" * 64,
             "ignored_columns": [],
-            "decisions": {
-                "entities": [selection.model_dump(mode="json")],
-                "duplicates": [{"row_number": 4, "is_kept": False}],
-            },
         },
     )
-    row = {
-        "import_id": imported.id,
-        "transaction_type": TransactionType.ADJUSTMENT,
-        "transaction_date": date(2025, 3, 1),
-        "currency": "EUR",
-        "amount": Decimal(-5),
-        "errors": [],
-    }
-    await transaction_import_row_crud.create_batch(
+    await transaction_import_row_crud.create(
         db=db,
         commit=True,
-        objs_in=[
-            {**row, "row_number": 2, "from_name": first.name},
-            {**row, "row_number": 3, "from_name": second.name},
-            {**row, "row_number": 4, "duplicate_row_number": 2, "is_kept": False},
-        ],
+        obj_in={
+            "import_id": imported.id,
+            "row_number": 2,
+            "transaction_type": TransactionType.ADJUSTMENT,
+            "transaction_date": date(2025, 3, 1),
+            "currency": "EUR",
+            "amount": Decimal(-5),
+            "errors": [],
+        },
     )
-    decision = ImportDuplicateDecision(row_number=4, duplicate_row_number=expected_duplicate_row, is_kept=False)
+    decision = ImportDuplicateDecision(
+        row_number=2, duplicate_transaction_id=adjustment.id if is_target else uuid4(), is_kept=False
+    )
 
     # act
     saved = await save_decisions(
         db=db_transaction,
         user_id=import_user_id,
         import_id=imported.id,
-        request=ImportDecisionsRequest(
-            entities=[selection.model_copy(update={"entity_id": second.id})],
-            duplicates=[decision],
-        ),
+        request=ImportDecisionsRequest(entities=[selection], duplicates=[decision]),
     )
     await db_transaction.commit()
 
     # assert
     assert saved.duplicate_row_count == 1
-    assert saved.undecided_duplicate_count == int(is_kept is None)
-    assert saved.is_ready_for_preview == (is_kept is not None)
-    stored_row = await transaction_import_row_crud.get(db=db, import_id=imported.id, row_number=4)
-    assert (stored_row.duplicate_row_number, stored_row.is_kept) == (3, is_kept)
+    assert saved.undecided_duplicate_count == int(not is_target)
+    stored_row = await transaction_import_row_crud.get(db=db, import_id=imported.id, row_number=2)
+    assert (stored_row.duplicate_transaction_id, stored_row.is_kept) == (adjustment.id, False if is_target else None)
     await db.refresh(imported)
-    assert imported.decisions["duplicates"] == ([] if is_kept is None else [decision.model_dump(mode="json")])
+    assert imported.decisions["duplicates"] == ([decision.model_dump(mode="json")] if is_target else [])
+
+
+@pytest.mark.parametrize(
+    ("amounts", "is_duplicate"),
+    [
+        ("5,EUR,,", True),
+        ("5,USD,,", False),
+        # paid in USD from the file's spending account, bought for the EUR the ledger's category holds
+        ("0.06,USD,5,EUR", True),
+        ("5,EUR,0.06,USD", False),
+    ],
+)
+async def test_upload_matches_expenses_of_a_new_account_by_the_purchase_amount_and_currency(
+    db, db_transaction, import_user_id, amounts, is_duplicate
+):
+    # arrange
+    card, food = await account_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "EUR"},
+            {"user_id": import_user_id, "name": "Food", "kind": AccountKind.EXPENSE},
+        ],
+    )
+    location = await location_crud.create(db=db, commit=True, obj_in={"user_id": import_user_id, "name": "No location"})
+    expense = await transaction_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "transaction_type": TransactionType.EXPENSE,
+            "transaction_date": date(2025, 3, 1),
+            "base_currency_amount": None,
+            "location_id": location.id,
+        },
+    )
+    await posting_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {
+                "transaction_id": expense.id,
+                "account_id": account_id,
+                "amount": Decimal(amount),
+                "currency": "EUR",
+                "base_amount": None,
+            }
+            for account_id, amount in ((card.id, -5), (food.id, 5))
+        ],
+    )
+    # the spending account of the file is not in the ledger, so the import plans to create it
+    content = (
+        ",".join(IMPORT_COLUMN_HEADERS.values()) + "\n"
+        f"Expense,2025-03-01,Spending,Food,{amounts},,,,\n"
+        f"Expense,2025-03-01,Spending,Food,{amounts},,,,\n"
+    ).encode()
+
+    # act
+    imported = await upload(
+        db=db_transaction, user_id=import_user_id, file=UploadFile(file=BytesIO(content), filename="log.csv")
+    )
+    await db_transaction.commit()
+
+    # assert
+    stored = await transaction_import_row_crud.get_rows(db=db, import_id=imported.id)
+    assert [row.duplicate_transaction_id for row in stored] == ([expense.id, None] if is_duplicate else [None, None])
+
+
+@pytest.mark.parametrize("transaction_type", [TransactionType.EXPENSE, TransactionType.INCOME])
+async def test_upload_gives_a_ledger_transaction_to_the_row_of_a_known_account_before_a_new_one(
+    db, db_transaction, import_user_id, transaction_type
+):
+    # arrange
+    card, food, salary = await account_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "USD"},
+            {"user_id": import_user_id, "name": "Food", "kind": AccountKind.EXPENSE},
+            {"user_id": import_user_id, "name": "Salary", "kind": AccountKind.INCOME},
+        ],
+    )
+    location = await location_crud.create(db=db, commit=True, obj_in={"user_id": import_user_id, "name": "No location"})
+    is_expense = transaction_type == TransactionType.EXPENSE
+    transaction = await transaction_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "transaction_type": transaction_type,
+            "transaction_date": date(2025, 3, 1),
+            "base_currency_amount": Decimal(5),
+            "location_id": location.id if is_expense else None,
+            "income_period": None if is_expense else date(2025, 3, 1),
+        },
+    )
+    debit_id, credit_id = (card.id, food.id) if is_expense else (salary.id, card.id)
+    await posting_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {
+                "transaction_id": transaction.id,
+                "account_id": account_id,
+                "amount": Decimal(amount),
+                "currency": "USD",
+                "base_amount": Decimal(amount),
+            }
+            for account_id, amount in ((debit_id, -5), (credit_id, 5))
+        ],
+    )
+    # the new account comes first in the file, the known one second
+    if is_expense:
+        lines = "Expense,2025-03-01,Spending,Food,5,USD,,,,,,\nExpense,2025-03-01,Card,Food,5,USD,,,,,,\n"
+    else:
+        lines = "Income,2025-03-01,Salary,Spending,5,USD,,USD,,2025-03,,\nIncome,2025-03-01,Salary,Card,5,USD,,USD,,2025-03,,\n"
+    content = (",".join(IMPORT_COLUMN_HEADERS.values()) + "\n" + lines).encode()
+
+    # act
+    imported = await upload(
+        db=db_transaction, user_id=import_user_id, file=UploadFile(file=BytesIO(content), filename="log.csv")
+    )
+    await db_transaction.commit()
+
+    # assert
+    stored = await transaction_import_row_crud.get_rows(db=db, import_id=imported.id)
+    assert [row.duplicate_transaction_id for row in stored] == [None, transaction.id]
 
 
 async def test_revised_upload_matches_newest_active_owned_transaction_and_preserves_adjustment_sign(
@@ -909,15 +1063,49 @@ async def test_create_decisions_validate_account_fields_and_can_plan_a_new_entit
 
     # assert
     assert saved.entities[0].decisions == [new_account]
-    assert (saved.duplicate_row_count, saved.undecided_duplicate_count) == (1, 1)
+    assert (saved.duplicate_row_count, saved.undecided_duplicate_count) == (0, 0)
     await db.refresh(imported)
     assert imported.decisions == request.model_dump(mode="json")
     assert await account_crud.get_user_accounts(db=db, user_id=import_user_id) == []
 
 
-@pytest.mark.parametrize(("is_duplicate", "expected_rows"), [(True, [3]), (False, [2, 4])])
-async def test_get_rows_filters_duplicates(db, import_user_id, is_duplicate, expected_rows):
+@pytest.mark.parametrize(("is_duplicate", "expected_rows"), [(True, [2]), (False, [3, 4])])
+async def test_get_rows_filters_duplicates_matching_each_ledger_transaction_once(
+    db, import_user_id, is_duplicate, expected_rows
+):
     # arrange
+    card, equity = await account_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "EUR"},
+            {"user_id": import_user_id, "name": "Adjustments", "kind": AccountKind.EQUITY},
+        ],
+    )
+    adjustment = await transaction_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "transaction_type": TransactionType.ADJUSTMENT,
+            "transaction_date": date(2025, 3, 1),
+            "base_currency_amount": Decimal(5),
+        },
+    )
+    await posting_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {
+                "transaction_id": adjustment.id,
+                "account_id": account_id,
+                "amount": Decimal(amount),
+                "currency": "EUR",
+                "base_amount": Decimal(amount),
+            }
+            for account_id, amount in ((card.id, -5), (equity.id, 5))
+        ],
+    )
     imported = await transaction_import_crud.create(
         db=db,
         commit=True,
@@ -1254,17 +1442,7 @@ async def test_run_preview_stores_the_effect_and_writes_nothing(
             "file_format": "CSV",
             "file_hash": "a" * 64,
             "ignored_columns": [],
-            "decisions": {
-                "entities": [],
-                "duplicates": [
-                    {
-                        "row_number": 5,
-                        "is_kept": False,
-                        "duplicate_transaction_id": None,
-                        "duplicate_row_number": 2,
-                    }
-                ],
-            },
+            "decisions": {"entities": [], "duplicates": []},
         },
     )
     adjustment = {
@@ -1304,7 +1482,6 @@ async def test_run_preview_stores_the_effect_and_writes_nothing(
                 "to_amount": Decimal(18),
                 "to_currency": "EUR",
             },
-            {**adjustment, "row_number": 5},
             {**expense, "row_number": 6, "amount": Decimal(5), "to_amount": Decimal(5), "comment": "x" * 257},
             # 9 of the 18 EUR bought for 20 USD are worth 10 USD, not the 99 the file says
             {
@@ -1339,7 +1516,7 @@ async def test_run_preview_stores_the_effect_and_writes_nothing(
         preview.error_row_count,
         preview.created_entity_count,
         preview.import_errors,
-    ) == (3, 1, 2, 3, [])
+    ) == (3, 0, 2, 3, [])
     assert [
         (
             balance.account_id,

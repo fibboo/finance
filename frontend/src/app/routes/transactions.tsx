@@ -1,6 +1,6 @@
 import { queryOptions, useQueries, useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import { DetailsColumn, TRANSACTION_FULL_MENU_MIN_WIDTH } from '@/app/details-column';
 import { writeSelectedEntry } from '@/app/selected-entry';
@@ -14,6 +14,7 @@ import { SearchField } from '@/components/search-field/search-field';
 import { ACCOUNT_PAGE_SIZE, accountQueries } from '@/features/accounts/api/account-queries';
 import { dictionaryQueries } from '@/features/dictionaries/api/dictionary-queries';
 import { LOCATION_PAGE_SIZE, locationQueries } from '@/features/locations/api/location-queries';
+import { ImportIcon } from '@/features/transaction-imports/components/import-icon';
 import { writeSelectedTransaction } from '@/features/transactions/api/selected-transaction';
 import {
   readAppliedFilterCount,
@@ -312,6 +313,10 @@ export function Component() {
               )
             }
           </FilterPanel>
+          <Link to="/import" className={styles['importAction']} aria-label="Import">
+            <ImportIcon icon="import" />
+            <span className={styles['importLabel']}>Import</span>
+          </Link>
           <NewButton entityName="transaction" isDisabled={false} onClick={openNewTransaction} />
         </>
       }

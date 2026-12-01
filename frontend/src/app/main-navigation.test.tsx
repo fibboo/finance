@@ -71,6 +71,7 @@ test('links Categories to its section', () => {
 test.each([
   { name: 'Locations', path: '/locations' },
   { name: 'Income sources', path: '/income-sources' },
+  { name: 'Import', path: '/import' },
 ])('links $name of More to its section and marks it current there', ({ name, path }) => {
   // act
   render(
@@ -116,7 +117,7 @@ test.each(['/accounts', '/income-sources'])(
   },
 );
 
-test.each(['/locations', '/income-sources'])('marks More as current on %s', (path) => {
+test.each(['/locations', '/income-sources', '/import'])('marks More as current on %s', (path) => {
   // act
   render(
     <MainNavigation
