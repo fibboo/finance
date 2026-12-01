@@ -1,0 +1,28 @@
+.counts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.counts li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-md);
+  color: var(--color-muted);
+}
+
+.counts svg {
+  color: var(--color-accent);
+}
+
+.counts [data-unresolved='true'] {
+  color: var(--color-ink);
+}
+
+.counts [data-unresolved='true'] svg {
+  color: var(--color-warning);
+}

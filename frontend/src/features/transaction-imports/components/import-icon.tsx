@@ -1,6 +1,7 @@
 import styles from './import-controls.module.css';
 
 const paths = {
+  check: 'M5 12l4 4L19 6',
   back: 'M15 6l-6 6 6 6',
   next: 'M9 6l6 6-6 6',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',

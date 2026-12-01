@@ -4,6 +4,7 @@ import { apiClient, readData } from '@/lib/api-client';
 import type { components } from '@/lib/api-schema';
 import { INLINE_MUTATION_ERROR_META } from '@/lib/query-meta';
 
+import type { ImportDecisions } from './import-decisions';
 import { saveFile } from './save-file';
 import { transactionImportQueries } from './transaction-import-queries';
 
@@ -64,6 +65,27 @@ export const transactionImportMutations = {
         });
       },
       onSuccess: () => refreshCurrentImport({ queryClient, transactionImport: null }),
+    });
+  },
+  decisions(importId: string) {
+    return mutationOptions({
+      scope: { id: importId },
+      async mutationFn(body: ImportDecisions) {
+        const result = readData(
+          await apiClient.PUT('/accounting/transaction-imports/{import_id}/decisions', {
+            params: { path: { import_id: importId } },
+            body,
+          }),
+        );
+        return result;
+      },
+      async onSuccess(transactionImport, _body, _result, { client }) {
+        const rows = transactionImportQueries.rowLists(importId);
+        await Promise.all([
+          refreshCurrentImport({ queryClient: client, transactionImport }),
+          client.invalidateQueries(rows),
+        ]);
+      },
     });
   },
   report() {
