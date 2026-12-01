@@ -1482,7 +1482,7 @@ async def test_run_preview_stores_the_effect_and_writes_nothing(
                 "to_amount": Decimal(18),
                 "to_currency": "EUR",
             },
-            {**expense, "row_number": 6, "amount": Decimal(5), "to_amount": Decimal(5), "comment": "ok"},
+            {**expense, "row_number": 6, "amount": Decimal(5), "to_amount": Decimal(5), "comment": "x" * 257},
             # 9 of the 18 EUR bought for 20 USD are worth 10 USD, not the 99 the file says
             {
                 **transfer,

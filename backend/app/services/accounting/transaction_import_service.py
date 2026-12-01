@@ -12,7 +12,7 @@ from uuid import UUID
 from fastapi import UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi_pagination import Page
-from pydantic import ValidationError
+from pydantic import StringConstraints, ValidationError
 from sqlalchemy import Row
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
@@ -65,7 +65,7 @@ from app.schemas.accounting.transaction_import import (
     TransactionImportRowsRequest,
     TransactionImportStatus,
 )
-from app.schemas.base import AMOUNT_MAX_DIGITS, CurrencyCode
+from app.schemas.base import AMOUNT_MAX_DIGITS, CurrencyCode, TransactionComment
 from app.schemas.error_response import ErrorCodeType
 from app.services.accounting import (
     account_service,
@@ -599,11 +599,13 @@ async def _write_import(
                 row=row, entity_ids=entity_ids, base_currency=base_currency.code
             )
         except ValidationError:
+            comment_limits: StringConstraints = TransactionComment.__metadata__[0]
+            header: str = IMPORT_COLUMN_HEADERS[ImportColumn.COMMENT]
             row_errors[row.row_number] = [
                 ImportRowError(
                     column=ImportColumn.COMMENT,
                     code=ImportRowErrorCode.INVALID_COMMENT,
-                    message=f"{IMPORT_COLUMN_HEADERS[ImportColumn.COMMENT]} must be 3 to 256 characters",
+                    message=f"{header} must be {comment_limits.min_length} to {comment_limits.max_length} characters",
                     correction=None,
                 )
             ]
