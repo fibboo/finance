@@ -85,3 +85,24 @@ def test_transaction_request_search_term_stripped():
 
     # Assert
     assert request.search_term == "bread"
+
+
+@pytest.mark.parametrize(("comment", "is_refused"), [("", True), ("R", False), ("x" * 256, False), ("x" * 257, True)])
+def test_movement_request_comment_length(comment: str, is_refused: bool):
+    # Arrange
+    fields = {
+        "transaction_date": date(2025, 2, 10),
+        "comment": comment,
+        "source_amount": Decimal("100"),
+        "source_currency": "USD",
+        "destination_currency": "USD",
+        "from_account_id": uuid4(),
+        "to_account_id": uuid4(),
+    }
+
+    # Act / Assert
+    if is_refused:
+        with pytest.raises(ValidationError):
+            MovementRequest(**fields)
+    else:
+        assert MovementRequest(**fields).comment == comment
