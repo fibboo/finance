@@ -1883,6 +1883,34 @@ async def test_recover_interrupted_returns_running_imports_to_review(
     assert (applying.status, applying.failure) == (TransactionImportStatus.REVIEW, APPLY_INTERRUPTED)
 
 
+async def test_recover_interrupted_returns_only_the_given_import_to_review(
+    db, db_transaction_factory, import_user_id, monkeypatch
+):
+    # arrange
+    monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
+    other_user = await user_crud.create(
+        db=db, commit=True, obj_in=UserCreate(username="other-importer", registration_provider=ProviderType.TELEGRAM)
+    )
+    imports = {"file_name": "bank.csv", "file_format": "CSV", "ignored_columns": []}
+    interrupted, running = await transaction_import_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {**imports, "user_id": import_user_id, "status": TransactionImportStatus.APPLYING, "file_hash": "a" * 64},
+            {**imports, "user_id": other_user.id, "status": TransactionImportStatus.PREVIEWING, "file_hash": "b" * 64},
+        ],
+    )
+
+    # act
+    await recover_interrupted(import_id=interrupted.id)
+
+    # assert
+    await db.refresh(interrupted)
+    await db.refresh(running)
+    assert (interrupted.status, interrupted.failure) == (TransactionImportStatus.REVIEW, APPLY_INTERRUPTED)
+    assert (running.status, running.failure) == (TransactionImportStatus.PREVIEWING, None)
+
+
 async def test_recover_interrupted_skips_an_unreachable_database(db, import_user_id, monkeypatch):
     # arrange
     unreachable = create_async_engine("postgresql+asyncpg://finance:finance@127.0.0.1:1/finance")

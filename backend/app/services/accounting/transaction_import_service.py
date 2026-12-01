@@ -519,14 +519,14 @@ async def run_apply(*, import_id: UUID) -> None:
         logger.exception(f"Transaction import `{import_id}` stays applying until the next start")
 
 
-async def recover_interrupted() -> None:
+async def recover_interrupted(*, import_id: UUID | None = None) -> None:
     try:
         async with session_maker.begin() as db:
             await transaction_import_crud.return_to_review(
-                db=db, status=TransactionImportStatus.PREVIEWING, failure=PREVIEW_INTERRUPTED
+                db=db, status=TransactionImportStatus.PREVIEWING, failure=PREVIEW_INTERRUPTED, import_id=import_id
             )
             await transaction_import_crud.return_to_review(
-                db=db, status=TransactionImportStatus.APPLYING, failure=APPLY_INTERRUPTED
+                db=db, status=TransactionImportStatus.APPLYING, failure=APPLY_INTERRUPTED, import_id=import_id
             )
 
     except OSError, OperationalError:

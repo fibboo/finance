@@ -1,9 +1,10 @@
 import asyncio
+from collections.abc import Callable, Coroutine
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
-from enum import StrEnum
 from functools import partial
 from multiprocessing import get_context
+from typing import Any
 from uuid import UUID
 
 from app.configs.logging_settings import get_logger
@@ -11,10 +12,7 @@ from app.services.accounting import transaction_import_service
 
 logger = get_logger(logger_name=__name__)
 
-
-class ImportRun(StrEnum):
-    PREVIEW = "PREVIEW"
-    APPLY = "APPLY"
+ImportRun = Callable[..., Coroutine[Any, Any, None]]
 
 
 def _start_worker() -> ProcessPoolExecutor:
@@ -28,12 +26,17 @@ _worker: ProcessPoolExecutor = _start_worker()
 async def run_in_worker(*, run: ImportRun, import_id: UUID) -> None:
     global _worker
 
+    worker: ProcessPoolExecutor = _worker
     loop = asyncio.get_running_loop()
     try:
-        await loop.run_in_executor(_worker, partial(_run, run=run, import_id=import_id))
+        await loop.run_in_executor(worker, partial(_run, run=run, import_id=import_id))
     except BrokenProcessPool:
-        logger.error(f"Transaction import worker stopped during the {run} run of import `{import_id}`")
-        _worker = _start_worker()
+        logger.error(f"Transaction import worker stopped during the {run.__name__} of import `{import_id}`")
+        if _worker is worker:
+            worker.shutdown(wait=False)
+            _worker = _start_worker()
+
+        await transaction_import_service.recover_interrupted(import_id=import_id)
 
 
 def stop_worker() -> None:
@@ -41,7 +44,4 @@ def stop_worker() -> None:
 
 
 def _run(*, run: ImportRun, import_id: UUID) -> None:
-    if run == ImportRun.PREVIEW:
-        asyncio.run(transaction_import_service.run_preview(import_id=import_id))
-    else:
-        asyncio.run(transaction_import_service.run_apply(import_id=import_id))
+    asyncio.run(run(import_id=import_id))

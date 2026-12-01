@@ -16,7 +16,6 @@ from app.schemas.accounting.transaction_import import (
     TransactionImportRowsRequest,
 )
 from app.services.accounting import transaction_import_runner, transaction_import_service, transaction_import_template
-from app.services.accounting.transaction_import_runner import ImportRun
 from app.services.accounting.transaction_import_template import TransactionImportTemplate
 
 router = APIRouter()
@@ -116,7 +115,9 @@ async def preview_transaction_import(
     transaction_import: TransactionImport = await transaction_import_service.start_preview(
         db=db, user_id=user_id, import_id=import_id
     )
-    background_tasks.add_task(transaction_import_runner.run_in_worker, run=ImportRun.PREVIEW, import_id=import_id)
+    background_tasks.add_task(
+        transaction_import_runner.run_in_worker, run=transaction_import_service.run_preview, import_id=import_id
+    )
     return transaction_import
 
 
@@ -136,7 +137,9 @@ async def apply_transaction_import(
     transaction_import: TransactionImport = await transaction_import_service.start_apply(
         db=db, user_id=user_id, import_id=import_id
     )
-    background_tasks.add_task(transaction_import_runner.run_in_worker, run=ImportRun.APPLY, import_id=import_id)
+    background_tasks.add_task(
+        transaction_import_runner.run_in_worker, run=transaction_import_service.run_apply, import_id=import_id
+    )
     return transaction_import
 
 

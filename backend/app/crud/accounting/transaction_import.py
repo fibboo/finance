@@ -72,12 +72,17 @@ class CRUDTransactionImport(CRUDBase[TransactionImport, ImportSchema, ImportSche
         has_running: bool = await db.scalar(query)
         return has_running
 
-    async def return_to_review(self, *, db: AsyncSession, status: TransactionImportStatus, failure: str) -> None:
+    async def return_to_review(
+        self, *, db: AsyncSession, status: TransactionImportStatus, failure: str, import_id: UUID | None = None
+    ) -> None:
         query: Update = (
             update(self.model)
             .where(self.model.status == status)
             .values(status=TransactionImportStatus.REVIEW, failure=failure)
         )
+        if import_id is not None:
+            query = query.where(self.model.id == import_id)
+
         await db.execute(query)
         await db.flush()
 
