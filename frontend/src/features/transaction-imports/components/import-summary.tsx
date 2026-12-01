@@ -5,6 +5,7 @@ import type { components } from '@/lib/api-schema';
 import { toDateText } from '@/lib/format-date';
 
 import { transactionImportMutations } from '../api/transaction-import-mutations';
+import { isImportMatchable } from '../api/transaction-import-queries';
 import controls from './import-controls.module.css';
 import { ImportIcon } from './import-icon';
 import styles from './import-summary.module.css';
@@ -28,7 +29,7 @@ export function ImportSummary({
   const { id, file_name, row_count, error_row_count, ignored_columns, already_imported_on } =
     transactionImport;
   const hasErrors = error_row_count > 0;
-  const hasMatching = !hasErrors || transactionImport.entities.length > 0;
+  const hasMatching = isImportMatchable(transactionImport);
 
   return (
     <section className={controls['card']} aria-labelledby="import-file-title">

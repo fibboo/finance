@@ -21,7 +21,26 @@ async function refreshCurrentImport({
   const { queryKey } = transactionImportQueries.current();
   await queryClient.cancelQueries({ queryKey });
   queryClient.setQueryData(queryKey, transactionImport);
+  if (transactionImport !== null) {
+    queryClient.setQueryData(
+      transactionImportQueries.detail(transactionImport.id).queryKey,
+      transactionImport,
+    );
+  }
   await queryClient.invalidateQueries({ queryKey });
+}
+
+async function startRun({
+  importId,
+  run,
+}: Readonly<{ importId: string; run: 'preview' | 'apply' }>): Promise<TransactionImport> {
+  const params = { params: { path: { import_id: importId } } };
+  const response =
+    run === 'preview'
+      ? await apiClient.POST('/accounting/transaction-imports/{import_id}/preview', params)
+      : await apiClient.POST('/accounting/transaction-imports/{import_id}/apply', params);
+  const transactionImport = readData(response);
+  return transactionImport;
 }
 
 export const transactionImportMutations = {
@@ -64,7 +83,10 @@ export const transactionImportMutations = {
           params: { path: { import_id: importId } },
         });
       },
-      onSuccess: () => refreshCurrentImport({ queryClient, transactionImport: null }),
+      onSuccess: (_result, importId) => {
+        queryClient.setQueryData(transactionImportQueries.detail(importId).queryKey, null);
+        return refreshCurrentImport({ queryClient, transactionImport: null });
+      },
     });
   },
   decisions(importId: string) {
@@ -86,6 +108,16 @@ export const transactionImportMutations = {
           client.invalidateQueries(rows),
         ]);
       },
+    });
+  },
+  run({ importId, run }: Readonly<{ importId: string; run: 'preview' | 'apply' }>) {
+    return mutationOptions({
+      scope: { id: importId },
+      mutationFn: () => startRun({ importId, run }),
+      onSuccess: (transactionImport, _variables, _result, { client }) =>
+        refreshCurrentImport({ queryClient: client, transactionImport }),
+      onError: (_error, _variables, _result, { client }) =>
+        client.invalidateQueries(transactionImportQueries.all()),
     });
   },
   report() {

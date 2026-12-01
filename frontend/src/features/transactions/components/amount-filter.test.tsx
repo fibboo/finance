@@ -16,6 +16,7 @@ test('keeps calculation drafts private and applies one validated bound', async (
         category_ids: [],
         income_source_ids: [],
         location_ids: [],
+        import_ids: [],
       }}
       baseCurrency="USD"
       baseMinorUnits={2}
@@ -64,6 +65,7 @@ test('applies grouped amounts after typing pauses without Apply', async () => {
         category_ids: [],
         income_source_ids: [],
         location_ids: [],
+        import_ids: [],
       }}
       baseCurrency="USD"
       baseMinorUnits={2}
@@ -94,6 +96,7 @@ test('shows an invalid range and leaves applied amounts unchanged', async () => 
         category_ids: [],
         income_source_ids: [],
         location_ids: [],
+        import_ids: [],
       }}
       baseCurrency="USD"
       baseMinorUnits={2}
