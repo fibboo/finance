@@ -164,12 +164,6 @@ export const transactionImportQueries = {
       queryFn: ({ signal }) => fetchAllRows({ importId, filters: { is_duplicate: true }, signal }),
     });
   },
-  allRows(importId: string) {
-    return queryOptions({
-      queryKey: [...IMPORTS_KEY, importId, 'file-rows'],
-      queryFn: ({ signal }) => fetchAllRows({ importId, filters: {}, signal }),
-    });
-  },
   groupRows({
     importId,
     group,

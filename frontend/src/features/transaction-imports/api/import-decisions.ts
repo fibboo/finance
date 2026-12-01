@@ -15,11 +15,15 @@ export function readDuplicateDecision({
   row,
   isKept,
 }: Readonly<{ row: ImportRow; isKept: boolean }>): DuplicateDecision {
+  const transactionId = row.duplicate_transaction_id;
+  if (transactionId == null) {
+    throw new Error(`Row ${String(row.row_number)} has no duplicate transaction.`);
+  }
+
   const decision = {
     row_number: row.row_number,
     is_kept: isKept,
-    duplicate_transaction_id: row.duplicate_transaction_id ?? null,
-    duplicate_row_number: row.duplicate_row_number ?? null,
+    duplicate_transaction_id: transactionId,
   };
   return decision;
 }
