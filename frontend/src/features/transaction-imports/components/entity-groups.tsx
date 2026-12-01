@@ -102,7 +102,7 @@ export function EntityGroups({
               : [];
         return (
           <section key={kind} className={controls['card']} aria-label={label}>
-            <h2 className={controls['cardTitle']}>
+            <h2 className={`${controls['cardTitle'] ?? ''} ${controls['stickyHead'] ?? ''}`}>
               {label} <span className={styles['count']}>{kindGroups.length}</span>
             </h2>
             <ul className={styles['groups']}>

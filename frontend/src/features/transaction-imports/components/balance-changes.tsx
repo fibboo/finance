@@ -41,7 +41,10 @@ export function BalanceChanges({
   const baseMinorUnits = readMinorUnits({ currencyMinorUnits, currency: baseCurrency });
   return (
     <section className={controls['card']} aria-labelledby="balance-changes-title">
-      <h2 id="balance-changes-title" className={styles['title']}>
+      <h2
+        id="balance-changes-title"
+        className={`${styles['title'] ?? ''} ${controls['stickyHead'] ?? ''}`}
+      >
         Balances after the import
       </h2>
       <div className={styles['scroll']}>

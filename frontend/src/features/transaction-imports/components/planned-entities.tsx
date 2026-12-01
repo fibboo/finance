@@ -31,7 +31,10 @@ export function PlannedEntities({ groups, kinds }: PlannedEntitiesProps) {
 
   return (
     <section className={controls['card']} aria-labelledby="planned-entities-title">
-      <h2 id="planned-entities-title" className={styles['title']}>
+      <h2
+        id="planned-entities-title"
+        className={`${styles['title'] ?? ''} ${controls['stickyHead'] ?? ''}`}
+      >
         To create <span className={styles['count']}>{unique.length}</span>
       </h2>
       <ul className={styles['list']}>

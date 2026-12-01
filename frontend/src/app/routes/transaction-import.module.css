@@ -1,6 +1,7 @@
 @import '@/styles/media.css';
 
 .split {
+  isolation: isolate;
   gap: var(--space-3);
   flex-direction: column;
   display: flex;
@@ -132,4 +133,10 @@
   color: var(--color-danger);
   font-size: var(--font-size-md);
   line-height: var(--line-height-note);
+}
+
+.split :is(a, button, input, select, textarea, [tabindex]) {
+  scroll-margin-top: calc(
+    var(--size-import-progress) + var(--size-import-block-head) + var(--space-2)
+  );
 }
