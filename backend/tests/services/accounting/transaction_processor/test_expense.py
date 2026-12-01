@@ -1893,7 +1893,7 @@ async def test_update_expense_ok(db: AsyncSession, db_transaction: AsyncSession)
 
     update_data: MovementRequest = MovementRequest(
         transaction_date=date(2025, 2, 5),
-        comment="Rent of February",
+        comment="R",
         source_amount=Decimal("25"),
         source_currency="USD",
         destination_amount=Decimal("2900"),
@@ -1917,7 +1917,7 @@ async def test_update_expense_ok(db: AsyncSession, db_transaction: AsyncSession)
     assert transaction.created_at == transaction_before.created_at
     assert transaction.transaction_type == TransactionType.EXPENSE
     assert transaction.transaction_date == date(2025, 2, 5)
-    assert transaction.comment == "Rent of February"
+    assert transaction.comment == "R"
     assert transaction.base_currency_amount == Decimal("25")
     assert transaction.location.id == new_location_db.id
     assert [
