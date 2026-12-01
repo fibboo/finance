@@ -92,10 +92,10 @@ export function CategoryForm({ mode, categoryPurposes, onBack }: CategoryFormPro
     name: ['classification_id', 'name', 'category_purpose'],
   });
   const isChosenTypeAvailable = classifications.data?.some(({ id }) => id === chosenType) === true;
-  const selectedType =
-    classifications.data?.length === 1 || (mode.kind === 'create' && !isChosenTypeAvailable)
-      ? classificationId
-      : chosenType;
+  const fallbackType =
+    classifications.data?.find(({ id }) => id === classificationId) ??
+    classifications.data?.find(({ is_default }) => is_default);
+  const selectedType = isChosenTypeAvailable ? chosenType : (fallbackType?.id ?? '');
   const isTypeAvailable = classifications.data?.some(({ id }) => id === selectedType) === true;
   const { isNameTaken, isLookupPending, nameTakenMessage } = useAccountNameTaken({
     name,
@@ -154,8 +154,7 @@ export function CategoryForm({ mode, categoryPurposes, onBack }: CategoryFormPro
               account_id: mode.category.id,
               name: category.name,
               description: category.description,
-              classification_id:
-                classifications.data?.length === 1 ? classificationId : category.classification_id,
+              classification_id: selectedType,
               category_purpose: category.category_purpose,
             });
           }
@@ -180,16 +179,14 @@ export function CategoryForm({ mode, categoryPurposes, onBack }: CategoryFormPro
       <ClassificationChoice
         classifications={classifications.data}
         isError={classifications.isError}
-        registration={register('classification_id')}
-        {...(mode.kind === 'create' && {
-          creation: {
-            kind: 'EXPENSE_CATEGORY',
-            selectedId: selectedType,
-            onChoose: (id: string) => {
-              setValue('classification_id', id, { shouldDirty: true });
-            },
+        management={{
+          kind: 'EXPENSE_CATEGORY',
+          backLabel: mode.kind === 'create' ? 'Back to creation form' : 'Back to edit form',
+          selectedId: selectedType,
+          onChoose: (id: string) => {
+            setValue('classification_id', id, { shouldDirty: true });
           },
-        })}
+        }}
         onRetry={() => {
           void classifications.refetch();
         }}
