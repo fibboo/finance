@@ -159,6 +159,7 @@ export function Component() {
             >
               {importStep !== 'done' &&
               importStep !== step &&
+              !preview.isPending &&
               transactionImport != null &&
               readIsStepAvailable({ transactionImport, step: importStep }) ? (
                 <Link
@@ -219,6 +220,7 @@ export function Component() {
           key={transactionImport.id}
           transactionImport={transactionImport}
           dictionaries={dictionaries.data}
+          isPreviewPending={preview.isPending}
           onBack={() => {
             showStep('file');
           }}

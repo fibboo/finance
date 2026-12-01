@@ -56,6 +56,7 @@ function ImportTypePicker({ kind, selectedId, onChoose }: ImportTypeChoice) {
 type ImportMatchStepProps = Readonly<{
   transactionImport: components['schemas']['TransactionImport'];
   dictionaries: components['schemas']['AccountingDictionaries'];
+  isPreviewPending: boolean;
   onBack: () => void;
   onPreview: () => void;
   onShowErrorRows: () => void;
@@ -64,6 +65,7 @@ type ImportMatchStepProps = Readonly<{
 export function ImportMatchStep({
   transactionImport,
   dictionaries,
+  isPreviewPending,
   onBack,
   onPreview,
   onShowErrorRows,
@@ -79,7 +81,10 @@ export function ImportMatchStep({
   const commit = useMutation(transactionImportMutations.decisions(id));
   const isCommitPending = useRef(false);
   const isSaving =
-    commit.isPending || duplicates === undefined || transactionImport.status !== 'REVIEW';
+    commit.isPending ||
+    isPreviewPending ||
+    duplicates === undefined ||
+    transactionImport.status !== 'REVIEW';
   const rejectedFields =
     commit.error instanceof ApiError
       ? commit.error.fieldErrors.map(({ message }) => message).join(' ')
@@ -167,6 +172,7 @@ export function ImportMatchStep({
         <MatchSummary
           transactionImport={transactionImport}
           isSaving={commit.isPending}
+          isPreviewPending={isPreviewPending}
           onBack={onBack}
           onPreview={onPreview}
           onShowNames={

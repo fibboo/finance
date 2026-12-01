@@ -7,6 +7,7 @@ import styles from './match-summary.module.css';
 type MatchSummaryProps = Readonly<{
   transactionImport: components['schemas']['TransactionImport'];
   isSaving: boolean;
+  isPreviewPending: boolean;
   onBack: () => void;
   onPreview: () => void;
   onShowNames: (() => void) | undefined;
@@ -17,6 +18,7 @@ type MatchSummaryProps = Readonly<{
 export function MatchSummary({
   transactionImport,
   isSaving,
+  isPreviewPending,
   onBack,
   onPreview,
   onShowNames,
@@ -63,7 +65,7 @@ export function MatchSummary({
             <button
               type="button"
               className={styles['link']}
-              disabled={isSaving}
+              disabled={isSaving || isPreviewPending}
               onClick={onShowErrorRows}
             >
               {errorRows} {errorRows === 1 ? 'row' : 'rows'} with errors, such as a transfer whose
@@ -80,7 +82,7 @@ export function MatchSummary({
         <button
           type="button"
           className={controls['primaryButton']}
-          disabled={!transactionImport.is_ready_for_preview || isSaving}
+          disabled={!transactionImport.is_ready_for_preview || isSaving || isPreviewPending}
           onClick={onPreview}
         >
           Preview
@@ -88,14 +90,18 @@ export function MatchSummary({
         <button
           type="button"
           className={controls['secondaryButton']}
-          disabled={isSaving}
+          disabled={isSaving || isPreviewPending}
           onClick={onBack}
         >
           Back to the file
         </button>
       </div>
       <p className={controls['muted']} role="status">
-        {isSaving ? 'Saving decisions…' : 'Decisions are saved as you make them.'}
+        {isPreviewPending
+          ? 'Starting the preview…'
+          : isSaving
+            ? 'Saving decisions…'
+            : 'Decisions are saved as you make them.'}
       </p>
     </section>
   );

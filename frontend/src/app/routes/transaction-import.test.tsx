@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 
 import { Component } from '@/app/routes/transaction-import';
 import { startSession } from '@/features/auth/api/session';
@@ -1654,6 +1654,13 @@ const previewedImport = {
 test('starts the preview from Match and shows its progress', async () => {
   // arrange
   const user = userEvent.setup();
+  let answerPreview = (): void => undefined;
+  const previewAnswered = new Promise<void>((resolve) => {
+    answerPreview = resolve;
+  });
+  onTestFinished(() => {
+    answerPreview();
+  });
   let transactionImport: components['schemas']['TransactionImport'] = {
     ...firstImport,
     error_row_count: 0,
@@ -1674,8 +1681,9 @@ test('starts the preview from Match and shows its progress', async () => {
     http.get('http://localhost/api/accounting/locations', () =>
       HttpResponse.json({ page: 1, pages: 1, total: 0, items: [] }),
     ),
-    http.post(`${importUrl}/${firstImport.id}/preview`, () => {
+    http.post(`${importUrl}/${firstImport.id}/preview`, async () => {
       previewRequests.push(firstImport.id);
+      await previewAnswered;
       transactionImport = { ...transactionImport, status: 'PREVIEWING' };
       return HttpResponse.json(transactionImport);
     }),
@@ -1688,8 +1696,56 @@ test('starts the preview from Match and shows its progress', async () => {
   await user.click(await screen.findByRole('button', { name: 'Preview' }));
 
   // assert
+  // the screen stays on Match until the preview request answers
+  expect(await screen.findByText('Starting the preview…')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Back to the file' })).toBeDisabled();
+  const steps = screen.getByRole('list', { name: 'Import steps' });
+  expect(within(steps).queryByRole('link', { name: 'File' })).not.toBeInTheDocument();
+  answerPreview();
   expect(await screen.findByRole('heading', { name: 'Preparing the preview' })).toBeVisible();
   expect(previewRequests).toEqual([firstImport.id]);
+  expect(screen.getByRole('button', { name: 'Back to matching' })).toBeDisabled();
+});
+
+test('says the preview is starting on the Preview step while its request runs', async () => {
+  // arrange
+  const user = userEvent.setup();
+  let answerPreview = (): void => undefined;
+  const previewAnswered = new Promise<void>((resolve) => {
+    answerPreview = resolve;
+  });
+  onTestFinished(() => {
+    answerPreview();
+  });
+  const transactionImport: components['schemas']['TransactionImport'] = {
+    ...firstImport,
+    error_row_count: 0,
+    file_error_row_count: 0,
+    is_ready_for_preview: true,
+  };
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () => HttpResponse.json(transactionImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.post(`${importUrl}/${firstImport.id}/preview`, async () => {
+      await previewAnswered;
+      return HttpResponse.json({ ...transactionImport, status: 'PREVIEWING' });
+    }),
+  );
+  render(<Component />, {
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
+  });
+
+  // act
+  await user.click(await screen.findByRole('button', { name: 'Preview' }));
+
+  // assert
+  expect(await screen.findByText('Starting the preview…')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Back to matching' })).toBeDisabled();
 });
 
