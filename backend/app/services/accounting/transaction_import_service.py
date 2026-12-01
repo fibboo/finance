@@ -167,7 +167,7 @@ async def upload(*, db: AsyncSession, user_id: UUID, file: UploadFile) -> Transa
         _validate_row(row=row, minor_units=minor_units, base_currency=base_currency.code) for row in file_rows.rows
     ]
 
-    await user_crud.get_locked_by_ids(db=db, ids=[user_id])
+    await user_crud.get_no_key_locked(db=db, user_id=user_id)
     open_import: ImportModel | None = await transaction_import_crud.get_open(
         db=db, user_id=user_id, with_for_update=True
     )
