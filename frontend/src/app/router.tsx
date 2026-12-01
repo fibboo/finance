@@ -56,6 +56,13 @@ function importIncomeSourcesRoute() {
   });
 }
 
+function importTransactionImportRoute() {
+  return loadSectionRoute({
+    pathname: '/transactions/import',
+    importRoute: () => import('@/app/routes/transaction-import'),
+  });
+}
+
 function preloadSectionRoutes() {
   void Promise.allSettled([
     importHomeRoute(),
@@ -64,6 +71,7 @@ function preloadSectionRoutes() {
     importCategoriesRoute(),
     importLocationsRoute(),
     importIncomeSourcesRoute(),
+    importTransactionImportRoute(),
   ]);
 }
 
@@ -124,6 +132,11 @@ const routes: RouteObject[] = [
                     path: 'transactions',
                     ErrorBoundary: RootErrorBoundary,
                     lazy: importTransactionsRoute,
+                  },
+                  {
+                    path: 'transactions/import',
+                    ErrorBoundary: RootErrorBoundary,
+                    lazy: importTransactionImportRoute,
                   },
                   {
                     path: 'accounts',
