@@ -42,6 +42,16 @@ class CRUDUser(CRUDBase[User, UserCreate, UserUpdate]):
         users_by_id: dict[UUID, User] = {user.id: user for user in users}
         return users_by_id
 
+    async def get_no_key_locked(self, *, db: AsyncSession, user_id: UUID) -> User | None:
+        query: Select = (
+            select(self.model)
+            .where(self.model.id == user_id)
+            .with_for_update(of=self.model, key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        user: User | None = await db.scalar(query)
+        return user
+
     async def get_refreshed(self, *, db: AsyncSession, user_id: UUID) -> User:
         query: Select = select(self.model).where(self.model.id == user_id).execution_options(populate_existing=True)
         user: User = (await db.execute(query)).unique().scalar_one()

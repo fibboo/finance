@@ -42,8 +42,8 @@ def get_classification_kind(*, account_kind: AccountKind) -> ClassificationKind 
 
 
 async def lock_classifications(*, db: AsyncSession, user_id: UUID) -> None:
-    users_db: dict[UUID, UserModel] = await user_crud.get_locked_by_ids(db=db, ids=[user_id])
-    if user_id not in users_db:
+    user_db: UserModel | None = await user_crud.get_no_key_locked(db=db, user_id=user_id)
+    if user_db is None:
         raise EntityNotFound(entity=UserModel, search_params={"id": user_id}, logger=logger)
 
 

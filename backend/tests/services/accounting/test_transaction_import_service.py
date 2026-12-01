@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import UploadFile
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.crud.accounting.account import account_crud
@@ -15,6 +16,7 @@ from app.crud.accounting.location import location_crud
 from app.crud.accounting.posting import posting_crud
 from app.crud.accounting.transaction import transaction_crud
 from app.crud.accounting.transaction_import import transaction_import_crud, transaction_import_row_crud
+from app.crud.user.refresh_token import refresh_token_crud
 from app.crud.user.user import user_crud
 from app.exceptions.conflict_409 import ImportInProgress, ImportNotReady
 from app.exceptions.not_fount_404 import EntityNotFound
@@ -435,6 +437,27 @@ async def test_report_returns_each_error_in_file_order(db, db_transaction, impor
         ["4", "To amount", "To amount is required", ""],
         ["4", "Income month", "Income month is required", ""],
     ]
+
+
+async def test_upload_lets_a_refresh_token_of_the_user_in(db_transaction, other_db_transaction, import_user_id):
+    # arrange
+    content = (",".join(IMPORT_COLUMN_HEADERS.values()) + "\n").encode()
+    await upload(db=db_transaction, user_id=import_user_id, file=UploadFile(file=BytesIO(content), filename="bank.csv"))
+    await other_db_transaction.execute(text("SET LOCAL lock_timeout = '1s'"))
+
+    # act
+    refresh_token = await refresh_token_crud.create(
+        db=other_db_transaction,
+        obj_in={
+            "user_id": import_user_id,
+            "token_hash": "a" * 64,
+            "family_id": uuid4(),
+            "expires_at": datetime(2030, 1, 1),
+        },
+    )
+
+    # assert
+    assert refresh_token.user_id == import_user_id
 
 
 async def test_upload_replaces_review_and_finds_last_applied_hash(db, db_transaction, import_user_id):
