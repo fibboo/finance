@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { LoadError } from '@/components/load-error/load-error';
 import { accountMutations } from '@/features/accounts/api/account-mutations';
@@ -11,6 +11,7 @@ import { ImportProgress } from '@/features/transaction-imports/components/import
 import { ImportRunSummary } from '@/features/transaction-imports/components/import-run-summary';
 import { PlannedEntities } from '@/features/transaction-imports/components/planned-entities';
 import { PreviewStart } from '@/features/transaction-imports/components/preview-start';
+import { RunErrors } from '@/features/transaction-imports/components/run-errors';
 import { ApiError } from '@/lib/api-error';
 import type { components } from '@/lib/api-schema';
 import { CURRENCIES_LOAD_ERROR } from '@/lib/format-money';
@@ -53,6 +54,10 @@ export function ImportPreviewStep({
   const baseCurrency = useBaseCurrency();
   const currencyMinorUnitsLoad = useCurrencyMinorUnits();
   const isRunning = status === 'PREVIEWING' || status === 'APPLYING';
+  const errorRows = useQuery({
+    ...transactionImportQueries.errorRows({ importId: id, computedAt: preview?.computed_at ?? '' }),
+    enabled: !isRunning && preview !== null && preview.error_row_count > 0,
+  });
 
   if (isRunning) {
     return (
@@ -100,6 +105,9 @@ export function ImportPreviewStep({
         />
       </div>
       <div className={styles['main']}>
+        {preview.error_row_count > 0 && errorRows.data !== undefined && (
+          <RunErrors rows={errorRows.data} />
+        )}
         {preview.import_errors.length > 0 && (
           <ImportProblems
             problems={preview.import_errors}
