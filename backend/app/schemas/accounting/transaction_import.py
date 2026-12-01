@@ -249,6 +249,7 @@ class TransactionImport(BaseModel):
     file_format: ImportFileFormat
     row_count: int
     error_row_count: int
+    file_error_row_count: int
     entities: list[ImportEntityGroup]
     duplicate_row_count: int
     undecided_duplicate_count: int
