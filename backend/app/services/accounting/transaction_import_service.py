@@ -868,6 +868,7 @@ async def _serialize_import(
         undecided_duplicate_count=undecided_duplicate_count,
         is_ready_for_preview=is_ready_for_preview,
         error_row_count=error_row_count,
+        file_error_row_count=review.file_error_row_count,
         ignored_columns=import_db.ignored_columns,
         already_imported_on=applied_at.astimezone(UTC).date() if applied_at is not None else None,
         preview=preview,
@@ -884,6 +885,7 @@ class _ImportReview:
     rows: list[TransactionImportRow]
     matches: EntityMatches
     review_error_row_count: int
+    file_error_row_count: int
 
 
 @dataclass(frozen=True)
@@ -927,6 +929,8 @@ async def _review_import(
     )
     for row in rows:
         row.errors = _file_errors(row=row)
+
+    file_error_row_count: int = sum(len(row.errors) > 0 for row in rows)
 
     accounts = await account_crud.get_user_accounts(db=db, user_id=import_db.user_id)
     locations = await location_crud.get_user_locations(db=db, user_id=import_db.user_id)
@@ -1010,7 +1014,12 @@ async def _review_import(
         for row_errors in stored_preview.row_errors:
             rows_by_number[row_errors.row_number].errors.extend(row_errors.errors)
 
-    result = _ImportReview(rows=rows, matches=matches, review_error_row_count=review_error_row_count)
+    result = _ImportReview(
+        rows=rows,
+        matches=matches,
+        review_error_row_count=review_error_row_count,
+        file_error_row_count=file_error_row_count,
+    )
     return result
 
 
