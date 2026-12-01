@@ -14,7 +14,7 @@ from app.exceptions.base import AppBaseException
 from app.exceptions.temporary_redirect_307 import ClientRedirect
 from app.exceptions.unauthorized_401 import RefreshTokenRejectedException
 from app.schemas.error_response import ErrorResponse
-from app.services.accounting import transaction_import_service
+from app.services.accounting import transaction_import_runner, transaction_import_service
 
 logger = get_logger(logger_name=__name__)
 
@@ -23,6 +23,7 @@ logger = get_logger(logger_name=__name__)
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await transaction_import_service.recover_interrupted()
     yield
+    transaction_import_runner.stop_worker()
 
 
 app = FastAPI(title=settings.app_title, lifespan=lifespan)
