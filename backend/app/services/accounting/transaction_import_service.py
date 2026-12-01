@@ -11,7 +11,7 @@ from uuid import UUID
 
 from fastapi import UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi_pagination import Page
+from fastapi_pagination import Page, Params
 from pydantic import StringConstraints, TypeAdapter, ValidationError
 from sqlalchemy import Row
 from sqlalchemy.exc import OperationalError
@@ -64,6 +64,7 @@ from app.schemas.accounting.transaction_import import (
     TransactionImportRow,
     TransactionImportRowsRequest,
     TransactionImportStatus,
+    TransactionImportSummary,
 )
 from app.schemas.base import AMOUNT_MAX_DIGITS, CurrencyCode, TransactionComment
 from app.schemas.error_response import ErrorCodeType
@@ -201,6 +202,12 @@ async def upload(*, db: AsyncSession, user_id: UUID, file: UploadFile) -> Transa
     await transaction_import_row_crud.insert_rows(db=db, rows=records)
     result: TransactionImport = await _serialize_import(db=db, import_db=import_db, review=review)
     return result
+
+
+async def get_imports(*, db: AsyncSession, user_id: UUID, request: Params) -> Page[TransactionImportSummary]:
+    imports_db: Page[Row] = await transaction_import_crud.get_imports(db=db, user_id=user_id, request=request)
+    imports: Page[TransactionImportSummary] = Page[TransactionImportSummary].model_validate(imports_db)
+    return imports
 
 
 async def get_current(*, db: AsyncSession, user_id: UUID) -> TransactionImport:

@@ -61,6 +61,17 @@ class TransactionImportStatus(StrEnum):
     CANCELLED = "CANCELLED"
 
 
+TRANSACTION_IMPORT_STATUS_LABELS: frozendict[TransactionImportStatus, str] = frozendict(
+    {
+        TransactionImportStatus.REVIEW: "In review",
+        TransactionImportStatus.PREVIEWING: "Previewing",
+        TransactionImportStatus.APPLYING: "Applying",
+        TransactionImportStatus.APPLIED: "Applied",
+        TransactionImportStatus.CANCELLED: "Cancelled",
+    }
+)
+
+
 class ImportEntityKind(StrEnum):
     MONEY_ACCOUNT = "MONEY_ACCOUNT"
     CATEGORY = "CATEGORY"
@@ -203,6 +214,18 @@ class ImportResult(BaseModel):
     date_from: date
     date_to: date
     applied_at: datetime
+
+
+class TransactionImportSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    status: TransactionImportStatus
+    file_name: str
+    file_format: ImportFileFormat
+    row_count: int
+    created_at: datetime
+    result: ImportResult | None
 
 
 class StoredImportPreview(ImportPreview):

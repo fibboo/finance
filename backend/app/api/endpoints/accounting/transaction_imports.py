@@ -2,7 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, UploadFile
-from fastapi_pagination import Page
+from fastapi_pagination import Page, Params
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
@@ -14,6 +14,7 @@ from app.schemas.accounting.transaction_import import (
     TransactionImport,
     TransactionImportRow,
     TransactionImportRowsRequest,
+    TransactionImportSummary,
 )
 from app.services.accounting import transaction_import_service, transaction_import_template
 from app.services.accounting.transaction_import_template import TransactionImportTemplate
@@ -47,6 +48,17 @@ async def upload_transaction_import(
     """Upload an XLSX or CSV file and store its validated rows for review."""
     transaction_import: TransactionImport = await transaction_import_service.upload(db=db, user_id=user_id, file=file)
     return transaction_import
+
+
+@router.get("")
+async def get_transaction_imports(
+    *, request: Annotated[Params, Query()], db: AsyncSession = Depends(get_db), user_id: UUID = Depends(get_user_id)
+) -> Page[TransactionImportSummary]:
+    """List the signed-in user's transaction imports of every status, newest first."""
+    imports: Page[TransactionImportSummary] = await transaction_import_service.get_imports(
+        db=db, user_id=user_id, request=request
+    )
+    return imports
 
 
 @router.get("/current")

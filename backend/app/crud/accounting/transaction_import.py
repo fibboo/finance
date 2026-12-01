@@ -3,6 +3,8 @@ from decimal import Decimal
 from typing import Any, NamedTuple
 from uuid import UUID
 
+from fastapi_pagination import Page, Params
+from fastapi_pagination.ext.sqlalchemy import apaginate
 from sqlalchemy import (
     case,
     column,
@@ -12,6 +14,7 @@ from sqlalchemy import (
     literal,
     Numeric,
     or_,
+    Row,
     select,
     Select,
     String,
@@ -22,6 +25,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
+from sqlalchemy.sql.selectable import ScalarSelect
 
 from app.crud.base import CRUDBase
 from app.models.accounting.posting import Posting
@@ -51,6 +55,29 @@ class ImportTransactionKey(NamedTuple):
 
 
 class CRUDTransactionImport(CRUDBase[TransactionImport, ImportSchema, ImportSchema]):
+    async def get_imports(self, *, db: AsyncSession, user_id: UUID, request: Params) -> Page[Row]:
+        row_count: ScalarSelect = (
+            select(func.count(TransactionImportRow.id))
+            .where(TransactionImportRow.import_id == self.model.id)
+            .correlate(self.model)
+            .scalar_subquery()
+        )
+        query: Select = (
+            select(
+                self.model.id,
+                self.model.status,
+                self.model.file_name,
+                self.model.file_format,
+                row_count.label("row_count"),
+                self.model.created_at,
+                case((self.model.status == TransactionImportStatus.APPLIED, self.model.result)).label("result"),
+            )
+            .where(self.model.user_id == user_id)
+            .order_by(self.model.created_at.desc(), self.model.id.desc())
+        )
+        imports: Page[Row] = await apaginate(db, query, request, unwrap_mode="no-unwrap", unique=False)
+        return imports
+
     async def get_open(
         self, *, db: AsyncSession, user_id: UUID, with_for_update: bool = False
     ) -> TransactionImport | None:

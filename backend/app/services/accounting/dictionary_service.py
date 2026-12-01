@@ -13,6 +13,8 @@ from app.schemas.accounting.transaction_import import (
     ImportColumn,
     ImportEntityKind,
     ImportMatchIssue,
+    TRANSACTION_IMPORT_STATUS_LABELS,
+    TransactionImportStatus,
 )
 from app.schemas.dictionary import DictionaryItem
 
@@ -51,6 +53,12 @@ async def get_accounting_dictionaries(*, db: AsyncSession) -> AccountingDictiona
     for issue in ImportMatchIssue:
         import_match_issues.append(DictionaryItem(key=issue.value, label=IMPORT_MATCH_ISSUE_LABELS[issue]))
 
+    import_statuses: list[DictionaryItem] = []
+    for import_status in TransactionImportStatus:
+        import_statuses.append(
+            DictionaryItem(key=import_status.value, label=TRANSACTION_IMPORT_STATUS_LABELS[import_status])
+        )
+
     dictionaries = AccountingDictionaries(
         currencies=currencies,
         category_purposes=category_purposes,
@@ -59,5 +67,6 @@ async def get_accounting_dictionaries(*, db: AsyncSession) -> AccountingDictiona
         import_columns=import_columns,
         import_entity_kinds=import_entity_kinds,
         import_match_issues=import_match_issues,
+        import_statuses=import_statuses,
     )
     return dictionaries

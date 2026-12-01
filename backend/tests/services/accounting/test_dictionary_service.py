@@ -61,3 +61,10 @@ async def test_get_accounting_dictionaries(db: AsyncSession):
         DictionaryItem(key="CURRENCY_CONFLICT", label="Conflicting currencies"),
         DictionaryItem(key="UNASSIGNED", label="Not assigned"),
     ]
+    assert dictionaries.import_statuses == [
+        DictionaryItem(key="REVIEW", label="In review"),
+        DictionaryItem(key="PREVIEWING", label="Previewing"),
+        DictionaryItem(key="APPLYING", label="Applying"),
+        DictionaryItem(key="APPLIED", label="Applied"),
+        DictionaryItem(key="CANCELLED", label="Cancelled"),
+    ]

@@ -267,7 +267,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Transaction Imports
+         * @description List the signed-in user's transaction imports of every status, newest first.
+         */
+        get: operations["get_transaction_imports_accounting_transaction_imports_get"];
         put?: never;
         /**
          * Upload Transaction Import
@@ -918,6 +922,8 @@ export interface components {
             import_entity_kinds?: components["schemas"]["DictionaryItem"][] | null;
             /** Import Match Issues */
             import_match_issues?: components["schemas"]["DictionaryItem"][] | null;
+            /** Import Statuses */
+            import_statuses?: components["schemas"]["DictionaryItem"][] | null;
         };
         /** AdjustmentRequest */
         AdjustmentRequest: {
@@ -1409,6 +1415,19 @@ export interface components {
             /** Pages */
             pages: number;
         };
+        /** Page[TransactionImportSummary] */
+        Page_TransactionImportSummary_: {
+            /** Items */
+            items: components["schemas"]["TransactionImportSummary"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+            /** Pages */
+            pages: number;
+        };
         /** Page[Transaction] */
         Page_Transaction_: {
             /** Items */
@@ -1624,6 +1643,26 @@ export interface components {
          * @enum {string}
          */
         TransactionImportStatus: "REVIEW" | "PREVIEWING" | "APPLYING" | "APPLIED" | "CANCELLED";
+        /** TransactionImportSummary */
+        TransactionImportSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            status: components["schemas"]["TransactionImportStatus"];
+            /** File Name */
+            file_name: string;
+            file_format: components["schemas"]["ImportFileFormat"];
+            /** Row Count */
+            row_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            result: components["schemas"]["ImportResult"] | null;
+        };
         /**
          * TransactionType
          * @enum {string}
@@ -2503,6 +2542,49 @@ export interface operations {
                 content: {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                     "text/csv": string;
+                };
+            };
+            /** @description Custom errors with possible codes: 400, 401, 403, 404, 409, 501, 502 */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transaction_imports_accounting_transaction_imports_get: {
+        parameters: {
+            query?: {
+                /** @description Page number */
+                page?: number;
+                /** @description Page size */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_TransactionImportSummary_"];
                 };
             };
             /** @description Custom errors with possible codes: 400, 401, 403, 404, 409, 501, 502 */

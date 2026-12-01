@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import UploadFile
+from fastapi_pagination import Params
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -34,6 +35,7 @@ from app.schemas.accounting.transaction_import import (
     ImportMatchIssue,
     ImportNewEntity,
     ImportProblem,
+    ImportResult,
     ImportRowErrorCode,
     TransactionImportRowsRequest,
     TransactionImportStatus,
@@ -49,6 +51,7 @@ from app.services.accounting.transaction_import_service import (
     discard,
     get_current,
     get_import,
+    get_imports,
     get_report,
     get_rows,
     LEDGER_CHANGED,
@@ -63,6 +66,90 @@ from app.services.accounting.transaction_import_service import (
     upload,
 )
 from app.services.accounting.transaction_processor.factory import get_processor
+
+
+@pytest.mark.parametrize("open_status", ["REVIEW", "PREVIEWING", "APPLYING"])
+@pytest.mark.parametrize("page_number", [1, 2, 3])
+async def test_get_imports_pages_owned_summaries_newest_first(db, import_user_id, open_status, page_number):
+    # arrange
+    another_user = await user_crud.create(
+        db=db, obj_in=UserCreate(username="other-import-user", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    applied_result = ImportResult(
+        transaction_count=1,
+        created_entity_count=2,
+        date_from=date(2025, 1, 1),
+        date_to=date(2025, 1, 2),
+        applied_at=datetime(2025, 2, 1, tzinfo=UTC),
+    )
+    imports = []
+    for index, (import_status, created_at) in enumerate(
+        [
+            ("APPLIED", datetime(2025, 1, 3, tzinfo=UTC)),
+            ("CANCELLED", datetime(2025, 1, 2, tzinfo=UTC)),
+            ("APPLIED", datetime(2025, 1, 2, tzinfo=UTC)),
+            (open_status, datetime(2025, 1, 1, tzinfo=UTC)),
+        ]
+    ):
+        import_db = await transaction_import_crud.create(
+            db=db,
+            commit=True,
+            obj_in={
+                "user_id": import_user_id,
+                "status": import_status,
+                "file_name": f"bank-{index}.csv",
+                "file_format": "CSV",
+                "file_hash": "a" * 64,
+                "ignored_columns": [],
+                "created_at": created_at,
+                "result": applied_result.model_dump(mode="json"),
+            },
+        )
+        imports.append(import_db)
+        await transaction_import_row_crud.create_batch(
+            db=db,
+            commit=True,
+            objs_in=[{"import_id": import_db.id, "row_number": number + 2, "errors": []} for number in range(index)],
+        )
+
+    await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": another_user.id,
+            "status": "APPLIED",
+            "file_name": "foreign.xlsx",
+            "file_format": "XLSX",
+            "file_hash": "b" * 64,
+            "ignored_columns": [],
+            "created_at": datetime(2025, 1, 4, tzinfo=UTC),
+        },
+    )
+
+    # act
+    result = await get_imports(db=db, user_id=import_user_id, request=Params(page=page_number, size=2))
+
+    # assert
+    expected_indices = [0, 2, 1, 3][(page_number - 1) * 2 : page_number * 2]
+    assert (result.total, result.page, result.size, result.pages) == (4, page_number, 2, 2)
+    assert [summary.id for summary in result.items] == [imports[index].id for index in expected_indices]
+    for summary, index in zip(result.items, expected_indices, strict=True):
+        assert summary.status == imports[index].status
+        assert summary.file_name == f"bank-{index}.csv"
+        assert summary.file_format == "CSV"
+        assert summary.created_at == imports[index].created_at
+        assert summary.row_count == index
+        assert summary.result == (applied_result if imports[index].status == "APPLIED" else None)
+
+
+async def test_get_imports_without_imports(db, import_user_id):
+    # act
+    result = await get_imports(db=db, user_id=import_user_id, request=Params(page=1, size=20))
+
+    # assert
+    assert result.items == []
+    assert (result.total, result.page, result.size, result.pages) == (0, 1, 20, 0)
+
 
 PREVIEW_OK: dict = {
     "added_count": 1,

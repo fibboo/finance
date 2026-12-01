@@ -12,3 +12,4 @@ class AccountingDictionaries(BaseModel):
     import_columns: list[DictionaryItem] | None = None
     import_entity_kinds: list[DictionaryItem] | None = None
     import_match_issues: list[DictionaryItem] | None = None
+    import_statuses: list[DictionaryItem] | None = None
