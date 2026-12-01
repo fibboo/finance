@@ -1,7 +1,9 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 
 import { LoadError } from '@/components/load-error/load-error';
+import { classificationQueries } from '@/features/accounts/api/classification-queries';
+import { ClassificationChoice } from '@/features/accounts/components/classification-choice';
 import {
   readDuplicateDecision,
   readGroupKey,
@@ -14,6 +16,7 @@ import {
 import { transactionImportMutations } from '@/features/transaction-imports/api/transaction-import-mutations';
 import { transactionImportQueries } from '@/features/transaction-imports/api/transaction-import-queries';
 import { DuplicateRows } from '@/features/transaction-imports/components/duplicate-rows';
+import type { ImportTypeChoice } from '@/features/transaction-imports/components/entity-decision';
 import { EntityGroups } from '@/features/transaction-imports/components/entity-groups';
 import { MatchSummary } from '@/features/transaction-imports/components/match-summary';
 import { ApiError } from '@/lib/api-error';
@@ -23,6 +26,30 @@ import { toDateText } from '@/lib/format-date';
 import { ImportTransactionMatch } from '@/app/import-transaction-match';
 import styles from '@/app/routes/transaction-import.module.css';
 import { useImportMatchChoices } from '@/app/use-import-match-choices';
+
+function ImportTypePicker({ kind, selectedId, onChoose }: ImportTypeChoice) {
+  const classificationKind = kind === 'MONEY_ACCOUNT' ? 'MONEY_ACCOUNT' : 'EXPENSE_CATEGORY';
+  const queryClient = useQueryClient();
+  const classifications = useQuery(classificationQueries.list(classificationKind));
+  return (
+    <ClassificationChoice
+      classifications={classifications.data}
+      isError={classifications.isError}
+      onRetry={() => {
+        void classifications.refetch();
+      }}
+      management={{
+        backLabel: 'Back to creation form',
+        kind: classificationKind,
+        selectedId,
+        onChoose,
+        onManageClosed: () => {
+          void queryClient.invalidateQueries({ queryKey: transactionImportQueries.all().queryKey });
+        },
+      }}
+    />
+  );
+}
 
 type ImportMatchStepProps = Readonly<{
   transactionImport: components['schemas']['TransactionImport'];
@@ -173,6 +200,7 @@ export function ImportMatchStep({
             groups={entities}
             choices={choices}
             isSaving={isSaving}
+            renderTypeChoice={(choice) => <ImportTypePicker {...choice} />}
             onSave={saveEntity}
           />
         )}

@@ -19,6 +19,7 @@ type ClassificationChoiceProps = Readonly<{
     kind: ClassificationKind;
     selectedId: string;
     onChoose: (id: string) => void;
+    onManageClosed?: () => void;
   }>;
 }>;
 
@@ -149,6 +150,7 @@ export function ClassificationChoice({
                 isManaging.current = true;
               }}
               onClosed={() => {
+                management.onManageClosed?.();
                 requestAnimationFrame(() => {
                   isManaging.current = false;
                   closePicker();
