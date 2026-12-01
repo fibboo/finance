@@ -9,7 +9,9 @@
 .group,
 .group[data-open='true'] {
   border-radius: var(--radius-control);
-  scroll-margin-top: calc(var(--space-12) + var(--space-4));
+  scroll-margin-top: calc(
+    var(--size-import-progress) + var(--size-import-block-head) + var(--space-2)
+  );
 }
 .group[data-open='true'] {
   background: var(--color-band);

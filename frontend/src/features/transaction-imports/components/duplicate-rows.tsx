@@ -71,30 +71,32 @@ export function DuplicateRows({
       className={`${controls['card'] ?? ''} ${styles['card'] ?? ''}`}
       aria-labelledby="duplicate-rows-title"
     >
-      <h2 id="duplicate-rows-title" className={controls['cardTitle']} tabIndex={-1}>
-        Possible duplicates <span className={styles['count']}>{rows.length}</span>
-      </h2>
-      <div className={controls['buttons']}>
-        <button
-          type="button"
-          className={controls['secondaryButton']}
-          disabled={isSaving || !hasRowsToKeep}
-          onClick={() => {
-            onDecide({ rows, isKept: true });
-          }}
-        >
-          Keep all
-        </button>
-        <button
-          type="button"
-          className={controls['secondaryButton']}
-          disabled={isSaving || !hasRowsToSkip}
-          onClick={() => {
-            onDecide({ rows, isKept: false });
-          }}
-        >
-          Skip all
-        </button>
+      <div className={`${styles['head'] ?? ''} ${controls['stickyHead'] ?? ''}`}>
+        <h2 id="duplicate-rows-title" className={controls['cardTitle']} tabIndex={-1}>
+          Possible duplicates <span className={styles['count']}>{rows.length}</span>
+        </h2>
+        <div className={controls['buttons']}>
+          <button
+            type="button"
+            className={controls['secondaryButton']}
+            disabled={isSaving || !hasRowsToKeep}
+            onClick={() => {
+              onDecide({ rows, isKept: true });
+            }}
+          >
+            Keep all
+          </button>
+          <button
+            type="button"
+            className={controls['secondaryButton']}
+            disabled={isSaving || !hasRowsToSkip}
+            onClick={() => {
+              onDecide({ rows, isKept: false });
+            }}
+          >
+            Skip all
+          </button>
+        </div>
       </div>
       <ul className={styles['list']}>
         {rows.slice(0, visible).map((row) => (

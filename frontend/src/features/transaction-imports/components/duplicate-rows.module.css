@@ -57,5 +57,11 @@
 }
 
 .card {
-  scroll-margin-top: calc(var(--space-12) + var(--space-4));
+  scroll-margin-top: var(--size-import-progress);
+}
+
+.head {
+  gap: var(--space-3);
+  flex-direction: column;
+  display: flex;
 }

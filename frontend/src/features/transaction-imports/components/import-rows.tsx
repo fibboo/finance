@@ -45,7 +45,7 @@ export function ImportRows({ transactionImport, columns, transactionTypes }: Imp
       className={`${controls['card'] ?? ''} ${styles['rowsCard'] ?? ''}`}
       aria-labelledby="import-rows-title"
     >
-      <div className={styles['rowsHead']}>
+      <div className={`${styles['rowsHead'] ?? ''} ${controls['stickyHead'] ?? ''}`}>
         <h2 id="import-rows-title" className={controls['cardTitle']}>
           Rows <span className={styles['count']}>{rows.data?.total ?? rowCount}</span>
         </h2>
