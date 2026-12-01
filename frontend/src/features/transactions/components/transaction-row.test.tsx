@@ -279,7 +279,7 @@ test.each([
         { ...posting, amount: '2100.00', currency: 'EUR', base_amount: '2291.30', account: wallet },
       ],
     },
-    cells: ['Salary', '+$2,291.30', 'Wallet · 0.9165', '+€2,100.00'],
+    cells: ['Salary · October 2026', '+$2,291.30', 'Wallet · 0.9165', '+€2,100.00'],
   },
   {
     kind: 'a transfer',
@@ -751,4 +751,134 @@ test.each([
     normalizeWhitespace: true,
   });
   expect(screen.queryAllByText('Spar')).toHaveLength(locationCount);
+});
+
+test.each([
+  {
+    context: 'Transactions',
+    omittedAccountIds: [],
+    incomePeriod: '2026-09-01',
+    title: 'Salary',
+    month: 'September 2026',
+    hasLink: true,
+  },
+  {
+    context: 'Income sources',
+    omittedAccountIds: [incomeSource.id],
+    incomePeriod: '2026-09-01',
+    title: 'Wallet',
+    month: 'September 2026',
+    hasLink: true,
+  },
+  {
+    context: 'an income source feed without selectable details',
+    omittedAccountIds: [incomeSource.id],
+    incomePeriod: '2025-12-01',
+    title: 'Wallet',
+    month: 'December 2025',
+    hasLink: false,
+  },
+  {
+    context: 'Accounts',
+    omittedAccountIds: [wallet.id],
+    incomePeriod: '2025-12-01',
+    title: 'Salary',
+    month: 'December 2025',
+    hasLink: true,
+  },
+])('shows the recorded income month beside the first-line title on $context', (scenario) => {
+  // act
+  render(
+    <TransactionRow
+      transaction={{
+        ...transaction,
+        transaction_type: 'INCOME',
+        transaction_date: '2026-10-20',
+        income_period: scenario.incomePeriod,
+        comment: 'September salary',
+        postings: [
+          {
+            ...posting,
+            amount: '-2100.00',
+            currency: 'EUR',
+            base_amount: '-2291.30',
+            account: incomeSource,
+          },
+          {
+            ...posting,
+            amount: '2100.00',
+            currency: 'EUR',
+            base_amount: '2291.30',
+            account: wallet,
+          },
+        ],
+      }}
+      baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
+      transactionTypes={transactionTypes}
+      isTop={false}
+      arrowKeySelection={
+        scenario.hasLink
+          ? {
+              'data-arrow-key-list': 'transactions',
+              'data-arrow-key-orientation': 'vertical',
+            }
+          : undefined
+      }
+      omittedAccountIds={scenario.omittedAccountIds}
+    />,
+  );
+
+  // assert
+  expect(screen.getByText(`· ${scenario.month}`).parentElement).toHaveTextContent(
+    `${scenario.title} · ${scenario.month}`,
+  );
+  expect(screen.getByRole('listitem')).toHaveTextContent('0.9165 · September salary');
+  expect(screen.getByRole('listitem')).not.toHaveTextContent('October 2026');
+  if (scenario.hasLink) {
+    expect(screen.getByRole('link', { name: scenario.title })).toBeInTheDocument();
+  }
+});
+
+test.each([
+  { kind: 'an income without a recorded period', transactionType: 'INCOME', incomePeriod: null },
+  { kind: 'an expense', transactionType: 'EXPENSE', incomePeriod: null },
+] satisfies readonly Readonly<{
+  kind: string;
+  transactionType: components['schemas']['TransactionType'];
+  incomePeriod: string | null;
+}>[])('omits the month suffix for $kind', ({ transactionType, incomePeriod }) => {
+  // act
+  render(
+    <TransactionRow
+      transaction={{
+        ...transaction,
+        transaction_type: transactionType,
+        income_period: incomePeriod,
+        postings: [
+          {
+            ...posting,
+            amount: '-100.00',
+            base_amount: '-100.00',
+            account: transactionType === 'INCOME' ? incomeSource : wallet,
+          },
+          {
+            ...posting,
+            amount: '100.00',
+            base_amount: '100.00',
+            account: transactionType === 'INCOME' ? wallet : category,
+          },
+        ],
+      }}
+      baseCurrency="USD"
+      currencyMinorUnits={currencyMinorUnits}
+      transactionTypes={transactionTypes}
+      isTop={false}
+      arrowKeySelection={undefined}
+    />,
+  );
+
+  // assert
+  expect(screen.getByRole('listitem')).not.toHaveTextContent(' · ');
+  expect(screen.queryByText(/2026/)).not.toBeInTheDocument();
 });

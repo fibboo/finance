@@ -1,13 +1,8 @@
-import { LOCALE } from '@/lib/format-money';
+import { toMonthText } from '@/lib/format-date';
 
 type IncomeMonth = Readonly<{ value: string; label: string }>;
 
 const EARLIER_MONTH_COUNT = 24;
-const MONTH_FORMAT = new Intl.DateTimeFormat(LOCALE, {
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
 
 export function readIncomeMonths({
   isoDate,
@@ -21,7 +16,7 @@ export function readIncomeMonths({
   const listedMonths = months.includes(selectedMonth) ? months : [selectedMonth, ...months];
   const incomeMonths = listedMonths.map((month) => ({
     value: month,
-    label: MONTH_FORMAT.format(new Date(`${month}T00:00:00Z`)),
+    label: toMonthText(month),
   }));
   return incomeMonths;
 }

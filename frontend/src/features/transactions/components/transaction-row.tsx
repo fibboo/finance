@@ -5,6 +5,7 @@ import { LOCATION_ICON_PATH } from '@/components/location-icon';
 import type { ArrowKeySelectionProps } from '@/hooks/use-arrow-key-selection';
 import { readAccountColor } from '@/lib/account-colors';
 import type { components } from '@/lib/api-schema';
+import { toMonthText } from '@/lib/format-date';
 import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import {
@@ -134,6 +135,12 @@ export function TransactionRow({
           >
             {title}
           </Link>
+        )}
+        {transaction.transaction_type === 'INCOME' && transaction.income_period !== null && (
+          <span className={styles['incomePeriod']}>
+            {DETAILS_SEPARATOR}
+            {toMonthText(transaction.income_period)}
+          </span>
         )}
         {location !== undefined && (
           <span className={styles['location']}>

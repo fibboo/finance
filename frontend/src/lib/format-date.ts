@@ -1,4 +1,12 @@
+import { LOCALE } from '@/lib/format-money';
+
 type DatePart = 'day' | 'month' | 'year';
+
+const MONTH_FORMAT = new Intl.DateTimeFormat(LOCALE, {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
 
 const DATE_PART_ORDER: readonly DatePart[] = ['day', 'month', 'year'];
 const DATE_SEPARATOR = '.';
@@ -26,6 +34,11 @@ export function toDateText(isoDate: string): string {
   const dateParts: Readonly<Record<DatePart, string>> = { day, month, year };
   const dateText = DATE_PART_ORDER.map((part) => dateParts[part]).join(DATE_SEPARATOR);
   return dateText;
+}
+
+export function toMonthText(isoDate: string): string {
+  const monthText = MONTH_FORMAT.format(new Date(`${isoDate}T00:00:00Z`));
+  return monthText;
 }
 
 export function readIsoDate(dateText: string): string | undefined {

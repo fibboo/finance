@@ -107,6 +107,12 @@
   color: var(--color-muted);
 }
 
+.incomePeriod {
+  margin-inline-start: var(--space-2);
+  font-size: var(--font-size-2xs);
+  color: var(--color-muted);
+}
+
 .locationIcon {
   --location-icon-size: var(--size-location-icon);
 
@@ -229,6 +235,7 @@
   }
 
   .location,
+  .incomePeriod,
   .details,
   .detailsText,
   .comment,
