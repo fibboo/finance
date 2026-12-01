@@ -6,6 +6,7 @@ import { toDateText } from '@/lib/format-date';
 import { DUPLICATES_ELEMENT_ID, type ImportRow } from '../api/import-decisions';
 import styles from './duplicate-rows.module.css';
 import controls from './import-controls.module.css';
+import { readRowAmounts, readRowName } from './row-text';
 
 const VISIBLE_ROWS = 20;
 
@@ -18,21 +19,6 @@ type DuplicateRowsProps = Readonly<{
   renderMatch: (row: ImportRow) => ReactNode;
   onDecide: (change: Readonly<{ rows: readonly ImportRow[]; isKept: boolean }>) => void;
 }>;
-
-function readRowName(row: Readonly<ImportRow>): string {
-  const name = [row.from_name, row.to_name].filter((value) => value !== null).join(' → ');
-  return name;
-}
-
-function readRowAmounts(row: Readonly<ImportRow>): string {
-  const amount = [row.amount, row.currency].filter((value) => value !== null).join(' ');
-  const isConverted =
-    row.to_amount !== null && (row.to_amount !== row.amount || row.to_currency !== row.currency);
-  const amounts = isConverted
-    ? `${amount} → ${[row.to_amount, row.to_currency].filter((value) => value !== null).join(' ')}`
-    : amount;
-  return amounts;
-}
 
 export function DuplicateRows({
   rows,

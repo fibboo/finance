@@ -1782,6 +1782,132 @@ test('shows the previewed balances and restores a deleted account before preview
   });
 });
 
+test('shows the rows the preview run refused, grouped by reason', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const deletedAccount = 'The account Old savings is deleted';
+  const noRate = 'The account Travel card has no rate';
+  const refusedRow = (rowNumber: number, message: string) => ({
+    ...firstRow,
+    row_number: rowNumber,
+    transaction_date: '2026-11-29',
+    comment: `Note ${String(rowNumber)}`,
+    errors: [{ column: null, code: 'TRANSACTION_REFUSED', message, correction: null }],
+  });
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () =>
+      HttpResponse.json({
+        ...previewedImport,
+        error_row_count: 3,
+        preview: { ...readyPreview, error_row_count: 3 },
+      } satisfies components['schemas']['TransactionImport']),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get(`${importUrl}/${firstImport.id}/rows`, ({ request }) => {
+      expect(new URL(request.url).searchParams.get('has_errors')).toBe('true');
+      return HttpResponse.json({
+        page: 1,
+        pages: 1,
+        items: [
+          refusedRow(5, deletedAccount),
+          refusedRow(6, noRate),
+          refusedRow(9, deletedAccount),
+        ],
+      });
+    }),
+  );
+  render(<Component />, {
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
+  });
+  const group = await screen.findByText(deletedAccount);
+  expect(screen.getByText(noRate)).toBeVisible();
+  expect(screen.getByText('2 ×')).toBeVisible();
+
+  // act
+  await user.click(group);
+
+  // assert
+  expect(await screen.findByText('Row 9')).toBeVisible();
+  expect(screen.getByText('Row 5')).toBeVisible();
+});
+
+test('drops the refused rows of a run once the preview runs again without errors', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const deletedAccountId = '5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f';
+  const deletedAccount = 'The account Old savings is deleted';
+  let transactionImport: components['schemas']['TransactionImport'] = {
+    ...previewedImport,
+    error_row_count: 1,
+    preview: {
+      ...readyPreview,
+      error_row_count: 1,
+      import_errors: [
+        {
+          code: 'DELETED_ACCOUNT_TRANSACTION_FORBIDDEN',
+          message: 'The import changes the balance of the deleted account Old savings.',
+          account_id: deletedAccountId,
+        },
+      ],
+    },
+  };
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () => HttpResponse.json(transactionImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get(`${importUrl}/${firstImport.id}/rows`, () =>
+      HttpResponse.json({
+        page: 1,
+        pages: 1,
+        items: [
+          {
+            ...firstRow,
+            row_number: 5,
+            errors: [
+              {
+                column: null,
+                code: 'TRANSACTION_REFUSED',
+                message: deletedAccount,
+                correction: null,
+              },
+            ],
+          },
+        ],
+      }),
+    ),
+    http.post(`http://localhost/api/accounting/accounts/${deletedAccountId}/restore`, () =>
+      HttpResponse.json({ id: deletedAccountId }),
+    ),
+    http.post(`${importUrl}/${firstImport.id}/preview`, () => {
+      transactionImport = {
+        ...previewedImport,
+        preview: { ...readyPreview, computed_at: '2026-11-29T15:00:00Z' },
+      };
+      return HttpResponse.json(transactionImport);
+    }),
+  );
+  render(<Component />, {
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
+  });
+  expect(await screen.findByText(deletedAccount)).toBeVisible();
+
+  // act
+  await user.click(screen.getByRole('button', { name: 'Restore the account' }));
+
+  // assert
+  await waitFor(() => {
+    expect(screen.queryByRole('heading', { name: 'Rows with errors' })).not.toBeInTheDocument();
+  });
+  expect(screen.queryByText(deletedAccount)).not.toBeInTheDocument();
+});
+
 test('confirms the import, waits for the apply and links to its transactions', async () => {
   // arrange
   const user = userEvent.setup();
