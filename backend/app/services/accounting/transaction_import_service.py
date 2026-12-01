@@ -12,7 +12,7 @@ from uuid import UUID
 from fastapi import UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi_pagination import Page
-from pydantic import StringConstraints, ValidationError
+from pydantic import StringConstraints, TypeAdapter, ValidationError
 from sqlalchemy import Row
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
@@ -83,6 +83,8 @@ from app.services.accounting.transaction_processor.base import TransactionProces
 from app.utils import utils
 
 logger = get_logger(logger_name=__name__)
+
+_COMMENT_ADAPTER: TypeAdapter[str] = TypeAdapter(TransactionComment)
 
 _COLUMN_FIELDS: frozendict[ImportColumn, str] = frozendict(
     {
@@ -594,22 +596,9 @@ async def _write_import(
         if row.row_number in row_errors:
             continue
 
-        try:
-            request: MovementRequest | AdjustmentCreate = _build_request(
-                row=row, entity_ids=entity_ids, base_currency=base_currency.code
-            )
-        except ValidationError:
-            comment_limits: StringConstraints = TransactionComment.__metadata__[0]
-            header: str = IMPORT_COLUMN_HEADERS[ImportColumn.COMMENT]
-            row_errors[row.row_number] = [
-                ImportRowError(
-                    column=ImportColumn.COMMENT,
-                    code=ImportRowErrorCode.INVALID_COMMENT,
-                    message=f"{header} must be {comment_limits.min_length} to {comment_limits.max_length} characters",
-                    correction=None,
-                )
-            ]
-            continue
+        request: MovementRequest | AdjustmentCreate = _build_request(
+            row=row, entity_ids=entity_ids, base_currency=base_currency.code
+        )
 
         processor: TransactionProcessor = factory.get_processor(
             db=db, user_id=user_id, transaction_type=row.transaction_type
@@ -1013,7 +1002,25 @@ def _file_errors(*, row: TransactionImportRow) -> list[ImportRowError]:
         if error.code == ImportRowErrorCode.FIELD_REQUIRED and is_entity_column and error.column not in required:
             continue
 
+        if error.code == ImportRowErrorCode.INVALID_COMMENT:
+            continue
+
         errors.append(error)
+
+    if row.comment is not None:
+        comment_limits: StringConstraints = TransactionComment.__metadata__[0]
+        try:
+            _COMMENT_ADAPTER.validate_python(row.comment)
+        except ValidationError:
+            header: str = IMPORT_COLUMN_HEADERS[ImportColumn.COMMENT]
+            errors.append(
+                ImportRowError(
+                    column=ImportColumn.COMMENT,
+                    code=ImportRowErrorCode.INVALID_COMMENT,
+                    message=f"{header} must be {comment_limits.min_length} to {comment_limits.max_length} characters",
+                    correction=None,
+                )
+            )
 
     return errors
 
