@@ -7,7 +7,7 @@ import { Component } from '@/app/routes/transaction-import';
 import { startSession } from '@/features/auth/api/session';
 import type { components } from '@/lib/api-schema';
 import { render } from '@/test/render';
-import { server } from '@/test/setup';
+import { defaultCategoryTypeId, server } from '@/test/setup';
 
 const importUrl = 'http://localhost/api/accounting/transaction-imports';
 const firstImport = {
@@ -405,4 +405,760 @@ test('updates the default error filter when the open import gains row errors', a
   // assert
   expect(await screen.findByText('Date is invalid')).toBeVisible();
   expect(screen.getByRole('checkbox', { name: 'Only rows with errors' })).toBeChecked();
+});
+
+const matchDictionaries = {
+  ...dictionaries,
+  import_entity_kinds: [
+    { key: 'MONEY_ACCOUNT', label: 'Money accounts' },
+    { key: 'CATEGORY', label: 'Categories' },
+    { key: 'INCOME_SOURCE', label: 'Income sources' },
+    { key: 'LOCATION', label: 'Locations' },
+  ],
+  import_match_issues: [
+    { key: 'AMBIGUOUS', label: 'Several matches' },
+    { key: 'UNASSIGNED', label: 'Not assigned' },
+  ],
+  category_purposes: [
+    { key: 'PERSONAL', label: 'Personal' },
+    { key: 'INCOME_COST', label: 'Income cost' },
+  ],
+};
+
+const residentAccountId = 'b5518716-647b-4e11-9a64-7c15d3327cd1';
+const secondAccountId = 'd4cd46ed-a7ba-4920-a9b1-30adc38899a3';
+const sourceId = 'f644adc5-3d27-47a0-bc56-05f4b0b27bc8';
+const existingTransactionId = 'bc0bddcb-eabd-4ee2-8a66-642588ab43a3';
+const destination = {
+  id: residentAccountId,
+  name: 'Existing wallet',
+  currency: 'EUR',
+  kind: 'ASSET',
+};
+const sourceDecision = {
+  kind: 'INCOME_SOURCE',
+  name: 'Freelance',
+  currency: null,
+  action: 'USE_EXISTING',
+  entity_id: sourceId,
+} as const;
+
+test('opens Match and saves a candidate from another catalog page alongside existing decisions', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const walletGroup = {
+    kind: 'MONEY_ACCOUNT',
+    name: 'Imported wallet',
+    currency: 'EUR',
+    row_count: 1,
+    issue: 'AMBIGUOUS',
+    candidate_ids: [residentAccountId],
+    decisions: [],
+  } satisfies components['schemas']['ImportEntityGroup'];
+  const sourceGroup = {
+    kind: 'INCOME_SOURCE',
+    name: 'Freelance',
+    currency: null,
+    row_count: 1,
+    issue: null,
+    candidate_ids: [sourceId],
+    decisions: [sourceDecision],
+  } satisfies components['schemas']['ImportEntityGroup'];
+  const walletDecision = {
+    kind: 'MONEY_ACCOUNT',
+    name: 'Imported wallet',
+    currency: 'EUR',
+    action: 'USE_EXISTING',
+    entity_id: secondAccountId,
+  } as const;
+  const duplicateDecision = {
+    row_number: 4,
+    is_kept: true,
+    duplicate_transaction_id: existingTransactionId,
+    duplicate_row_number: null,
+  } as const;
+  let currentImport: components['schemas']['TransactionImport'] = {
+    ...firstImport,
+    entities: [walletGroup, sourceGroup],
+    duplicate_row_count: 1,
+  };
+  const requests: unknown[] = [];
+  server.use(
+    http.get(`${importUrl}/current`, () => HttpResponse.json(currentImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const page = Number(new URL(request.url).searchParams.get('page'));
+      const items =
+        page === 1
+          ? [destination, { id: sourceId, name: 'Freelance', kind: 'INCOME', currency: null }]
+          : [{ ...destination, id: secondAccountId, name: 'Another wallet' }];
+      return HttpResponse.json({ page, pages: 2, total: 3, items });
+    }),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, total: 0, items: [] }),
+    ),
+    http.get(`http://localhost/api/accounting/transactions/${existingTransactionId}`, () =>
+      HttpResponse.json({
+        transaction_date: '2026-11-20',
+        comment: 'Matching ledger entry',
+        postings: [
+          { account: destination },
+          { account: { id: sourceId, name: 'Freelance', kind: 'INCOME' } },
+        ],
+      }),
+    ),
+    http.get(`${importUrl}/${firstImport.id}/rows`, () =>
+      HttpResponse.json({
+        page: 1,
+        pages: 1,
+        total: 1,
+        items: [{ ...firstRow, is_kept: true, duplicate_transaction_id: existingTransactionId }],
+      }),
+    ),
+    http.put(`${importUrl}/${firstImport.id}/decisions`, async ({ request }) => {
+      requests.push(await request.json());
+      currentImport = {
+        ...currentImport,
+        is_ready_for_preview: true,
+        error_row_count: 0,
+        entities: [{ ...walletGroup, issue: null, decisions: [walletDecision] }, sourceGroup],
+      };
+      return HttpResponse.json(currentImport);
+    }),
+  );
+  const { router } = render(<Component />, { initialEntries: ['/transactions/import'] });
+
+  // act
+  await user.click(await screen.findByRole('button', { name: 'Continue to matching' }));
+  expect(await screen.findByRole('heading', { name: 'Match the names' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled();
+  await user.click(await screen.findByRole('button', { name: /Imported wallet/ }));
+  expect(screen.getByRole('button', { name: /Existing wallet/ })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Choose another' }));
+  await user.type(screen.getByRole('searchbox', { name: 'Search existing entries' }), 'Another');
+  await user.click(screen.getByRole('button', { name: /Another wallet/ }));
+
+  // assert
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeEnabled();
+  });
+  expect(await screen.findByText('Matching ledger entry')).toBeVisible();
+  expect(screen.getByText('Existing wallet · Freelance')).toBeVisible();
+  expect(requests).toEqual([
+    { entities: [walletDecision, sourceDecision], duplicates: [duplicateDecision] },
+  ]);
+  expect(new URLSearchParams(router.state.location.search).get('step')).toBe('match');
+  await user.click(screen.getByRole('button', { name: 'Back to the file' }));
+  expect(await screen.findByRole('heading', { name: firstImport.file_name })).toBeVisible();
+});
+
+test('saves changes to a proposed category as its fields are edited', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const categoryDecision = {
+    kind: 'CATEGORY',
+    name: 'Gifts',
+    currency: null,
+    action: 'CREATE',
+    new_entity: { name: 'Gifts', category_purpose: 'PERSONAL' },
+  } as const;
+  const group = {
+    kind: 'CATEGORY',
+    name: 'Gifts',
+    currency: null,
+    row_count: 1,
+    issue: null,
+    candidate_ids: [],
+    decisions: [categoryDecision],
+  } satisfies components['schemas']['ImportEntityGroup'];
+  let currentImport: components['schemas']['TransactionImport'] = {
+    ...firstImport,
+    entities: [group],
+  };
+  const requests: unknown[] = [];
+  server.use(
+    http.get(`${importUrl}/current`, () => HttpResponse.json(currentImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get(`${importUrl}/${firstImport.id}/rows`, () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.put(`${importUrl}/${firstImport.id}/decisions`, async ({ request }) => {
+      requests.push(await request.json());
+      const edited = {
+        ...categoryDecision,
+        new_entity: {
+          ...categoryDecision.new_entity,
+          name: 'Birthday gifts',
+          classification_id: defaultCategoryTypeId,
+        },
+      };
+      currentImport = { ...currentImport, entities: [{ ...group, decisions: [edited] }] };
+      return HttpResponse.json(currentImport);
+    }),
+  );
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+  });
+  await user.click(await screen.findByRole('button', { name: /Gifts/ }));
+
+  // act
+  const name = screen.getByRole('textbox', { name: 'Name' });
+  await user.clear(name);
+  await user.type(name, 'Birthday gifts');
+  await user.tab();
+
+  // assert
+  expect(await screen.findByText('Birthday gifts')).toBeVisible();
+  expect(requests).toEqual([
+    {
+      entities: [
+        {
+          ...categoryDecision,
+          new_entity: {
+            name: 'Birthday gifts',
+            currency: null,
+            classification_id: null,
+            category_purpose: 'PERSONAL',
+          },
+        },
+      ],
+      duplicates: [],
+    },
+  ]);
+});
+
+const giftsGroup = {
+  kind: 'CATEGORY',
+  name: 'Gifts',
+  currency: null,
+  row_count: 1,
+  issue: null,
+  candidate_ids: [],
+  decisions: [
+    {
+      kind: 'CATEGORY',
+      name: 'Gifts',
+      currency: null,
+      action: 'CREATE',
+      new_entity: { name: 'Gifts', category_purpose: 'PERSONAL' },
+    },
+  ],
+} satisfies components['schemas']['ImportEntityGroup'];
+
+test('keeps an existing match until a new category is confirmed with Save creation', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const group = {
+    ...giftsGroup,
+    candidate_ids: [sourceId],
+    decisions: [
+      {
+        kind: 'CATEGORY',
+        name: 'Gifts',
+        currency: null,
+        action: 'USE_EXISTING',
+        entity_id: sourceId,
+      },
+    ],
+  } satisfies components['schemas']['ImportEntityGroup'];
+  const requests: unknown[] = [];
+  server.use(
+    http.get(`${importUrl}/current`, () =>
+      HttpResponse.json({ ...firstImport, error_row_count: 0, entities: [group] }),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.put(`${importUrl}/${firstImport.id}/decisions`, async ({ request }) => {
+      requests.push(await request.json());
+      return HttpResponse.json({ ...firstImport, entities: [group] });
+    }),
+  );
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+  });
+  await user.click(await screen.findByRole('button', { name: /Gifts/ }));
+  await user.click(screen.getByRole('button', { name: 'Create' }));
+
+  // act
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), defaultCategoryTypeId);
+
+  // assert
+  expect(screen.getByRole('button', { name: 'Save creation' })).toBeVisible();
+  expect(requests).toEqual([]);
+});
+
+test('shows the fields the backend rejected when a decision is saved', async () => {
+  // arrange
+  const user = userEvent.setup();
+  server.use(
+    http.get(`${importUrl}/current`, () =>
+      HttpResponse.json({ ...firstImport, error_row_count: 1, entities: [giftsGroup] }),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.put(`${importUrl}/${firstImport.id}/decisions`, () =>
+      HttpResponse.json(
+        {
+          detail: [
+            {
+              loc: ['body', 'entities', 0, 'new_entity', 'name'],
+              msg: 'Name is not allowed',
+              type: 'value_error',
+            },
+          ],
+        },
+        { status: 422 },
+      ),
+    ),
+  );
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+  });
+  expect(await screen.findByText(/1 row with errors/)).toBeVisible();
+  await user.click(await screen.findByRole('button', { name: /Gifts/ }));
+
+  // act
+  await user.type(screen.getByRole('textbox', { name: 'Name' }), ' for friends');
+  await user.tab();
+
+  // assert
+  expect(await screen.findByText('The decision was not saved: Name is not allowed')).toBeVisible();
+});
+
+test('assigns selected and remaining blank accounts without resubmitting assigned cells', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const group = {
+    kind: 'MONEY_ACCOUNT',
+    name: null,
+    currency: 'EUR',
+    row_count: 2,
+    issue: 'AMBIGUOUS',
+    candidate_ids: [residentAccountId, secondAccountId],
+    decisions: [],
+  } satisfies components['schemas']['ImportEntityGroup'];
+  const blankRows = [
+    { ...firstRow, from_name: null, errors: [] },
+    { ...firstRow, from_name: null, row_number: 8, errors: [] },
+  ];
+  let currentImport: components['schemas']['TransactionImport'] = {
+    ...firstImport,
+    entities: [group],
+  };
+  const firstDecision = {
+    kind: 'MONEY_ACCOUNT',
+    name: null,
+    currency: 'EUR',
+    action: 'USE_EXISTING',
+    entity_id: residentAccountId,
+    column: 'FROM',
+    row_numbers: [4],
+  } satisfies components['schemas']['ImportEntityDecision'];
+  const secondDecision = {
+    ...firstDecision,
+    entity_id: secondAccountId,
+    row_numbers: [8],
+  } satisfies components['schemas']['ImportEntityDecision'];
+  const requests: unknown[] = [];
+  server.use(
+    http.get(`${importUrl}/current`, () => HttpResponse.json(currentImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        page: 1,
+        pages: 1,
+        items: [destination, { ...destination, id: secondAccountId, name: 'Another wallet' }],
+      }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get(`${importUrl}/${firstImport.id}/rows`, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      if (
+        params.get('entity_kind') !== 'MONEY_ACCOUNT' ||
+        params.get('entity_currency') !== 'EUR' ||
+        params.has('entity_name')
+      ) {
+        return new HttpResponse(null, { status: 400 });
+      }
+      return HttpResponse.json({ page: 1, pages: 1, total: 2, items: blankRows });
+    }),
+    http.put(`${importUrl}/${firstImport.id}/decisions`, async ({ request }) => {
+      requests.push(await request.json());
+      const decisions = requests.length === 1 ? [firstDecision] : [firstDecision, secondDecision];
+      currentImport = {
+        ...currentImport,
+        entities: [{ ...group, issue: decisions.length === 1 ? 'UNASSIGNED' : null, decisions }],
+      };
+      return HttpResponse.json(currentImport);
+    }),
+  );
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+  });
+  await user.click(await screen.findByRole('button', { name: /Blank · EUR/ }));
+
+  // act
+  const first = await screen.findByRole('checkbox', { name: 'Row 4 From' });
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Account' }), residentAccountId);
+  await user.click(first);
+  await user.click(screen.getByRole('button', { name: 'Apply to selected (1)' }));
+  await waitFor(() => {
+    expect(first).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Account' })).toBeEnabled();
+  });
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Account' }), secondAccountId);
+  await user.click(screen.getByRole('button', { name: 'Apply to remaining (1)' }));
+
+  // assert
+  expect(await screen.findByText('Another wallet → Groceries')).toBeVisible();
+  expect(requests).toEqual([
+    { entities: [firstDecision], duplicates: [] },
+    { entities: [firstDecision, secondDecision], duplicates: [] },
+  ]);
+});
+
+test('keeps a single duplicate and skips every duplicate across pages while keeping entity decisions', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const sourceGroup = {
+    kind: 'INCOME_SOURCE',
+    name: 'Freelance',
+    currency: null,
+    row_count: 1,
+    issue: null,
+    candidate_ids: [sourceId],
+    decisions: [sourceDecision],
+  } satisfies components['schemas']['ImportEntityGroup'];
+  let currentImport: components['schemas']['TransactionImport'] = {
+    ...firstImport,
+    entities: [sourceGroup],
+    duplicate_row_count: 2,
+    undecided_duplicate_count: 2,
+  };
+  let duplicateRows: components['schemas']['TransactionImportRow'][] = [
+    { ...firstRow, duplicate_row_number: 2 },
+    { ...firstRow, row_number: 6, duplicate_row_number: 2 },
+  ];
+  const requests: unknown[] = [];
+  server.use(
+    http.get(`${importUrl}/current`, () => HttpResponse.json(currentImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        page: 1,
+        pages: 1,
+        items: [{ id: sourceId, name: 'Freelance', kind: 'INCOME', currency: null }],
+      }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get(`${importUrl}/${firstImport.id}/rows`, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const page = Number(params.get('page'));
+      if (params.get('is_duplicate') === 'true') {
+        return HttpResponse.json({ page, pages: 2, items: duplicateRows.slice(page - 1, page) });
+      }
+      return HttpResponse.json({
+        page: 1,
+        pages: 1,
+        items: [{ ...firstRow, row_number: 2, from_name: 'First file record' }],
+      });
+    }),
+    http.put(`${importUrl}/${firstImport.id}/decisions`, async ({ request }) => {
+      requests.push(await request.json());
+      if (requests.length === 1) {
+        duplicateRows = duplicateRows.map((row) =>
+          row.row_number === 4 ? { ...row, is_kept: true } : row,
+        );
+        currentImport = { ...currentImport, undecided_duplicate_count: 1 };
+      } else {
+        duplicateRows = duplicateRows.map((row) => ({ ...row, is_kept: false }));
+        currentImport = {
+          ...currentImport,
+          undecided_duplicate_count: 0,
+          is_ready_for_preview: true,
+        };
+      }
+      return HttpResponse.json(currentImport);
+    }),
+  );
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+  });
+
+  // act
+  await user.click(await screen.findByRole('button', { name: 'Keep row 4' }));
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: 'Keep row 4' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Skip all' })).toBeEnabled();
+  });
+  await user.click(screen.getByRole('button', { name: 'Skip all' }));
+
+  // assert
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: 'Skip row 6' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+  expect(screen.getAllByText('First file record → Groceries')).toHaveLength(2);
+  expect(requests).toEqual([
+    {
+      entities: [sourceDecision],
+      duplicates: [
+        { row_number: 4, is_kept: true, duplicate_row_number: 2, duplicate_transaction_id: null },
+      ],
+    },
+    {
+      entities: [sourceDecision],
+      duplicates: [
+        { row_number: 4, is_kept: false, duplicate_row_number: 2, duplicate_transaction_id: null },
+        { row_number: 6, is_kept: false, duplicate_row_number: 2, duplicate_transaction_id: null },
+      ],
+    },
+  ]);
+});
+
+test('prevents giving both blank sides of a transfer the same account', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const group = {
+    kind: 'MONEY_ACCOUNT',
+    name: null,
+    currency: 'EUR',
+    row_count: 1,
+    issue: 'AMBIGUOUS',
+    candidate_ids: [residentAccountId, secondAccountId],
+    decisions: [],
+  } satisfies components['schemas']['ImportEntityGroup'];
+  const transfer = {
+    ...firstRow,
+    transaction_type: 'TRANSFER',
+    from_name: null,
+    to_name: null,
+    to_amount: firstRow.amount,
+    to_currency: 'EUR',
+    errors: [],
+  } satisfies components['schemas']['TransactionImportRow'];
+  const from = {
+    kind: 'MONEY_ACCOUNT',
+    name: null,
+    currency: 'EUR',
+    action: 'USE_EXISTING',
+    entity_id: residentAccountId,
+    column: 'FROM',
+    row_numbers: [4],
+  } satisfies components['schemas']['ImportEntityDecision'];
+  const to = {
+    ...from,
+    entity_id: secondAccountId,
+    column: 'TO',
+  } satisfies components['schemas']['ImportEntityDecision'];
+  let currentImport: components['schemas']['TransactionImport'] = {
+    ...firstImport,
+    entities: [group],
+  };
+  const requests: unknown[] = [];
+  server.use(
+    http.get(`${importUrl}/current`, () => HttpResponse.json(currentImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        page: 1,
+        pages: 1,
+        items: [destination, { ...destination, id: secondAccountId, name: 'Another wallet' }],
+      }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get(`${importUrl}/${firstImport.id}/rows`, () =>
+      HttpResponse.json({ page: 1, pages: 1, items: [transfer] }),
+    ),
+    http.put(`${importUrl}/${firstImport.id}/decisions`, async ({ request }) => {
+      requests.push(await request.json());
+      const decisions = requests.length === 1 ? [from] : [from, to];
+      currentImport = {
+        ...currentImport,
+        is_ready_for_preview: decisions.length === 2,
+        entities: [{ ...group, issue: decisions.length === 1 ? 'UNASSIGNED' : null, decisions }],
+      };
+      return HttpResponse.json(currentImport);
+    }),
+  );
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+  });
+  await user.click(await screen.findByRole('button', { name: /Blank · EUR/ }));
+  const fromCell = await screen.findByRole('checkbox', { name: 'Row 4 From' });
+  const toCell = screen.getByRole('checkbox', { name: 'Row 4 To' });
+  const account = screen.getByRole('combobox', { name: 'Account' });
+
+  // act
+  await user.selectOptions(account, residentAccountId);
+  expect(screen.getByRole('button', { name: 'Apply to remaining (2)' })).toBeDisabled();
+  await user.click(fromCell);
+  await user.click(toCell);
+  expect(screen.getByRole('button', { name: 'Apply to selected (2)' })).toBeDisabled();
+  expect(screen.getByText(/A transfer needs two different accounts/)).toBeVisible();
+  await user.click(toCell);
+  await user.click(screen.getByRole('button', { name: 'Apply to selected (1)' }));
+  await waitFor(() => {
+    expect(fromCell).toBeDisabled();
+    expect(account).toBeEnabled();
+  });
+  expect(screen.getByRole('button', { name: 'Apply to remaining (1)' })).toBeDisabled();
+  await user.selectOptions(account, secondAccountId);
+  await user.click(screen.getByRole('button', { name: 'Apply to remaining (1)' }));
+
+  // assert
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeEnabled();
+  });
+  expect(requests).toEqual([
+    { entities: [from], duplicates: [] },
+    { entities: [from, to], duplicates: [] },
+  ]);
+});
+
+test('reopens Match to replace a saved same-account conflict without changing other assignments', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const original = {
+    kind: 'MONEY_ACCOUNT',
+    name: null,
+    currency: 'EUR',
+    action: 'USE_EXISTING',
+    entity_id: residentAccountId,
+  } satisfies components['schemas']['ImportEntityDecision'];
+  const group = {
+    kind: 'MONEY_ACCOUNT',
+    name: null,
+    currency: 'EUR',
+    row_count: 2,
+    issue: null,
+    candidate_ids: [residentAccountId, secondAccountId],
+    decisions: [original],
+  } satisfies components['schemas']['ImportEntityGroup'];
+  const transfer = {
+    ...firstRow,
+    transaction_type: 'TRANSFER',
+    from_name: null,
+    to_name: null,
+    to_amount: firstRow.amount,
+    to_currency: 'EUR',
+    errors: [
+      {
+        column: 'TO',
+        code: 'SAME_ACCOUNT',
+        message: 'A transfer needs two different accounts',
+        correction: null,
+      },
+    ],
+  } satisfies components['schemas']['TransactionImportRow'];
+  const expense = { ...firstRow, from_name: null, row_number: 8, errors: [] };
+  const retained = {
+    ...original,
+    column: 'FROM',
+    row_numbers: [4, 8],
+  } satisfies components['schemas']['ImportEntityDecision'];
+  const replacement = {
+    ...original,
+    entity_id: secondAccountId,
+    column: 'TO',
+    row_numbers: [4],
+  } satisfies components['schemas']['ImportEntityDecision'];
+  let currentImport: components['schemas']['TransactionImport'] = {
+    ...firstImport,
+    error_row_count: 1,
+    entities: [group],
+  };
+  const requests: unknown[] = [];
+  server.use(
+    http.get(`${importUrl}/current`, () => HttpResponse.json(currentImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        page: 1,
+        pages: 1,
+        items: [destination, { ...destination, id: secondAccountId, name: 'Another wallet' }],
+      }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get(`${importUrl}/${firstImport.id}/rows`, () =>
+      HttpResponse.json({
+        page: 1,
+        pages: 1,
+        items: [{ ...transfer, errors: requests.length === 0 ? transfer.errors : [] }, expense],
+      }),
+    ),
+    http.put(`${importUrl}/${firstImport.id}/decisions`, async ({ request }) => {
+      requests.push(await request.json());
+      currentImport = {
+        ...currentImport,
+        error_row_count: 0,
+        is_ready_for_preview: true,
+        entities: [{ ...group, decisions: [retained, replacement] }],
+      };
+      return HttpResponse.json(currentImport);
+    }),
+  );
+  render(<Component />, { initialEntries: ['/transactions/import'] });
+
+  // act
+  await user.click(await screen.findByRole('button', { name: 'Continue to matching' }));
+  await user.click(await screen.findByRole('button', { name: /Blank · EUR/ }));
+  const toCell = await screen.findByRole('checkbox', { name: 'Row 4 To' });
+  expect(toCell).toBeEnabled();
+  expect(screen.getByRole('checkbox', { name: 'Row 8 From' })).toBeDisabled();
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Account' }), secondAccountId);
+  await user.click(toCell);
+  await user.click(screen.getByRole('button', { name: 'Apply to selected (1)' }));
+
+  // assert
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeEnabled();
+  });
+  expect(toCell).toBeDisabled();
+  expect(requests).toEqual([{ entities: [retained, replacement], duplicates: [] }]);
 });

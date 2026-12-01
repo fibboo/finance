@@ -14,6 +14,7 @@ type ImportSummaryProps = Readonly<{
   upload: ReactNode;
   isDiscardDisabled: boolean;
   onDiscard: () => void;
+  onMatch: () => void;
 }>;
 
 export function ImportSummary({
@@ -21,11 +22,13 @@ export function ImportSummary({
   upload,
   isDiscardDisabled,
   onDiscard,
+  onMatch,
 }: ImportSummaryProps) {
   const report = useMutation(transactionImportMutations.report());
   const { id, file_name, row_count, error_row_count, ignored_columns, already_imported_on } =
     transactionImport;
   const hasErrors = error_row_count > 0;
+  const hasMatching = !hasErrors || transactionImport.entities.length > 0;
 
   return (
     <section className={controls['card']} aria-labelledby="import-file-title">
@@ -68,12 +71,11 @@ export function ImportSummary({
       )}
       {hasErrors && (
         <p className={controls['text']}>
-          Fix the rows in the file and upload it again. The report lists every error next to its
-          row.
+          Fix file errors and upload the file again. The report lists every error next to its row.
         </p>
       )}
-      {hasErrors ? (
-        <div className={controls['buttons']}>
+      <div className={controls['buttons']}>
+        {hasErrors && (
           <button
             type="button"
             className={controls['secondaryButton']}
@@ -85,14 +87,18 @@ export function ImportSummary({
             <ImportIcon icon="download" />
             Error report
           </button>
-        </div>
-      ) : (
-        <div className={controls['buttons']}>
-          <button type="button" className={controls['primaryButton']} disabled>
+        )}
+        {hasMatching && (
+          <button
+            type="button"
+            className={controls['primaryButton']}
+            disabled={isDiscardDisabled}
+            onClick={onMatch}
+          >
             Continue to matching
           </button>
-        </div>
-      )}
+        )}
+      </div>
       <div className={controls['buttons']}>
         {upload}
         <button

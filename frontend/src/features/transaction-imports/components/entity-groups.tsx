@@ -1,0 +1,163 @@
+import { useState } from 'react';
+
+import type { components } from '@/lib/api-schema';
+
+import {
+  readGroupKey,
+  type EntityDecision as Decision,
+  type ImportGroup,
+} from '../api/import-decisions';
+import { BlankAssignment } from './blank-assignment';
+import { EntityDecision, type ImportEntityOption } from './entity-decision';
+import styles from './entity-groups.module.css';
+import controls from './import-controls.module.css';
+import { ImportIcon } from './import-icon';
+
+type DictionaryItem = components['schemas']['DictionaryItem'];
+type Classification = components['schemas']['Classification'];
+
+export type ImportMatchChoices = Readonly<{
+  options: readonly ImportEntityOption[];
+  moneyAccountTypes: readonly Classification[];
+  expenseCategoryTypes: readonly Classification[];
+  kinds: readonly DictionaryItem[];
+  issues: readonly DictionaryItem[];
+  purposes: readonly DictionaryItem[];
+}>;
+
+type EntityGroupsProps = Readonly<{
+  importId: string;
+  groups: readonly ImportGroup[];
+  choices: ImportMatchChoices;
+  isSaving: boolean;
+  onSave: (change: Readonly<{ group: ImportGroup; decisions: readonly Decision[] }>) => void;
+}>;
+
+export function EntityGroups({ importId, groups, choices, isSaving, onSave }: EntityGroupsProps) {
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+
+  return (
+    <>
+      {choices.kinds.map(({ key: kind, label }) => {
+        const kindGroups = groups.filter((group) => group.kind === kind);
+        if (kindGroups.length === 0) {
+          return null;
+        }
+        const classifications =
+          kind === 'MONEY_ACCOUNT'
+            ? choices.moneyAccountTypes
+            : kind === 'CATEGORY'
+              ? choices.expenseCategoryTypes
+              : [];
+        return (
+          <section key={kind} className={controls['card']} aria-label={label}>
+            <h2 className={controls['cardTitle']}>
+              {label} <span className={styles['count']}>{kindGroups.length}</span>
+            </h2>
+            <ul className={styles['groups']}>
+              {kindGroups.map((group) => {
+                const key = readGroupKey(group);
+                const isOpen = openGroup === key;
+                const isBlankAccount = group.kind === 'MONEY_ACCOUNT' && group.name === null;
+                const issue = choices.issues.find(({ key }) => key === group.issue)?.label;
+                const options = choices.options.filter(
+                  (option) => option.kind === group.kind && option.currency === group.currency,
+                );
+                const firstDecision = group.decisions[0];
+                const existingName = choices.options.find(
+                  ({ id }) => id === firstDecision?.entity_id,
+                )?.name;
+                const decisionName =
+                  group.decisions.length > 1
+                    ? `${String(group.decisions.length)} assignments`
+                    : (firstDecision?.new_entity?.name ??
+                      existingName ??
+                      group.name ??
+                      'No location');
+                const name =
+                  group.name ?? (group.currency !== null ? `Blank · ${group.currency}` : 'Blank');
+                return (
+                  <li className={styles['group']} data-open={isOpen} key={key}>
+                    <button
+                      type="button"
+                      className={styles['groupHead']}
+                      aria-expanded={isOpen}
+                      onClick={() => {
+                        setOpenGroup(isOpen ? null : key);
+                      }}
+                    >
+                      <span className={styles['groupText']}>
+                        <span
+                          className={
+                            group.name === null ? styles['blankName'] : styles['groupName']
+                          }
+                        >
+                          {name}
+                        </span>
+                        <span className={styles['groupNote']}>
+                          {group.row_count} {group.row_count === 1 ? 'row' : 'rows'}
+                          {issue !== undefined && (
+                            <span className={styles['issue']}>
+                              <ImportIcon icon="warning" />
+                              {issue}
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      {firstDecision === undefined ? (
+                        <span className={styles['choose']}>Choose</span>
+                      ) : (
+                        <span className={styles['decision']}>
+                          <span
+                            className={
+                              firstDecision.action === 'CREATE'
+                                ? styles['newBadge']
+                                : styles['useBadge']
+                            }
+                          >
+                            {firstDecision.action === 'CREATE' ? 'Create' : 'Use'}
+                          </span>
+                          <span className={styles['decisionName']}>{decisionName}</span>
+                        </span>
+                      )}
+                      <span className={styles['chevron']}>
+                        <ImportIcon icon="next" />
+                      </span>
+                    </button>
+                    {isOpen && (
+                      <div className={styles['groupBody']}>
+                        {isBlankAccount ? (
+                          <BlankAssignment
+                            importId={importId}
+                            group={group}
+                            groups={groups}
+                            options={options}
+                            isSaving={isSaving}
+                            onSave={(decisions) => {
+                              onSave({ group, decisions });
+                            }}
+                          />
+                        ) : (
+                          <EntityDecision
+                            group={group}
+                            options={options}
+                            classifications={classifications}
+                            purposes={choices.purposes}
+                            isSaving={isSaving}
+                            onSave={(decision) => {
+                              onSave({ group, decisions: [decision] });
+                            }}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </>
+  );
+}

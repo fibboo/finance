@@ -71,6 +71,7 @@
   border-color: var(--color-accent);
 }
 .primaryButton:disabled {
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 .secondaryButton:disabled,
