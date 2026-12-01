@@ -1035,7 +1035,7 @@ test('keeps the edit form closed after a saved category left the filtered list',
   await user.click(within(fixed).getByRole('button', { name: 'Edit' }));
   const form = await screen.findByRole('form', { name: 'Edit category' });
   await user.click(await within(form).findByRole('button', { name: 'Type Fixed' }));
-  await user.click(screen.getByRole('button', { name: periodicType.name, exact: true }));
+  await user.click(screen.getByRole('button', { name: periodicType.name }));
   await vi.waitFor(() => {
     expect(within(form).getByRole('button', { name: 'Save changes' })).toBeEnabled();
   });
