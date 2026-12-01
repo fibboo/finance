@@ -261,7 +261,6 @@ async def save_decisions(
                 row_number=row.row_number,
                 is_kept=row.is_kept,
                 duplicate_transaction_id=row.duplicate_transaction_id,
-                duplicate_row_number=row.duplicate_row_number,
             )
             for row in review.rows
             if row.is_kept is not None
@@ -273,10 +272,9 @@ async def save_decisions(
     reviews: list[dict[str, Any]] = []
     for stored, row in zip(stored_rows, review.rows, strict=True):
         errors: list[dict] = [error.model_dump(mode="json") for error in row.errors]
-        if (stored.errors, stored.duplicate_transaction_id, stored.duplicate_row_number, stored.is_kept) != (
+        if (stored.errors, stored.duplicate_transaction_id, stored.is_kept) != (
             errors,
             row.duplicate_transaction_id,
-            row.duplicate_row_number,
             row.is_kept,
         ):
             reviews.append(
@@ -284,7 +282,6 @@ async def save_decisions(
                     "id": stored.id,
                     "errors": errors,
                     "duplicate_transaction_id": row.duplicate_transaction_id,
-                    "duplicate_row_number": row.duplicate_row_number,
                     "is_kept": row.is_kept,
                 }
             )
@@ -943,65 +940,45 @@ async def _review_import(
         decisions=decisions.entities,
         validate_decisions=request is not None,
     )
-    row_keys: dict[int, DuplicateKey] = {}
-    transaction_keys: set[ImportTransactionKey] = set()
+    row_keys: dict[int, ImportTransactionKey] = {}
     for row in rows:
         key: DuplicateKey | None = _get_duplicate_key(row=row, matches=matches)
-        if key is not None:
-            row_keys[row.row_number] = key
-            kind, day, from_id, to_id, amount = key
-            if isinstance(from_id, UUID) and (to_id is None or isinstance(to_id, UUID)):
-                transaction_keys.add(ImportTransactionKey(kind, day, from_id, to_id, amount))
+        ledger_key: ImportTransactionKey | None = None if key is None else _get_ledger_key(key=key, row=row)
+        if ledger_key is not None:
+            row_keys[row.row_number] = ledger_key
 
-    ledger_matches: dict[ImportTransactionKey, UUID] = await transaction_import_row_crud.find_duplicate_transactions(
-        db=db,
-        user_id=import_db.user_id,
-        keys=transaction_keys,
-        equity_ids=[account.id for account in accounts if account.kind == AccountKind.EQUITY],
+    transaction_keys: set[ImportTransactionKey] = set(row_keys.values())
+
+    ledger_matches: dict[ImportTransactionKey, list[UUID]] = (
+        await transaction_import_row_crud.find_duplicate_transactions(
+            db=db,
+            user_id=import_db.user_id,
+            keys=transaction_keys,
+            equity_ids=[account.id for account in accounts if account.kind == AccountKind.EQUITY],
+        )
     )
+    ledger_duplicates: dict[int, UUID] = _get_ledger_duplicates(row_keys=row_keys, ledger_matches=ledger_matches)
     duplicate_decisions: dict[int, ImportDuplicateDecision] = {}
     for decision in decisions.duplicates:
         if request is not None:
             if decision.row_number in duplicate_decisions:
                 raise ImportDecisionsInvalid(reason="A duplicate row can only be decided once", logger=logger)
 
-            if (decision.duplicate_transaction_id is None) == (decision.duplicate_row_number is None):
-                raise ImportDecisionsInvalid(
-                    reason="A duplicate decision must identify exactly one target", logger=logger
-                )
-
         duplicate_decisions[decision.row_number] = decision
 
-    first_rows: dict[DuplicateKey, int] = {}
     decision_rows: set[int] = set()
     for row in rows:
-        old_reference: tuple[UUID | None, int | None] = (row.duplicate_transaction_id, row.duplicate_row_number)
-        key = row_keys.get(row.row_number)
-        row.duplicate_transaction_id = None
-        row.duplicate_row_number = None
+        old_transaction_id: UUID | None = row.duplicate_transaction_id
+        row.duplicate_transaction_id = ledger_duplicates.get(row.row_number)
         row.is_kept = None
-        if key is not None:
-            row.duplicate_transaction_id = ledger_matches.get(key)
-            if row.duplicate_transaction_id is None:
-                first: int = first_rows.setdefault(key, row.row_number)
-                row.duplicate_row_number = first if first != row.row_number else None
 
         if _is_duplicate(row=row):
             decision_rows.add(row.row_number)
             decision: ImportDuplicateDecision | None = duplicate_decisions.get(row.row_number)
-            reference: tuple[UUID | None, int | None] = (row.duplicate_transaction_id, row.duplicate_row_number)
-            if decision is not None:
-                expected_reference: tuple[UUID | None, int | None] = (
-                    decision.duplicate_transaction_id,
-                    decision.duplicate_row_number,
-                )
-                if request is None and expected_reference == (None, None):
-                    expected_reference = old_reference
+            if decision is not None and decision.duplicate_transaction_id == row.duplicate_transaction_id:
+                row.is_kept = decision.is_kept
 
-                if reference == expected_reference:
-                    row.is_kept = decision.is_kept
-
-        if old_reference != (None, None):
+        if old_transaction_id is not None:
             decision_rows.add(row.row_number)
 
     if request is not None and not duplicate_decisions.keys() <= decision_rows:
@@ -1039,6 +1016,46 @@ def _file_errors(*, row: TransactionImportRow) -> list[ImportRowError]:
     return errors
 
 
+def _get_ledger_duplicates(
+    *, row_keys: dict[int, ImportTransactionKey], ledger_matches: dict[ImportTransactionKey, list[UUID]]
+) -> dict[int, UUID]:
+    ordered_rows: list[tuple[int, ImportTransactionKey]] = sorted(
+        row_keys.items(),
+        key=lambda item: (
+            item[1].from_id is None or (item[1].transaction_type == TransactionType.INCOME and item[1].to_id is None),
+            item[0],
+        ),
+    )
+    used_ids: set[UUID] = set()
+    duplicates: dict[int, UUID] = {}
+    for row_number, key in ordered_rows:
+        for transaction_id in ledger_matches.get(key, []):
+            if transaction_id not in used_ids:
+                used_ids.add(transaction_id)
+                duplicates[row_number] = transaction_id
+                break
+
+    return duplicates
+
+
+def _get_ledger_key(*, key: DuplicateKey, row: TransactionImportRow) -> ImportTransactionKey | None:
+    kind, day, from_identity, to_identity, amount = key
+    from_id: UUID | None = from_identity if isinstance(from_identity, UUID) else None
+    to_id: UUID | None = to_identity if isinstance(to_identity, UUID) else None
+    is_from_known: bool = from_id is not None or kind == TransactionType.EXPENSE
+    is_to_known: bool = to_id is not None or to_identity is None or kind == TransactionType.INCOME
+    has_known_entity: bool = from_id is not None or to_id is not None
+    if not (is_from_known and is_to_known and has_known_entity) or row.currency is None:
+        return None
+
+    is_purchase: bool = kind == TransactionType.EXPENSE and from_id is None
+    has_purchase: bool = is_purchase and row.to_amount is not None and row.to_currency is not None
+    compared_amount: Decimal = row.to_amount if has_purchase and row.to_amount is not None else amount
+    compared_currency: CurrencyCode = row.to_currency if has_purchase and row.to_currency is not None else row.currency
+    result = ImportTransactionKey(kind, day, from_id, to_id, compared_amount, compared_currency)
+    return result
+
+
 def _get_duplicate_key(*, row: TransactionImportRow, matches: EntityMatches) -> DuplicateKey | None:
     from_id: EntityIdentity | None = matches.assignments.get((row.row_number, ImportColumn.FROM))
     to_id: EntityIdentity | None = matches.assignments.get((row.row_number, ImportColumn.TO))
@@ -1067,7 +1084,7 @@ def _get_duplicate_key(*, row: TransactionImportRow, matches: EntityMatches) -> 
 
 
 def _is_duplicate(*, row: TransactionImportRow) -> bool:
-    result: bool = row.duplicate_transaction_id is not None or row.duplicate_row_number is not None
+    result: bool = row.duplicate_transaction_id is not None
     return result
 
 

@@ -133,8 +133,7 @@ class ImportEntityGroup(BaseModel):
 class ImportDuplicateDecision(BaseModel):
     row_number: int
     is_kept: bool
-    duplicate_transaction_id: UUID | None = None
-    duplicate_row_number: int | None = None
+    duplicate_transaction_id: UUID
 
 
 class ImportDecisionsRequest(BaseModel):
@@ -228,7 +227,6 @@ class TransactionImportRow(BaseModel):
     comment: str | None
     errors: list[ImportRowError]
     duplicate_transaction_id: UUID | None = None
-    duplicate_row_number: int | None = None
     is_kept: bool | None = None
 
 
