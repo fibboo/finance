@@ -158,9 +158,9 @@ export const transactionImportQueries = {
         }),
     });
   },
-  errorRows(importId: string) {
+  errorRows({ importId, computedAt }: Readonly<{ importId: string; computedAt: string }>) {
     return queryOptions({
-      queryKey: [...transactionImportQueries.rowLists(importId).queryKey, 'errors'],
+      queryKey: [...transactionImportQueries.rowLists(importId).queryKey, 'errors', computedAt],
       queryFn: ({ signal }) => fetchAllRows({ importId, filters: { has_errors: true }, signal }),
     });
   },

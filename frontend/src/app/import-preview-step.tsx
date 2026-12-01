@@ -55,7 +55,7 @@ export function ImportPreviewStep({
   const currencyMinorUnitsLoad = useCurrencyMinorUnits();
   const isRunning = status === 'PREVIEWING' || status === 'APPLYING';
   const errorRows = useQuery({
-    ...transactionImportQueries.errorRows(id),
+    ...transactionImportQueries.errorRows({ importId: id, computedAt: preview?.computed_at ?? '' }),
     enabled: !isRunning && preview !== null && preview.error_row_count > 0,
   });
 
@@ -105,7 +105,9 @@ export function ImportPreviewStep({
         />
       </div>
       <div className={styles['main']}>
-        {errorRows.data !== undefined && <RunErrors rows={errorRows.data} />}
+        {preview.error_row_count > 0 && errorRows.data !== undefined && (
+          <RunErrors rows={errorRows.data} />
+        )}
         {preview.import_errors.length > 0 && (
           <ImportProblems
             problems={preview.import_errors}

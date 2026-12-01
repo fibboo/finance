@@ -2,6 +2,7 @@ import { toDateText } from '@/lib/format-date';
 
 import type { ImportRow } from '../api/import-decisions';
 import { ImportIcon } from './import-icon';
+import { readRowAmounts, readRowName } from './row-text';
 import styles from './run-errors.module.css';
 
 type RunErrorsProps = Readonly<{ rows: readonly ImportRow[] }>;
@@ -22,8 +23,10 @@ function readErrorGroups(rows: readonly ImportRow[]): ErrorGroup[] {
 }
 
 function readRowDetails(row: Readonly<ImportRow>): string {
-  const amount = [row.amount, row.currency].filter((value) => value !== null).join(' ');
-  const details = [row.transaction_date === null ? null : toDateText(row.transaction_date), amount]
+  const details = [
+    row.transaction_date === null ? null : toDateText(row.transaction_date),
+    readRowAmounts(row),
+  ]
     .filter((value) => value !== null && value !== '')
     .join(' · ');
   return details;
@@ -53,9 +56,7 @@ export function RunErrors({ rows }: RunErrorsProps) {
                 {group.rows.map((row) => (
                   <li key={row.row_number} className={styles['row']}>
                     <span className={styles['note']}>Row {row.row_number}</span>
-                    <strong>
-                      {[row.from_name, row.to_name].filter((name) => name !== null).join(' → ')}
-                    </strong>
+                    <strong>{readRowName(row)}</strong>
                     <span className={styles['note']}>{readRowDetails(row)}</span>
                     {row.comment !== null && <span className={styles['note']}>{row.comment}</span>}
                   </li>
