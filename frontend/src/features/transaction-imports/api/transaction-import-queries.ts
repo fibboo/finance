@@ -158,6 +158,12 @@ export const transactionImportQueries = {
         }),
     });
   },
+  errorRows(importId: string) {
+    return queryOptions({
+      queryKey: [...transactionImportQueries.rowLists(importId).queryKey, 'errors'],
+      queryFn: ({ signal }) => fetchAllRows({ importId, filters: { has_errors: true }, signal }),
+    });
+  },
   duplicates(importId: string) {
     return queryOptions({
       queryKey: [...transactionImportQueries.rowLists(importId).queryKey, 'duplicates'],
