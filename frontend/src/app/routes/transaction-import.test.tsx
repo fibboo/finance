@@ -254,7 +254,8 @@ test('resumes an open import from the URL and replaces it with another file', as
     file_name: 'updated.xlsx',
     file_format: 'XLSX',
     row_count: 1,
-    error_row_count: 0,
+    error_row_count: 1,
+    file_error_row_count: 1,
   } as const;
   let currentImport: components['schemas']['TransactionImport'] = firstImport;
   server.use(
@@ -272,7 +273,7 @@ test('resumes an open import from the URL and replaces it with another file', as
     ),
   );
   render(<Component />, {
-    initialEntries: [`/transactions/import?import=${firstImport.id}&page=2&errors=true`],
+    initialEntries: [`/transactions/import?import=${firstImport.id}&page=2&errors=false`],
   });
   expect(await screen.findByRole('heading', { name: firstImport.file_name })).toBeVisible();
 
@@ -284,7 +285,7 @@ test('resumes an open import from the URL and replaces it with another file', as
 
   // assert
   expect(await screen.findByRole('heading', { name: replacement.file_name })).toBeVisible();
-  expect(await screen.findByRole('checkbox', { name: 'Only rows with errors' })).not.toBeChecked();
+  expect(await screen.findByRole('checkbox', { name: 'Only rows with errors' })).toBeChecked();
   expect(screen.queryByText(/Page 2/)).not.toBeInTheDocument();
 });
 
@@ -381,7 +382,11 @@ test('updates the default error filter when the open import gains row errors', a
   let errorRowCount = 0;
   server.use(
     http.get(`${importUrl}/current`, () =>
-      HttpResponse.json({ ...firstImport, error_row_count: errorRowCount }),
+      HttpResponse.json({
+        ...firstImport,
+        error_row_count: errorRowCount,
+        file_error_row_count: errorRowCount,
+      }),
     ),
     http.get('http://localhost/api/dictionaries/accounting', () => HttpResponse.json(dictionaries)),
     http.get(`${importUrl}/${firstImport.id}/rows`, ({ request }) => {
@@ -394,7 +399,9 @@ test('updates the default error filter when the open import gains row errors', a
       });
     }),
   );
-  render(<Component />, { initialEntries: ['/transactions/import'] });
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=file`],
+  });
   expect(await screen.findByText('Main account → Groceries')).toBeVisible();
   expect(screen.getByRole('checkbox', { name: 'Only rows with errors' })).not.toBeChecked();
 
@@ -847,6 +854,73 @@ test('reads the import again after the types are managed from matching', async (
   await waitFor(() => {
     expect(importReads).toBeGreaterThan(readsBeforeClose);
   });
+});
+
+test('opens matching for an import whose errors are all names to match', async () => {
+  // arrange
+  server.use(
+    http.get(`${importUrl}/current`, () =>
+      HttpResponse.json({
+        ...firstImport,
+        error_row_count: 1,
+        file_error_row_count: 0,
+        entities: [giftsGroup],
+      }),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+  );
+
+  // act
+  render(<Component />, { initialEntries: ['/transactions/import'] });
+
+  // assert
+  expect(await screen.findByRole('heading', { name: 'Match the names' })).toBeVisible();
+});
+
+test('opens the file of a clean import from the progress', async () => {
+  // arrange
+  const user = userEvent.setup();
+  server.use(
+    http.get(`${importUrl}/current`, () =>
+      HttpResponse.json({
+        ...firstImport,
+        error_row_count: 1,
+        file_error_row_count: 0,
+        entities: [giftsGroup],
+      }),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 0, items: [] }),
+    ),
+    http.get(`${importUrl}/${firstImport.id}/rows`, () =>
+      HttpResponse.json({ items: [firstRow], total: 1, page: 1, size: 100, pages: 1 }),
+    ),
+  );
+  render(<Component />, { initialEntries: ['/transactions/import'] });
+  const steps = await screen.findByRole('list', { name: 'Import steps' });
+
+  // act
+  await user.click(await within(steps).findByRole('link', { name: 'File' }));
+
+  // assert
+  expect(await screen.findByRole('heading', { name: firstImport.file_name })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Continue to matching' })).toBeEnabled();
+  expect(screen.queryByText('1 with errors')).not.toBeInTheDocument();
+  expect(screen.getByRole('checkbox', { name: 'Only rows with errors' })).not.toBeChecked();
 });
 
 test('shows every chosen parameter of a creation in the group list', async () => {
@@ -1407,6 +1481,7 @@ const readyPreview = {
 const previewedImport = {
   ...firstImport,
   error_row_count: 0,
+  file_error_row_count: 0,
   is_ready_for_preview: true,
   preview: readyPreview,
 } satisfies components['schemas']['TransactionImport'];
@@ -1417,6 +1492,7 @@ test('starts the preview from Match and shows its progress', async () => {
   let transactionImport: components['schemas']['TransactionImport'] = {
     ...firstImport,
     error_row_count: 0,
+    file_error_row_count: 0,
     is_ready_for_preview: true,
   };
   const previewRequests: string[] = [];

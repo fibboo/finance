@@ -26,9 +26,9 @@ export function ImportSummary({
   onMatch,
 }: ImportSummaryProps) {
   const report = useMutation(transactionImportMutations.report());
-  const { id, file_name, row_count, error_row_count, ignored_columns, already_imported_on } =
+  const { id, file_name, row_count, file_error_row_count, ignored_columns, already_imported_on } =
     transactionImport;
-  const hasErrors = error_row_count > 0;
+  const hasErrors = file_error_row_count > 0;
   const hasMatching = isImportMatchable(transactionImport);
 
   return (
@@ -46,7 +46,7 @@ export function ImportSummary({
             {hasErrors && (
               <>
                 {' '}
-                · <span className={styles['dangerText']}>{error_row_count} with errors</span>
+                · <span className={styles['dangerText']}>{file_error_row_count} with errors</span>
               </>
             )}
           </p>

@@ -26,7 +26,7 @@ export function isImportRunning(transactionImport: TransactionImport | null | un
 
 export function isImportMatchable(transactionImport: TransactionImport): boolean {
   const isMatchable =
-    transactionImport.error_row_count === 0 || transactionImport.entities.length > 0;
+    transactionImport.file_error_row_count === 0 || transactionImport.entities.length > 0;
   return isMatchable;
 }
 
