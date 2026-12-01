@@ -3,7 +3,22 @@ from decimal import Decimal
 from typing import Any, NamedTuple
 from uuid import UUID
 
-from sqlalchemy import case, column, Date, func, insert, literal, Numeric, select, Select, String, update, Update, Uuid
+from sqlalchemy import (
+    case,
+    column,
+    Date,
+    func,
+    insert,
+    literal,
+    Numeric,
+    or_,
+    select,
+    Select,
+    String,
+    update,
+    Update,
+    Uuid,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -29,9 +44,10 @@ from app.schemas.base import EntityStatusType
 class ImportTransactionKey(NamedTuple):
     transaction_type: TransactionType
     transaction_date: date
-    from_id: UUID
+    from_id: UUID | None
     to_id: UUID | None
     amount: Decimal
+    currency: str
 
 
 class CRUDTransactionImport(CRUDBase[TransactionImport, ImportSchema, ImportSchema]):
@@ -92,7 +108,7 @@ class CRUDTransactionImportRow(CRUDBase[TransactionImportRow, ImportRowSchema, I
 
     async def find_duplicate_transactions(
         self, *, db: AsyncSession, user_id: UUID, keys: set[ImportTransactionKey], equity_ids: list[UUID]
-    ) -> dict[ImportTransactionKey, UUID]:
+    ) -> dict[ImportTransactionKey, list[UUID]]:
         if len(keys) == 0:
             return {}
 
@@ -100,9 +116,10 @@ class CRUDTransactionImportRow(CRUDBase[TransactionImportRow, ImportRowSchema, I
             {
                 "kind": key.transaction_type,
                 "day": key.transaction_date.isoformat(),
-                "from_id": str(key.from_id),
+                "from_id": str(key.from_id) if key.from_id is not None else None,
                 "to_id": str(key.to_id) if key.to_id is not None else None,
                 "amount": str(key.amount),
+                "currency": key.currency,
             }
             for key in keys
         ]
@@ -114,6 +131,7 @@ class CRUDTransactionImportRow(CRUDBase[TransactionImportRow, ImportRowSchema, I
                 column("from_id", Uuid),
                 column("to_id", Uuid),
                 column("amount", Numeric),
+                column("currency", String),
             )
             .render_derived(name="imported", with_types=True)
         )
@@ -124,6 +142,9 @@ class CRUDTransactionImportRow(CRUDBase[TransactionImportRow, ImportRowSchema, I
         from_id = case((is_credit_adjustment, credit.account_id), else_=debit.account_id)
         to_id = case((is_adjustment, None), else_=credit.account_id)
         amount = case((is_credit_adjustment, credit.amount), (is_adjustment, debit.amount), else_=-debit.amount)
+        is_purchase = (imported.c.kind == TransactionType.EXPENSE) & imported.c.from_id.is_(None)
+        compared_amount = case((is_purchase, credit.amount), else_=amount)
+        compared_currency = case((is_purchase, credit.currency), else_=debit.currency)
         query: Select = (
             select(
                 Transaction.transaction_type,
@@ -131,6 +152,7 @@ class CRUDTransactionImportRow(CRUDBase[TransactionImportRow, ImportRowSchema, I
                 imported.c.from_id,
                 imported.c.to_id,
                 imported.c.amount,
+                imported.c.currency,
                 Transaction.id,
             )
             .select_from(imported)
@@ -143,16 +165,17 @@ class CRUDTransactionImportRow(CRUDBase[TransactionImportRow, ImportRowSchema, I
             .where(
                 Transaction.user_id == user_id,
                 Transaction.status == EntityStatusType.ACTIVE,
-                from_id == imported.c.from_id,
-                to_id.is_not_distinct_from(imported.c.to_id),
-                amount == imported.c.amount,
+                or_(imported.c.from_id.is_(None), from_id == imported.c.from_id),
+                or_(imported.c.to_id.is_(None), to_id == imported.c.to_id),
+                compared_amount == imported.c.amount,
+                compared_currency == imported.c.currency,
             )
             .order_by(Transaction.id.desc())
         )
-        matches: dict[ImportTransactionKey, UUID] = {}
-        for kind, day, from_id, to_id, amount, transaction_id in await db.execute(query):
-            key = ImportTransactionKey(kind, day, from_id, to_id, amount)
-            matches.setdefault(key, transaction_id)
+        matches: dict[ImportTransactionKey, list[UUID]] = {}
+        for kind, day, from_id, to_id, amount, currency, transaction_id in await db.execute(query):
+            key = ImportTransactionKey(kind, day, from_id, to_id, amount, currency)
+            matches.setdefault(key, []).append(transaction_id)
 
         return matches
 
