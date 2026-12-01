@@ -1002,7 +1002,25 @@ def _file_errors(*, row: TransactionImportRow) -> list[ImportRowError]:
         if error.code == ImportRowErrorCode.FIELD_REQUIRED and is_entity_column and error.column not in required:
             continue
 
+        if error.code == ImportRowErrorCode.INVALID_COMMENT:
+            continue
+
         errors.append(error)
+
+    if row.comment is not None:
+        comment_limits: StringConstraints = TransactionComment.__metadata__[0]
+        try:
+            _COMMENT_ADAPTER.validate_python(row.comment)
+        except ValidationError:
+            header: str = IMPORT_COLUMN_HEADERS[ImportColumn.COMMENT]
+            errors.append(
+                ImportRowError(
+                    column=ImportColumn.COMMENT,
+                    code=ImportRowErrorCode.INVALID_COMMENT,
+                    message=f"{header} must be {comment_limits.min_length} to {comment_limits.max_length} characters",
+                    correction=None,
+                )
+            )
 
     return errors
 
@@ -1149,18 +1167,6 @@ def _validate_row(
                     column=column,
                     code=ImportRowErrorCode.UNKNOWN_CURRENCY,
                     message=f"{header} is unknown",
-                    correction=None,
-                )
-        elif column == ImportColumn.COMMENT:
-            parsed = value if isinstance(value, str) else str(value)
-            comment_limits: StringConstraints = TransactionComment.__metadata__[0]
-            try:
-                _COMMENT_ADAPTER.validate_python(parsed)
-            except ValidationError:
-                error = ImportRowError(
-                    column=column,
-                    code=ImportRowErrorCode.INVALID_COMMENT,
-                    message=f"{header} must be {comment_limits.min_length} to {comment_limits.max_length} characters",
                     correction=None,
                 )
         else:

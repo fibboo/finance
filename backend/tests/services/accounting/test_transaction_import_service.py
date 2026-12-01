@@ -36,7 +36,7 @@ from app.schemas.accounting.transaction_import import (
     TransactionImportRowsRequest,
     TransactionImportStatus,
 )
-from app.schemas.base import EntityStatusType
+from app.schemas.base import EntityStatusType, TransactionComment
 from app.schemas.error_response import ErrorCodeType
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.user import UserCreate
@@ -74,7 +74,14 @@ PREVIEW_OK: dict = {
 }
 
 
-@pytest.mark.parametrize(("length", "is_refused"), [(256, False), (257, True)])
+@pytest.mark.parametrize(
+    ("length", "is_refused"),
+    [
+        (TransactionComment.__metadata__[0].min_length, False),
+        (TransactionComment.__metadata__[0].max_length, False),
+        (TransactionComment.__metadata__[0].max_length + 1, True),
+    ],
+)
 async def test_upload_reports_a_comment_the_ledger_refuses_as_a_file_error(
     db, db_transaction, import_user_id, length, is_refused
 ):
@@ -95,6 +102,45 @@ async def test_upload_reports_a_comment_the_ledger_refuses_as_a_file_error(
     assert [(error.column, error.code) for error in page.items[0].errors if error.column == ImportColumn.COMMENT] == (
         [(ImportColumn.COMMENT, ImportRowErrorCode.INVALID_COMMENT)] if is_refused else []
     )
+
+
+async def test_review_refuses_a_stored_comment_the_ledger_refuses(db, import_user_id):
+    # arrange
+    import_db = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.REVIEW,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+        },
+    )
+    await transaction_import_row_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {"import_id": import_db.id, "row_number": 2, "comment": "x" * 256, "errors": []},
+            {"import_id": import_db.id, "row_number": 3, "comment": "x" * 257, "errors": []},
+        ],
+    )
+
+    # act
+    result = await get_import(db=db, user_id=import_user_id, import_id=import_db.id)
+
+    # assert
+    assert result.file_error_row_count == 1
+    page = await get_rows(
+        db=db,
+        user_id=import_user_id,
+        import_id=import_db.id,
+        request=TransactionImportRowsRequest(has_errors=True),
+    )
+    assert [(row.row_number, [error.code for error in row.errors]) for row in page.items] == [
+        (3, [ImportRowErrorCode.INVALID_COMMENT])
+    ]
 
 
 async def test_upload_validates_rows_and_preserves_entered_names(db, db_transaction, import_user_id):
