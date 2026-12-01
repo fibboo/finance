@@ -605,7 +605,7 @@ test('edits a category from its row and lists the saved name', async () => {
   const form = await screen.findByRole('form', { name: 'Edit category' });
   const name = within(form).getByRole('textbox', { name: 'Name' });
   expect(name).toHaveValue('Rent');
-  expect(await within(form).findByRole('combobox', { name: 'Type' })).toHaveValue(fixedType.id);
+  expect(await within(form).findByRole('button', { name: 'Type Fixed' })).toBeInTheDocument();
   await user.clear(name);
   await user.type(name, 'Flat');
   await vi.waitFor(() => {
@@ -1034,10 +1034,8 @@ test('keeps the edit form closed after a saved category left the filtered list',
   if (fixed === undefined) throw new Error('Rent must be listed.');
   await user.click(within(fixed).getByRole('button', { name: 'Edit' }));
   const form = await screen.findByRole('form', { name: 'Edit category' });
-  await user.selectOptions(
-    await within(form).findByRole('combobox', { name: 'Type' }),
-    periodicType.id,
-  );
+  await user.click(await within(form).findByRole('button', { name: 'Type Fixed' }));
+  await user.click(screen.getByRole('button', { name: periodicType.name }));
   await vi.waitFor(() => {
     expect(within(form).getByRole('button', { name: 'Save changes' })).toBeEnabled();
   });

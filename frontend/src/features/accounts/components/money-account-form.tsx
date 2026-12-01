@@ -104,10 +104,10 @@ export function MoneyAccountForm({
     name: ['color', 'name', 'classification_id'],
   });
   const isChosenTypeAvailable = classifications.data?.some(({ id }) => id === chosenType) === true;
-  const selectedType =
-    classifications.data?.length === 1 || (mode.kind === 'create' && !isChosenTypeAvailable)
-      ? classificationId
-      : chosenType;
+  const fallbackType =
+    classifications.data?.find(({ id }) => id === classificationId) ??
+    classifications.data?.find(({ is_default }) => is_default);
+  const selectedType = isChosenTypeAvailable ? chosenType : (fallbackType?.id ?? '');
   const isTypeAvailable = classifications.data?.some(({ id }) => id === selectedType) === true;
   const kind = mode.kind === 'edit' ? mode.account.kind : 'ASSET';
   const { isNameTaken, isLookupPending, nameTakenMessage } = useAccountNameTaken({
@@ -191,8 +191,7 @@ export function MoneyAccountForm({
           } else {
             accountUpdate.update({
               account_id: mode.account.id,
-              classification_id:
-                classifications.data?.length === 1 ? classificationId : account.classification_id,
+              classification_id: selectedType,
               name: account.name,
               description: account.description,
               color,
@@ -213,16 +212,14 @@ export function MoneyAccountForm({
       <ClassificationChoice
         classifications={classifications.data}
         isError={classifications.isError}
-        registration={register('classification_id')}
-        {...(mode.kind === 'create' && {
-          creation: {
-            kind: 'MONEY_ACCOUNT',
-            selectedId: selectedType,
-            onChoose: (id: string) => {
-              setValue('classification_id', id, { shouldDirty: true });
-            },
+        management={{
+          kind: 'MONEY_ACCOUNT',
+          backLabel: mode.kind === 'create' ? 'Back to creation form' : 'Back to edit form',
+          selectedId: selectedType,
+          onChoose: (id: string) => {
+            setValue('classification_id', id, { shouldDirty: true });
           },
-        })}
+        }}
         onRetry={() => {
           void classifications.refetch();
         }}

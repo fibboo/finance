@@ -1,8 +1,6 @@
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { UseFormRegisterReturn } from 'react-hook-form';
 
 import { LoadError } from '@/components/load-error/load-error';
-import { SelectField } from '@/components/select-field/select-field';
 import fieldStyles from '@/components/select-field/select-field.module.css';
 import { Skeleton } from '@/components/skeleton/skeleton';
 import { useOutsideClick } from '@/hooks/use-outside-click';
@@ -15,9 +13,9 @@ import { ClassificationSettings } from './classification-settings';
 type ClassificationChoiceProps = Readonly<{
   classifications: readonly Classification[] | undefined;
   isError: boolean;
-  registration: UseFormRegisterReturn;
   onRetry: () => void;
-  creation?: Readonly<{
+  management: Readonly<{
+    backLabel: string;
     kind: ClassificationKind;
     selectedId: string;
     onChoose: (id: string) => void;
@@ -27,9 +25,8 @@ type ClassificationChoiceProps = Readonly<{
 export function ClassificationChoice({
   classifications,
   isError,
-  registration,
   onRetry,
-  creation,
+  management,
 }: ClassificationChoiceProps) {
   const [isOpen, setIsOpen] = useState(false);
   const picker = useRef<HTMLDivElement>(null);
@@ -97,17 +94,7 @@ export function ClassificationChoice({
     );
   }
 
-  if (creation === undefined) {
-    return classifications.length < 2 ? null : (
-      <SelectField
-        label="Type"
-        registration={registration}
-        options={classifications.map(({ id, name }) => ({ value: id, label: name }))}
-      />
-    );
-  }
-
-  const selected = classifications.find(({ id }) => id === creation.selectedId);
+  const selected = classifications.find(({ id }) => id === management.selectedId);
 
   return (
     <div className={fieldStyles['selectField']} role="group" aria-labelledby={labelId} ref={picker}>
@@ -144,7 +131,7 @@ export function ClassificationChoice({
               className={styles['option']}
               aria-pressed={id === selected?.id}
               onClick={() => {
-                creation.onChoose(id);
+                management.onChoose(id);
                 closePicker();
               }}
             >
@@ -153,10 +140,10 @@ export function ClassificationChoice({
           ))}
           <div className={styles['manage']}>
             <ClassificationSettings
-              kind={creation.kind}
-              backLabel="Back to creation form"
+              kind={management.kind}
+              backLabel={management.backLabel}
               onCreated={({ id }) => {
-                creation.onChoose(id);
+                management.onChoose(id);
               }}
               onOpened={() => {
                 isManaging.current = true;
