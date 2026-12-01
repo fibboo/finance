@@ -74,6 +74,29 @@ PREVIEW_OK: dict = {
 }
 
 
+@pytest.mark.parametrize(("length", "is_refused"), [(256, False), (257, True)])
+async def test_upload_reports_a_comment_the_ledger_refuses_as_a_file_error(
+    db, db_transaction, import_user_id, length, is_refused
+):
+    # arrange
+    content = (
+        ",".join(IMPORT_COLUMN_HEADERS.values()) + "\n" + f"Expense,2025-03-01,Card,Food,5,EUR,,,,,,{'x' * length}\n"
+    ).encode()
+
+    # act
+    result = await upload(
+        db=db_transaction, user_id=import_user_id, file=UploadFile(file=BytesIO(content), filename="bank.csv")
+    )
+    await db_transaction.commit()
+
+    # assert
+    assert result.file_error_row_count == int(is_refused)
+    page = await get_rows(db=db, user_id=import_user_id, import_id=result.id, request=TransactionImportRowsRequest())
+    assert [(error.column, error.code) for error in page.items[0].errors if error.column == ImportColumn.COMMENT] == (
+        [(ImportColumn.COMMENT, ImportRowErrorCode.INVALID_COMMENT)] if is_refused else []
+    )
+
+
 async def test_upload_validates_rows_and_preserves_entered_names(db, db_transaction, import_user_id):
     # arrange
     content = (
@@ -1482,7 +1505,6 @@ async def test_run_preview_stores_the_effect_and_writes_nothing(
                 "to_amount": Decimal(18),
                 "to_currency": "EUR",
             },
-            {**expense, "row_number": 6, "amount": Decimal(5), "to_amount": Decimal(5), "comment": "ok"},
             # 9 of the 18 EUR bought for 20 USD are worth 10 USD, not the 99 the file says
             {
                 **transfer,
@@ -1516,7 +1538,7 @@ async def test_run_preview_stores_the_effect_and_writes_nothing(
         preview.error_row_count,
         preview.created_entity_count,
         preview.import_errors,
-    ) == (3, 0, 2, 3, [])
+    ) == (3, 0, 1, 3, [])
     assert [
         (
             balance.account_id,
@@ -1539,10 +1561,9 @@ async def test_run_preview_stores_the_effect_and_writes_nothing(
         db=db, user_id=import_user_id, import_id=imported.id, request=TransactionImportRowsRequest(has_errors=True)
     )
     assert [(row.row_number, [(error.column, error.code) for error in row.errors]) for row in rows.items] == [
-        (6, [(ImportColumn.COMMENT, ImportRowErrorCode.INVALID_COMMENT)]),
         (7, [(ImportColumn.TO_AMOUNT, ImportRowErrorCode.TO_AMOUNT_MISMATCH)]),
     ]
-    assert rows.items[1].errors[0].correction == "10.00"
+    assert rows.items[0].errors[0].correction == "10.00"
     assert await transaction_crud.get_batch(db=db, user_id=import_user_id) == []
     assert [account.name for account in await account_crud.get_user_accounts(db=db, user_id=import_user_id)] == [
         "Wallet",

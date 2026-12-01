@@ -12,7 +12,7 @@ from uuid import UUID
 from fastapi import UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi_pagination import Page
-from pydantic import ValidationError
+from pydantic import StringConstraints, TypeAdapter, ValidationError
 from sqlalchemy import Row
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
@@ -65,7 +65,7 @@ from app.schemas.accounting.transaction_import import (
     TransactionImportRowsRequest,
     TransactionImportStatus,
 )
-from app.schemas.base import AMOUNT_MAX_DIGITS, CurrencyCode
+from app.schemas.base import AMOUNT_MAX_DIGITS, CurrencyCode, TransactionComment
 from app.schemas.error_response import ErrorCodeType
 from app.services.accounting import (
     account_service,
@@ -83,6 +83,8 @@ from app.services.accounting.transaction_processor.base import TransactionProces
 from app.utils import utils
 
 logger = get_logger(logger_name=__name__)
+
+_COMMENT_ADAPTER: TypeAdapter[str] = TypeAdapter(TransactionComment)
 
 _COLUMN_FIELDS: frozendict[ImportColumn, str] = frozendict(
     {
@@ -594,20 +596,9 @@ async def _write_import(
         if row.row_number in row_errors:
             continue
 
-        try:
-            request: MovementRequest | AdjustmentCreate = _build_request(
-                row=row, entity_ids=entity_ids, base_currency=base_currency.code
-            )
-        except ValidationError:
-            row_errors[row.row_number] = [
-                ImportRowError(
-                    column=ImportColumn.COMMENT,
-                    code=ImportRowErrorCode.INVALID_COMMENT,
-                    message=f"{IMPORT_COLUMN_HEADERS[ImportColumn.COMMENT]} must be 3 to 256 characters",
-                    correction=None,
-                )
-            ]
-            continue
+        request: MovementRequest | AdjustmentCreate = _build_request(
+            row=row, entity_ids=entity_ids, base_currency=base_currency.code
+        )
 
         processor: TransactionProcessor = factory.get_processor(
             db=db, user_id=user_id, transaction_type=row.transaction_type
@@ -1158,6 +1149,18 @@ def _validate_row(
                     column=column,
                     code=ImportRowErrorCode.UNKNOWN_CURRENCY,
                     message=f"{header} is unknown",
+                    correction=None,
+                )
+        elif column == ImportColumn.COMMENT:
+            parsed = value if isinstance(value, str) else str(value)
+            comment_limits: StringConstraints = TransactionComment.__metadata__[0]
+            try:
+                _COMMENT_ADAPTER.validate_python(parsed)
+            except ValidationError:
+                error = ImportRowError(
+                    column=column,
+                    code=ImportRowErrorCode.INVALID_COMMENT,
+                    message=f"{header} must be {comment_limits.min_length} to {comment_limits.max_length} characters",
                     correction=None,
                 )
         else:
