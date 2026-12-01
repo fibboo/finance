@@ -1654,6 +1654,10 @@ const previewedImport = {
 test('starts the preview from Match and shows its progress', async () => {
   // arrange
   const user = userEvent.setup();
+  let answerPreview = (): void => undefined;
+  const previewAnswered = new Promise<void>((resolve) => {
+    answerPreview = resolve;
+  });
   let transactionImport: components['schemas']['TransactionImport'] = {
     ...firstImport,
     error_row_count: 0,
@@ -1674,8 +1678,9 @@ test('starts the preview from Match and shows its progress', async () => {
     http.get('http://localhost/api/accounting/locations', () =>
       HttpResponse.json({ page: 1, pages: 1, total: 0, items: [] }),
     ),
-    http.post(`${importUrl}/${firstImport.id}/preview`, () => {
+    http.post(`${importUrl}/${firstImport.id}/preview`, async () => {
       previewRequests.push(firstImport.id);
+      await previewAnswered;
       transactionImport = { ...transactionImport, status: 'PREVIEWING' };
       return HttpResponse.json(transactionImport);
     }),
@@ -1688,6 +1693,11 @@ test('starts the preview from Match and shows its progress', async () => {
   await user.click(await screen.findByRole('button', { name: 'Preview' }));
 
   // assert
+  // the screen stays on Match until the preview request answers
+  expect(await screen.findByText('Starting the preview…')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Back to the file' })).toBeDisabled();
+  answerPreview();
   expect(await screen.findByRole('heading', { name: 'Preparing the preview' })).toBeVisible();
   expect(previewRequests).toEqual([firstImport.id]);
   expect(screen.getByRole('button', { name: 'Back to matching' })).toBeDisabled();

@@ -30,6 +30,11 @@ export function PreviewStart({ isReady, isPending, onPreview, onBack }: PreviewS
           Back to matching
         </button>
       </div>
+      {isPending && (
+        <p className={controls['muted']} role="status">
+          Starting the preview…
+        </p>
+      )}
     </section>
   );
 }

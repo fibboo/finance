@@ -219,6 +219,7 @@ export function Component() {
           key={transactionImport.id}
           transactionImport={transactionImport}
           dictionaries={dictionaries.data}
+          isPreviewPending={preview.isPending}
           onBack={() => {
             showStep('file');
           }}

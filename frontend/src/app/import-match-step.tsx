@@ -56,6 +56,7 @@ function ImportTypePicker({ kind, selectedId, registration, onChoose }: ImportTy
 type ImportMatchStepProps = Readonly<{
   transactionImport: components['schemas']['TransactionImport'];
   dictionaries: components['schemas']['AccountingDictionaries'];
+  isPreviewPending: boolean;
   onBack: () => void;
   onPreview: () => void;
   onShowErrorRows: () => void;
@@ -64,6 +65,7 @@ type ImportMatchStepProps = Readonly<{
 export function ImportMatchStep({
   transactionImport,
   dictionaries,
+  isPreviewPending,
   onBack,
   onPreview,
   onShowErrorRows,
@@ -167,6 +169,7 @@ export function ImportMatchStep({
         <MatchSummary
           transactionImport={transactionImport}
           isSaving={commit.isPending}
+          isPreviewPending={isPreviewPending}
           onBack={onBack}
           onPreview={onPreview}
           onShowNames={
