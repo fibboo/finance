@@ -1,0 +1,693 @@
+<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Finance — income month</title><style>
+:root {
+  color-scheme: light dark;
+
+  --color-ground: light-dark(#eeeeeb, #0b0c0e);
+  --color-panel: light-dark(#ffffff, #17191c);
+  --color-border: light-dark(#e2e2de, #2a2d32);
+  --color-focus-row: light-dark(#80817c, #777b83);
+  --color-ink: light-dark(#17181a, #ecedee);
+  --color-muted: light-dark(#5a5d64, #9a9ea6);
+  --color-accent: light-dark(#1f7a55, #4cc38a);
+  --color-selected: light-dark(#eaf3ee, #16241d);
+  --color-bone: light-dark(#e4e4e0, #24272b);
+  --color-band: light-dark(#f4f4f1, #1e2125);
+  --color-income-row: light-dark(#e8f4ed, #14241c);
+  --color-income-cost-row: light-dark(#f0eafa, #272036);
+  --color-income-cost-icon: light-dark(#694b8e, #c7b4e8);
+  --color-transfer-row: light-dark(#e8eef9, #172131);
+  --color-adjustment-row: light-dark(#f8efdf, #2a2216);
+  --color-bone-ground: light-dark(#e0e0db, #1c1f22);
+  --color-shimmer: light-dark(rgb(255 255 255 / 65%), rgb(255 255 255 / 7%));
+  --color-track: light-dark(#dcdcd7, #24272b);
+  --color-danger: light-dark(#b42318, #ff7a6b);
+  --color-on-danger: light-dark(#ffffff, #0b0c0e);
+  --color-on-account-mark: light-dark(#ffffff, #ffffff);
+  --color-warning: light-dark(#b25e09, #f2a541);
+  --color-backdrop: rgb(0 0 0 / 35%);
+  --shadow-bar: 0 0.625rem 1.875rem rgb(0 0 0 / 28%);
+  --shadow-popover: 0 1.125rem 3.125rem light-dark(rgb(0 0 0 / 25%), rgb(0 0 0 / 30%));
+  --shadow-segment: 0 0.0625rem 0.1875rem rgb(0 0 0 / 18%);
+
+  --font-sans: 'Geist', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --font-size-2xs: 0.6875rem;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.8125rem;
+  --font-size-md: 0.875rem;
+  --font-size-base: 0.9375rem;
+  --font-size-lg: 1rem;
+  --font-size-avatar: 1.0625rem;
+  --font-size-intro: 1.0625rem;
+  --font-size-xl: 1.125rem;
+  --font-size-heading: 1.25rem;
+  --font-size-calculation: 1.1875rem;
+  --font-size-heading-lg: 1.375rem;
+  --font-size-tile-amount: 1.0625rem;
+  --font-size-2xl: 1.5rem;
+  --font-size-3xl: 1.75rem;
+  --font-size-detail-amount: 2.25rem;
+  --font-size-display: 2.5rem;
+  --font-size-display-lg: 3.5rem;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --line-height-base: 1.5;
+  --line-height-display: 1.08;
+  --line-height-display-lg: 1.05;
+  --line-height-tight: 1.1;
+  --line-height-note: 1.4;
+  --line-height-title: 1.15;
+  --line-height-sub: 1.35;
+  --letter-spacing-title: -0.02em;
+  --letter-spacing-amount: -0.01em;
+  --letter-spacing-display: -0.03em;
+  --letter-spacing-label: 0.04em;
+  --letter-spacing-display-lg: -0.035em;
+  --underline-offset-link: 0.2em;
+
+  --space-0-5: 0.125rem;
+  --space-1: 0.25rem;
+  --space-1-5: 0.375rem;
+  --space-2: 0.5rem;
+  --space-2-5: 0.625rem;
+  --space-3: 0.75rem;
+  --space-3-5: 0.875rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-7: 1.75rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  --radius-mark: 0.1875rem;
+  --radius-mark-lg: 0.25rem;
+  --radius-badge: 0.5rem;
+  --radius-provider-mark: 0.5625rem;
+  --radius-segment: 0.625rem;
+  --radius-control: 0.75rem;
+  --radius-track: 0.875rem;
+  --radius-summary: 1rem;
+  --radius-action: 0.875rem;
+  --radius-sheet: 1.125rem;
+  --radius-panel: 1.25rem;
+  --radius-bar: 1.375rem;
+  --radius-full: 999rem;
+
+  --size-filter-badge: 1.0625rem;
+  --size-filters-popover: 23.75rem;
+  --size-filter-top: 8.75rem;
+  --size-filter-sheet-top: 4.375rem;
+
+  --size-line: 0.1875rem;
+  --size-skeleton-text-sm: 0.5625rem;
+  --size-skeleton-text: 0.75rem;
+  --size-skeleton-text-lg: 1rem;
+  --size-mark: 0.625rem;
+  --size-mark-lg: 0.875rem;
+  --size-dot: 0.5rem;
+  --size-sheet-handle-thickness: 0.25rem;
+  --size-icon-sm: 1rem;
+  --size-location-icon: 0.75rem;
+  --size-location-icon-lg: 0.875rem;
+  --size-icon-md: 1.125rem;
+  --size-icon: 1.25rem;
+  --size-border: 0.0625rem;
+  --size-focus: 0.125rem;
+  --size-focus-row: 0.0625rem;
+  --size-touch: 2.75rem;
+  --size-skeleton-word: 2rem;
+  --size-sheet-handle: 2.25rem;
+  --size-day-header: 1.5rem;
+  --size-day-header-lg: 1.875rem;
+  --size-panel-header: 1.875rem;
+  --size-panel-header-lg: 2.5rem;
+  --size-chip: 2rem;
+  --size-provider-mark: 2rem;
+  --size-provider-action: 2.25rem;
+  --size-columns-header-lg: 2.25rem;
+  --size-account-mark-xs: 1.5rem;
+  --size-skeleton-code: 2.25rem;
+  --size-skeleton-balance: 2rem;
+  --size-skeleton-balance-lg: 3.125rem;
+  --size-account-mark-sm: 1.75rem;
+  --size-account-mark-lg: 2.5rem;
+  --size-import-sidebar: 24rem;
+  --size-import-progress: 4.75rem;
+  --size-import-block-head: 3rem;
+  --size-import-upload-card: 22rem;
+  --size-import-progress-text: 28rem;
+  --size-import-drop-zone: 9rem;
+  --size-toggle-width: 2.25rem;
+  --size-toggle-height: 1.375rem;
+  --size-toggle-knob: 1rem;
+  --size-toggle-inset: 0.1875rem;
+  --size-group-band: 2.25rem;
+  --size-color-swatch: 1.625rem;
+  --size-color-option: 2.375rem;
+  --size-transaction-row: 2.75rem;
+  --size-transaction-row-lg: 3.25rem;
+  --size-recent-min: calc(
+    var(--size-panel-header) + var(--space-1-5) + var(--size-day-header) +
+      var(--size-transaction-row) * 2 + var(--space-1-5)
+  );
+  --size-recent-min-lg: calc(
+    var(--size-panel-header-lg) + var(--space-1-5) + var(--size-day-header-lg) +
+      var(--size-transaction-row-lg) * 2 + var(--space-4)
+  );
+  --size-segment: 2.5rem;
+  --size-back-to-top: 2.5rem;
+  --size-row-action: 2.5rem;
+  --size-menu-row: 2.875rem;
+  --size-button: 2.875rem;
+  --size-avatar: 3rem;
+  --size-empty-icon: 3.5rem;
+  --size-option: 3rem;
+  --size-field-lg: 3rem;
+  --size-fab: 2.875rem;
+  --size-fab-room: calc(var(--size-fab) + var(--space-2));
+  --size-button-lg: 3.25rem;
+  --size-option-lg: 3.25rem;
+  --size-posting: 3.25rem;
+  --size-bar-item: 3.125rem;
+  --size-bar: 3.75rem;
+  --size-skeleton-amount: 4.5rem;
+  --size-progress: 7.5rem;
+  --size-skeleton-label: 8rem;
+  --size-tooltip: 15rem;
+  --size-skeleton-label-lg: 9.375rem;
+  --size-button-wide: 13.75rem;
+  --size-row-label: 5.75rem;
+  --size-currency-row-label: 7rem;
+  --size-stat-tile: 6.5rem;
+  --size-empty-state: 8.25rem;
+  --size-empty-state-lg: 10rem;
+  --size-account-tile-sm: 9rem;
+  --size-account-tile: 13.125rem;
+  --size-more-menu: 13.5rem;
+  --size-sidebar-collapsed: 4.25rem;
+  --size-sidebar: 14.5rem;
+  --size-popover: 18.75rem;
+  --size-search: 20rem;
+  --size-popover-wide: 21.25rem;
+  --size-actions: 22.5rem;
+  --size-details: 22.5rem;
+  --size-transaction-details: 25rem;
+  --size-catalog-list: 17.5rem;
+  --size-catalog-transactions: 26rem;
+  --size-dialog: 27.5rem;
+  --size-calculator: 24.375rem;
+  --size-calculator-key: 3.125rem;
+  --size-picker-results: calc(100dvh - 11.25rem);
+  --size-picker-results-lg: 28.5rem;
+  --size-picker: calc(
+    var(--size-panel-header) + var(--size-touch) + var(--space-3) * 2 + var(--size-picker-results)
+  );
+  --size-picker-lg: calc(
+    var(--size-panel-header) + var(--size-touch) + var(--space-3) * 2 +
+      var(--size-picker-results-lg)
+  );
+  --size-column: 30rem;
+  --size-merge-panel: 35rem;
+  --size-pace-bar: 0.5rem;
+  --opacity-disabled: 0.5;
+  --opacity-hover: 0.8;
+  --opacity-still: 0.5;
+  --opacity-used-color: 0.25;
+  --opacity-deleted-mark: 0.6;
+  --duration-shimmer: 1.4s;
+  --duration-progress: 1.3s;
+  --duration-sheet: 0.25s;
+  --mix-selected-row: 10%;
+  --account-mark-tint-light: 13%;
+  --account-mark-tint-dark: 20%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-sheet: 0s;
+  }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+*{box-sizing:border-box}body{margin:0;background:var(--color-ground);color:var(--color-ink);font-family:var(--font-sans);font-variant-numeric:tabular-nums}button,select{font:inherit;color:inherit;background:var(--color-panel);border:1px solid var(--color-border);border-radius:8px;padding:10px;min-height:44px;cursor:pointer}header.controls{padding:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--color-border)}.controls h1{margin:0;font-size:18px}.controls label{font-size:14px}.stage{display:grid;grid-template-columns:170px minmax(0,1fr);min-height:calc(100vh - 80px)}nav{padding:24px 16px;border-right:1px solid var(--color-border);font-size:14px}nav div{padding:12px;border-radius:8px}nav .active{background:var(--color-panel)}.brand{font-weight:600;font-size:22px;margin-bottom:24px}.workspace{padding:24px;min-width:0}.pageTitle{margin:0 0 24px;font-size:24px}.columns{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px}.feed,.card{background:var(--color-panel);padding:20px;border-radius:14px;min-width:0}.filters{display:flex;justify-content:space-between;color:var(--color-muted);font-size:14px;border-bottom:1px solid var(--color-border);padding-bottom:16px}.day{font-size:14px;color:var(--color-muted);margin:20px 0 8px}.rows{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:8px minmax(0,1fr) max-content;column-gap:12px}.rowMonth{color:var(--color-muted);font-size:var(--font-size-2xs);margin-inline-start:var(--space-2)}.bottomNav{display:none}.entryBox{padding:10px 12px;border-radius:8px;background:var(--color-ground);display:flex;justify-content:space-between;align-items:center;font-size:16px}.entryBox small{display:block;font-size:13px;color:var(--color-muted);margin-top:4px}.entryRole{color:var(--color-muted);font-size:12px;margin:8px 0 4px}.card .actions{display:flex;gap:8px;margin-top:12px}.card .actions button{flex:1}.card .facts{margin-top:8px}.card .header{margin-bottom:8px}.card .amounts{margin-bottom:8px}.card .amount{font-size:34px}.card .term,.card .value{font-size:14px}.card .rate{font-size:14px}.card .equation{font-size:14px}.desktopHint{margin:18px 0 0;color:var(--color-muted);font-size:13px}body[data-export] .controls,body[data-export] .desktopHint{display:none}body[data-export] .stage{min-height:100vh}
+.feed { 
+
+.transactionRow {
+  --row-tint: var(--color-panel);
+
+  position: relative;
+  grid-column: 1 / -1;
+  min-height: var(--size-transaction-row);
+  padding-block: var(--space-1);
+  display: grid;
+  grid-template-columns: var(--size-dot) minmax(0, 1fr) max-content;
+  grid-template-rows: auto auto;
+  column-gap: var(--feed-column-gap);
+  align-content: center;
+  align-items: center;
+  font-size: var(--font-size-sm);
+}
+
+.income,
+.incomeCost,
+.transfer,
+.adjustment,
+.selected,
+.shownByDefault {
+  isolation: isolate;
+}
+
+.income::before,
+.incomeCost::before,
+.transfer::before,
+.adjustment::before,
+.selected::before,
+.shownByDefault::before {
+  content: '';
+  position: absolute;
+  inset: var(--space-1) calc(var(--space-2) * -1);
+  z-index: -1;
+  border-radius: var(--radius-badge);
+  background: var(--row-tint);
+}
+
+.income {
+  --row-tint: var(--color-income-row);
+}
+
+.incomeCost {
+  --row-tint: var(--color-income-cost-row);
+}
+
+.transfer {
+  --row-tint: var(--color-transfer-row);
+}
+
+.adjustment {
+  --row-tint: var(--color-adjustment-row);
+}
+
+.selected::before {
+  background: color-mix(in oklab, var(--row-tint), var(--color-ink) var(--mix-selected-row));
+}
+
+.link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.link:focus-visible {
+  outline: none;
+}
+
+.transactionRow:has(.link:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: var(--space-1) calc(var(--space-2) * -1);
+  border-radius: var(--radius-badge);
+  box-shadow: inset 0 0 0 var(--size-focus-row) var(--color-focus-row);
+  pointer-events: none;
+}
+
+.transactionRow + .transactionRow {
+  border-top: var(--size-border) solid var(--color-border);
+}
+
+.dot,
+.titleDot {
+  width: var(--size-dot);
+  height: var(--size-dot);
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+
+.titleDot {
+  display: inline-block;
+  margin-inline-end: var(--space-2-5);
+  vertical-align: calc(0.5cap - var(--size-dot) / 2);
+}
+
+.location {
+  margin-inline-start: var(--space-2);
+  font-size: var(--font-size-2xs);
+  color: var(--color-muted);
+}
+
+.locationIcon {
+  --location-icon-size: var(--size-location-icon);
+
+  display: inline-block;
+  width: var(--location-icon-size);
+  height: var(--location-icon-size);
+  margin-inline-end: var(--space-0-5);
+  vertical-align: calc(0.5cap - var(--location-icon-size) / 2);
+}
+
+.dot {
+  grid-area: 1 / 1;
+}
+
+.title {
+  grid-area: 1 / 2;
+}
+
+.secondLine {
+  grid-area: 2 / 2 / 3 / -1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--feed-column-gap);
+}
+
+.transactionRow:not(:has(.originalAmount)) .secondLine {
+  grid-column: 2;
+}
+
+.details {
+  flex: 1 1 auto;
+}
+
+.title,
+.details {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.details,
+.detailsText,
+.comment,
+.originalAmount {
+  font-size: var(--font-size-2xs);
+  line-height: var(--line-height-note);
+  color: var(--color-muted);
+}
+
+.comment {
+  font-style: italic;
+}
+
+.amount,
+.incomeAmount {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.amount,
+.incomeAmount,
+.originalAmount {
+  white-space: nowrap;
+}
+
+.originalAmount {
+  flex: none;
+}
+
+.transactionRow:not(:has(.originalAmount)) :is(.amount, .incomeAmount) {
+  grid-row: 1 / -1;
+}
+
+.amount,
+.incomeAmount {
+  grid-row: 1;
+  font-weight: var(--font-weight-medium);
+}
+
+.incomeAmount {
+  color: var(--color-accent);
+}
+
+.incomeCost .amount {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.incomeCostIcon {
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+  flex: none;
+  color: var(--color-income-cost-icon);
+}
+
+@media (min-width: 48rem) {
+  .income::before,
+  .incomeCost::before,
+  .transfer::before,
+  .adjustment::before,
+  .selected::before,
+  .shownByDefault::before {
+    border-radius: var(--radius-segment);
+  }
+
+  .shownByDefault::before {
+    background: color-mix(in oklab, var(--row-tint), var(--color-ink) var(--mix-selected-row));
+  }
+
+  .transactionRow {
+    min-height: var(--size-transaction-row-lg);
+    font-size: var(--font-size-base);
+  }
+
+  .locationIcon {
+    --location-icon-size: var(--size-location-icon-lg);
+  }
+
+  .location,
+  .details,
+  .detailsText,
+  .comment,
+  .originalAmount {
+    font-size: var(--font-size-sm);
+  }
+}
+
+@container transaction-feed (min-width: 48rem) {
+  .transactionRow {
+    grid-template-columns: subgrid;
+  }
+
+  .secondLine,
+  .details {
+    display: contents;
+  }
+
+  .originalAmount {
+    grid-area: 2 / 4;
+    justify-self: end;
+  }
+
+  .detailsText {
+    grid-area: 2 / 2;
+  }
+
+  .comment {
+    grid-area: 1 / 3 / -1 / 4;
+  }
+
+  .commentSeparator {
+    display: none;
+  }
+
+  .detailsText,
+  .comment {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .amount,
+  .incomeAmount {
+    grid-column: 4;
+  }
+}
+ }
+.card { .transactionOverview {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.heading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.meta {
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+  line-height: var(--line-height-sub);
+}
+
+.amounts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.amount {
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--letter-spacing-display);
+  overflow-wrap: anywhere;
+}
+
+.rates {
+  border-top: var(--size-border) solid var(--color-border);
+  padding-top: var(--space-2);
+}
+
+.rateList {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  font-size: var(--font-size-md);
+}
+
+.equation {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.rateSkeleton {
+  width: var(--size-skeleton-balance-lg);
+  height: var(--size-skeleton-text);
+}
+
+.baseAmount {
+  font-size: var(--font-size-md);
+  color: var(--color-muted);
+}
+
+.facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-6);
+  font-size: var(--font-size-md);
+}
+
+.term {
+  color: var(--color-muted);
+}
+
+.value {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.skeletonValue {
+  min-height: 1lh;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.metaSkeleton {
+  width: var(--size-skeleton-label);
+  height: var(--size-skeleton-text);
+}
+
+.titleSkeleton {
+  width: var(--size-skeleton-label-lg);
+  height: var(--size-skeleton-text-lg);
+}
+
+.amountSkeleton {
+  width: var(--size-skeleton-label-lg);
+  height: var(--size-skeleton-balance);
+}
+
+.baseAmountSkeleton {
+  width: var(--size-skeleton-amount);
+  height: var(--size-skeleton-text);
+}
+
+.factSkeleton {
+  width: var(--size-skeleton-amount);
+  height: var(--size-skeleton-text);
+}
+
+.commentSkeleton {
+  width: var(--size-skeleton-label);
+  height: var(--size-skeleton-text);
+}
+
+.locationLink {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--color-border);
+  text-underline-offset: var(--underline-offset-link);
+}
+
+.locationLink::after {
+  content: ' ›' / '';
+  color: var(--color-muted);
+}
+
+@media (hover: hover) {
+  .locationLink:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+.emptyText {
+  margin: 0;
+  font-size: var(--font-size-md);
+  color: var(--color-muted);
+}
+ }
+@media(min-width:48rem){.rowMonth{font-size:var(--font-size-sm)}}
+@media(max-width:850px){.stage{display:block}nav{display:none}.workspace{padding:20px 16px 90px}.columns{display:block}.card{margin-top:16px}.rows{column-gap:8px}.feed{padding:16px}.bottomNav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-around;background:var(--color-panel);padding:18px 0;border-top:1px solid var(--color-border);font-size:12px}.pageTitle{margin-bottom:16px}.cardOnly .feed{display:none}.listOnly .card{display:none}.cardOnly .card{margin:0}.cardOnly .pageTitle{font-size:20px}}
+</style><header class="controls"><h1>Месяц дохода</h1><label>Вариант <select id="variant"><option value="0">0 — Сейчас</option><option value="1">1 — September 2026 (рекомендую)</option><option value="2">2 — For September 2026</option></select></label><label>Тема <select id="theme"><option value="dark">Тёмная</option><option value="light">Светлая</option></select></label><label>Страница <select id="context"><option value="transactions">Transactions</option><option value="income-sources">Income sources → Salary</option></select></label><label>Экран <select id="screen"><option value="both">Список и подробности</option><option value="list">Список</option><option value="details">Подробности</option></select></label></header><div class="stage"><nav><div class="brand">fibboo</div><div>Home</div><div>Accounts</div><div class="active">Transactions</div><div>Categories</div><div>Income sources</div><div>Locations</div><div>Import</div></nav><main class="workspace"><h1 class="pageTitle">Transactions</h1><div class="columns"><section class="feed"><div class="filters"><span>All transactions ▾</span><span>Filters　＋ New</span></div><h2 class="day">Tuesday, 20 October 2026</h2><ul class="rows"><li class="transactionRow income shownByDefault"><span class="dot" style="color:#2E8C7A"></span><span class="title"><a class="link">Salary</a><span class="rowMonth"></span></span><span class="incomeAmount">+$2,500.00</span><span class="secondLine"><span class="details"><span class="detailsText">Wallet</span><span class="comment"><span class="commentSeparator"> · </span>September salary</span></span></span></li><li class="transactionRow"><span class="dot" style="color:#2E8C7A"></span><span class="title">Groceries <span class="location">⌖ Supermarket</span></span><span class="amount">−$42.80</span><span class="secondLine"><span class="details"><span class="detailsText">Wallet</span><span class="comment"> · Weekly shopping</span></span></span></li><li class="transactionRow transfer"><span class="dot" style="color:#2E8C7A"></span><span class="title">Wallet → Savings</span><span class="amount">$500.00</span><span class="secondLine"><span class="detailsText">1.0000</span></span></li></ul></section><aside class="card"><article class="transactionOverview"><div class="header"><div class="heading"><span class="meta">Income · Tue, 20.10.2026</span><h2 class="title">Salary</h2></div><span>×</span></div><div class="amounts"><span class="amount">+$2,500.00</span></div><div><h3 class="entryRole">FROM</h3><div class="entryBox"><span>Salary<small>Income source</small></span><b>$2,500.00</b></div></div><div><h3 class="entryRole">TO</h3><div class="entryBox"><span>Wallet<small>Balance $2,912.50</small></span><b>+$2,500.00</b></div></div><dl class="facts"><dt class="term periodFact">For month</dt><dd class="value periodFact">September 2026</dd><dt class="term">Location</dt><dd class="value">—</dd><dt class="term">Comment</dt><dd class="value">September salary</dd></dl><div class="actions"><button>Edit</button><button>Delete</button></div></article></aside></div><p class="desktopHint">Данные из текущих тестов интерфейса. Месяц дохода отличается от даты поступления. Варианты меняют только первую строку дохода и поле в подробностях.</p></main></div><div class="bottomNav"><span>Home</span><span>Accounts</span><b>Transactions</b><span>More</span></div><script>
+const params=new URLSearchParams(location.search);const context=document.querySelector('#context');context.value=params.get('context')||'transactions';const variant=document.querySelector('#variant'),theme=document.querySelector('#theme'),screen=document.querySelector('#screen');variant.value=params.get('variant')||'1';theme.value=params.get('theme')||'dark';screen.value=params.get('screen')||'both';if(params.has('export'))document.body.dataset.export='';function update(){const isSources=context.value==='income-sources';document.querySelector('.pageTitle').textContent=isSources?'Income sources — Salary':'Transactions';document.querySelector('.income .title a').textContent=isSources?'Wallet':'Salary';document.querySelector('.income .detailsText').textContent=isSources?'':'Wallet';document.querySelector('.income .commentSeparator').textContent=isSources?'':' · ';document.querySelectorAll('nav div').forEach(e=>e.classList.toggle('active',e.textContent===(isSources?'Income sources':'Transactions')));document.documentElement.dataset.theme=theme.value;document.querySelector('.rowMonth').textContent=variant.value==='0'?'':variant.value==='1'?'· September 2026':'· For September 2026';document.querySelectorAll('.periodFact').forEach(e=>e.hidden=variant.value==='0');document.body.classList.toggle('cardOnly',screen.value==='details');document.body.classList.toggle('listOnly',screen.value==='list');}context.onchange=variant.onchange=theme.onchange=screen.onchange=update;update();
+</script></html>
