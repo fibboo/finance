@@ -75,11 +75,32 @@
   background: var(--color-accent);
 }
 .progressSteps li {
+  min-height: var(--size-touch);
   display: flex;
   align-items: center;
   gap: var(--space-1);
   color: var(--color-muted);
   font-size: var(--font-size-sm);
+}
+.stepLink {
+  min-width: var(--size-touch);
+  min-height: var(--size-touch);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: var(--underline-offset-link);
+}
+.stepLink:hover {
+  color: var(--color-ink);
+  text-decoration-color: currentColor;
+}
+.stepLink:focus-visible {
+  outline: var(--size-focus) solid var(--color-accent);
+  outline-offset: var(--space-0-5);
+  border-radius: var(--radius-badge);
 }
 .progressSteps li[aria-current='step'] {
   color: var(--color-ink);
@@ -96,6 +117,10 @@
 
 .progress[data-step='preview'] .progressTrack::before {
   width: 75%;
+}
+
+.progress[data-step='done'] .progressTrack::before {
+  width: 100%;
 }
 
 .progressSteps li[data-complete='true'] {

@@ -111,6 +111,7 @@ export function readFilterSummary({
       readItemFilterLabel({ itemIds: filters[name], items: items[name] }),
     ),
     amountLabel === undefined ? undefined : [amountLabel],
+    filters.import_ids.length > 0 ? ['From an import'] : undefined,
     orderLabel === undefined ? undefined : [orderLabel],
   ];
   const summary = labels

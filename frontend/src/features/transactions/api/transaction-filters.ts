@@ -21,9 +21,20 @@ const SINGLE_PARAMS = [
 ] as const;
 const ACCOUNT_ID_PARAMS = ['account_ids', 'category_ids', 'income_source_ids'] as const;
 const LOCATION_ID_PARAM = 'location_ids';
-const LIST_PARAMS = ['transaction_types', ...ACCOUNT_ID_PARAMS, LOCATION_ID_PARAM] as const;
+const IMPORT_ID_PARAM = 'import_ids';
+const LIST_PARAMS = [
+  'transaction_types',
+  ...ACCOUNT_ID_PARAMS,
+  LOCATION_ID_PARAM,
+  IMPORT_ID_PARAM,
+] as const;
 
 const uuidSchema = z.uuid();
+const idListSchema = z
+  .array(z.string())
+  .transform((ids) => [
+    ...new Set(ids.map((id) => id.toLowerCase()).filter((id) => uuidSchema.safeParse(id).success)),
+  ]);
 
 export type AccountIdParam = (typeof ACCOUNT_ID_PARAMS)[number];
 export type ItemIdParam = AccountIdParam | typeof LOCATION_ID_PARAM;
@@ -53,15 +64,8 @@ function createTransactionFiltersSchema(baseMinorUnits: number) {
     account_ids: z.array(z.string()),
     category_ids: z.array(z.string()),
     income_source_ids: z.array(z.string()),
-    location_ids: z
-      .array(z.string())
-      .transform((locationIds) => [
-        ...new Set(
-          locationIds
-            .map((locationId) => locationId.toLowerCase())
-            .filter((locationId) => uuidSchema.safeParse(locationId).success),
-        ),
-      ]),
+    location_ids: idListSchema,
+    import_ids: idListSchema,
   });
   return transactionFiltersSchema;
 }
@@ -160,6 +164,11 @@ export function writeTransactionFilters(filters: TransactionFilters): URLSearchP
   return searchParams;
 }
 
+export function writeImportTransactionsSearch(importId: string): URLSearchParams {
+  const searchParams = new URLSearchParams([[IMPORT_ID_PARAM, importId]]);
+  return searchParams;
+}
+
 export function readTransactionSearch(searchParams: URLSearchParams): string {
   const search = searchParams.get(SEARCH_PARAM) ?? '';
   return search;
@@ -203,6 +212,7 @@ export function readTransactionFilterQuery(filters: TransactionFilters): Transac
     ...(filters.order !== undefined && { orders: [filters.order] }),
     ...(accountIds.length > 0 && { account_ids: accountIds }),
     ...(filters.location_ids.length > 0 && { location_ids: [...filters.location_ids] }),
+    ...(filters.import_ids.length > 0 && { import_ids: [...filters.import_ids] }),
   };
   return filterQuery;
 }
@@ -220,6 +230,7 @@ export function hasNarrowingFilters(filters: TransactionFilters): boolean {
     filters.base_currency_amount_from !== undefined ||
     filters.base_currency_amount_to !== undefined ||
     ACCOUNT_ID_PARAMS.some((name) => filters[name].length > 0) ||
-    filters.location_ids.length > 0;
+    filters.location_ids.length > 0 ||
+    filters.import_ids.length > 0;
   return isNarrowed;
 }

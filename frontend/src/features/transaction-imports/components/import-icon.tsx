@@ -8,6 +8,7 @@ const paths = {
   upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
   file: 'M7 3h7l5 5v13H7zM14 3v5h5',
   warning: 'M12 4 3 20h18zM12 10v4M12 17v.5',
+  restore: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4',
 } as const;
 
 export function ImportIcon({ icon }: Readonly<{ icon: keyof typeof paths }>) {

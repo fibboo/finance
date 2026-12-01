@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { expect, test } from 'vitest';
@@ -258,6 +258,9 @@ test('resumes an open import from the URL and replaces it with another file', as
   let currentImport: components['schemas']['TransactionImport'] = firstImport;
   server.use(
     http.get(`${importUrl}/current`, () => HttpResponse.json(currentImport)),
+    http.get(`${importUrl}/${firstImport.id}`, () =>
+      HttpResponse.json({ ...firstImport, status: 'CANCELLED' }),
+    ),
     http.post(importUrl, () => {
       currentImport = replacement;
       return HttpResponse.json(replacement, { status: 201 });
@@ -340,6 +343,7 @@ test.each([
     // arrange
     server.use(
       http.get(`${importUrl}/current`, () => HttpResponse.json(firstImport)),
+      http.get(`${importUrl}/:importId`, () => new HttpResponse(null, { status: 404 })),
       http.get('http://localhost/api/dictionaries/accounting', () =>
         HttpResponse.json(dictionaries),
       ),
@@ -1161,4 +1165,465 @@ test('reopens Match to replace a saved same-account conflict without changing ot
   });
   expect(toCell).toBeDisabled();
   expect(requests).toEqual([{ entities: [retained, replacement], duplicates: [] }]);
+});
+
+const signedInUser = {
+  id: '0b5c1f0e-1d7b-4a52-9f3a-2f1a6f0c8d11',
+  username: 'nikita',
+  avatar: null,
+  registration_provider: 'GOOGLE',
+  base_currency: 'EUR',
+  external_users: [],
+} satisfies components['schemas']['User'];
+
+const readyPreview = {
+  added_count: 2,
+  skipped_count: 1,
+  error_row_count: 0,
+  created_entity_count: 1,
+  import_errors: [],
+  balances: [
+    {
+      account_id: '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d',
+      name: 'Travel card',
+      currency: 'USD',
+      is_new: false,
+      balance_before: '-85.00',
+      balance_change: '-412.00',
+      balance_after: '-497.00',
+      base_currency_balance_before: '-73.40',
+      base_currency_balance_after: '-73.40',
+      estimated_base_balance_after: '-429.10',
+    },
+  ],
+  computed_at: '2026-11-29T14:32:00Z',
+} satisfies components['schemas']['ImportPreview'];
+
+const previewedImport = {
+  ...firstImport,
+  error_row_count: 0,
+  is_ready_for_preview: true,
+  preview: readyPreview,
+} satisfies components['schemas']['TransactionImport'];
+
+test('starts the preview from Match and shows its progress', async () => {
+  // arrange
+  const user = userEvent.setup();
+  let transactionImport: components['schemas']['TransactionImport'] = {
+    ...firstImport,
+    error_row_count: 0,
+    is_ready_for_preview: true,
+  };
+  const previewRequests: string[] = [];
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () => HttpResponse.json(transactionImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ page: 1, pages: 1, total: 0, items: [] }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 1, total: 0, items: [] }),
+    ),
+    http.post(`${importUrl}/${firstImport.id}/preview`, () => {
+      previewRequests.push(firstImport.id);
+      transactionImport = { ...transactionImport, status: 'PREVIEWING' };
+      return HttpResponse.json(transactionImport);
+    }),
+  );
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+  });
+
+  // act
+  await user.click(await screen.findByRole('button', { name: 'Preview' }));
+
+  // assert
+  expect(await screen.findByRole('heading', { name: 'Preparing the preview' })).toBeVisible();
+  expect(previewRequests).toEqual([firstImport.id]);
+  expect(screen.getByRole('button', { name: 'Back to matching' })).toBeDisabled();
+});
+
+test('opens an available step from the progress and leaves the others as text', async () => {
+  // arrange
+  const user = userEvent.setup();
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () => HttpResponse.json(previewedImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({ page: 1, pages: 1, total: 0, items: [] }),
+    ),
+    http.get('http://localhost/api/accounting/locations', () =>
+      HttpResponse.json({ page: 1, pages: 1, total: 0, items: [] }),
+    ),
+  );
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=match`],
+  });
+  const steps = await screen.findByRole('list', { name: 'Import steps' });
+
+  // act
+  await user.click(await within(steps).findByRole('link', { name: 'Preview' }));
+
+  // assert
+  expect(await screen.findByRole('button', { name: 'Confirm import' })).toBeVisible();
+  expect(within(steps).getByRole('link', { name: 'File' })).toBeVisible();
+  expect(within(steps).getByRole('link', { name: 'Match' })).toBeVisible();
+  expect(within(steps).queryByRole('link', { name: 'Preview' })).not.toBeInTheDocument();
+  expect(within(steps).queryByRole('link', { name: 'Done' })).not.toBeInTheDocument();
+});
+
+test('shows the previewed balances and restores a deleted account before previewing again', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const deletedAccountId = '5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f';
+  const requests: string[] = [];
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () =>
+      HttpResponse.json({
+        ...previewedImport,
+        preview: {
+          ...readyPreview,
+          import_errors: [
+            {
+              code: 'DELETED_ACCOUNT_TRANSACTION_FORBIDDEN',
+              message: 'The import changes the balance of the deleted account Old savings.',
+              account_id: deletedAccountId,
+            },
+          ],
+        },
+      } satisfies components['schemas']['TransactionImport']),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json({
+        ...matchDictionaries,
+        currencies: [
+          { key: 'EUR', label: 'Euro', minor_units: 2 },
+          { key: 'USD', label: 'US Dollar', minor_units: 2 },
+        ],
+      }),
+    ),
+    http.post(`http://localhost/api/accounting/accounts/${deletedAccountId}/restore`, () => {
+      requests.push('restore');
+      return HttpResponse.json({ id: deletedAccountId });
+    }),
+    http.post(`${importUrl}/${firstImport.id}/preview`, () => {
+      requests.push('preview');
+      return HttpResponse.json({ ...previewedImport, status: 'PREVIEWING', preview: null });
+    }),
+  );
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=preview`],
+  });
+  expect(await screen.findByText('≈ -€429.10 estimate')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Confirm import' })).toBeDisabled();
+
+  // act
+  await user.click(screen.getByRole('button', { name: 'Restore the account' }));
+
+  // assert
+  await waitFor(() => {
+    expect(requests).toEqual(['restore', 'preview']);
+  });
+});
+
+test('confirms the import, waits for the apply and links to its transactions', async () => {
+  // arrange
+  const user = userEvent.setup();
+  let transactionImport: components['schemas']['TransactionImport'] = previewedImport;
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () => HttpResponse.json(transactionImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.post(`${importUrl}/${firstImport.id}/apply`, () => {
+      transactionImport = { ...previewedImport, status: 'APPLYING' };
+      const applying = transactionImport;
+      transactionImport = {
+        ...previewedImport,
+        status: 'APPLIED',
+        result: {
+          transaction_count: 2,
+          created_entity_count: 1,
+          date_from: '2026-03-04',
+          date_to: '2026-11-19',
+          applied_at: '2026-11-29T14:40:00Z',
+        },
+      };
+      return HttpResponse.json(applying);
+    }),
+  );
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=preview`],
+  });
+
+  // act
+  await user.click(await screen.findByRole('button', { name: 'Confirm import' }));
+
+  // assert
+  expect(await screen.findByRole('heading', { name: 'Importing the transactions' })).toBeVisible();
+  expect(
+    await screen.findByRole('heading', { name: 'Import finished' }, { timeout: 5000 }),
+  ).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Show the transactions' })).toHaveAttribute(
+    'href',
+    `/transactions?import_ids=${firstImport.id}`,
+  );
+  expect(screen.getByText('04.03.2026 – 19.11.2026')).toBeVisible();
+});
+
+test('shows the failure of a run that returned the import to review', async () => {
+  // arrange
+  server.use(
+    http.get(`${importUrl}/current`, () =>
+      HttpResponse.json({ ...firstImport, failure: 'The preview could not finish. Try again.' }),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () => HttpResponse.json(dictionaries)),
+    http.get(`${importUrl}/${firstImport.id}/rows`, () =>
+      HttpResponse.json({ items: [firstRow], total: 1, page: 1, size: 100, pages: 1 }),
+    ),
+  );
+
+  // act
+  render(<Component />, { initialEntries: ['/transactions/import'] });
+
+  // assert
+  expect(await screen.findByText('The preview could not finish. Try again.')).toBeVisible();
+});
+
+test('returns to the start step after discarding the import named in the URL', async () => {
+  // arrange
+  const user = userEvent.setup();
+  let currentImport: components['schemas']['TransactionImport'] | null = firstImport;
+  server.use(
+    http.get(`${importUrl}/current`, () =>
+      currentImport === null
+        ? new HttpResponse(null, { status: 404 })
+        : HttpResponse.json(currentImport),
+    ),
+    http.delete(`${importUrl}/:importId`, () => {
+      currentImport = null;
+      return HttpResponse.json({ ...firstImport, status: 'CANCELLED' });
+    }),
+    http.get('http://localhost/api/dictionaries/accounting', () => HttpResponse.json(dictionaries)),
+    http.get(`${importUrl}/:importId/rows`, () =>
+      HttpResponse.json({ total: 1, pages: 1, page: 1, items: [firstRow] }),
+    ),
+  );
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=file`],
+  });
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled();
+  });
+
+  // act
+  await user.click(screen.getByRole('button', { name: 'Discard' }));
+
+  // assert
+  expect(await screen.findByRole('heading', { name: 'Get the template' })).toBeVisible();
+});
+
+test('shows the result of an apply that finishes on the screen opened without the import param', async () => {
+  // arrange
+  let isApplied = false;
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => {
+      if (isApplied) {
+        return new HttpResponse(null, { status: 404 });
+      }
+      isApplied = true;
+      return HttpResponse.json({ ...previewedImport, status: 'APPLYING' });
+    }),
+    http.get(`${importUrl}/${firstImport.id}`, () =>
+      HttpResponse.json({
+        ...previewedImport,
+        status: 'APPLIED',
+        result: {
+          transaction_count: 2,
+          created_entity_count: 1,
+          date_from: '2026-03-04',
+          date_to: '2026-11-19',
+          applied_at: '2026-11-29T14:40:00Z',
+        },
+      } satisfies components['schemas']['TransactionImport']),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+  );
+
+  // act
+  render(<Component />, { initialEntries: ['/transactions/import'] });
+
+  // assert
+  expect(await screen.findByRole('heading', { name: 'Importing the transactions' })).toBeVisible();
+  expect(
+    await screen.findByRole('heading', { name: 'Import finished' }, { timeout: 5000 }),
+  ).toBeVisible();
+});
+
+test('keeps the preview of a run that finishes on the screen opened without the import param', async () => {
+  // arrange
+  let isPreviewed = false;
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => {
+      if (isPreviewed) {
+        return HttpResponse.json(previewedImport);
+      }
+      isPreviewed = true;
+      return HttpResponse.json({ ...previewedImport, status: 'PREVIEWING', preview: null });
+    }),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+  );
+
+  // act
+  render(<Component />, { initialEntries: ['/transactions/import'] });
+
+  // assert
+  expect(await screen.findByRole('heading', { name: 'Preparing the preview' })).toBeVisible();
+  expect(
+    await screen.findByRole('button', { name: 'Confirm import' }, { timeout: 5000 }),
+  ).toBeEnabled();
+});
+
+test('shows the result of an apply when another import opens before the next read', async () => {
+  // arrange
+  const nextImport = {
+    ...firstImport,
+    id: '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f',
+    file_name: 'next.csv',
+  } satisfies components['schemas']['TransactionImport'];
+  let isApplied = false;
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => {
+      if (isApplied) {
+        return HttpResponse.json(nextImport);
+      }
+      isApplied = true;
+      return HttpResponse.json({ ...previewedImport, status: 'APPLYING' });
+    }),
+    http.get(`${importUrl}/${firstImport.id}`, () =>
+      HttpResponse.json({
+        ...previewedImport,
+        status: 'APPLIED',
+        result: {
+          transaction_count: 2,
+          created_entity_count: 1,
+          date_from: '2026-03-04',
+          date_to: '2026-11-19',
+          applied_at: '2026-11-29T14:40:00Z',
+        },
+      } satisfies components['schemas']['TransactionImport']),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+  );
+
+  // act
+  render(<Component />, { initialEntries: ['/transactions/import'] });
+
+  // assert
+  expect(await screen.findByRole('heading', { name: 'Importing the transactions' })).toBeVisible();
+  expect(
+    await screen.findByRole('heading', { name: 'Import finished' }, { timeout: 5000 }),
+  ).toBeVisible();
+});
+
+test('shows a load error instead of another import when the import in the URL cannot be read', async () => {
+  // arrange
+  server.use(
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () => new HttpResponse(null, { status: 500 })),
+  );
+
+  // act
+  render(<Component />, { initialEntries: [`/transactions/import?import=${firstImport.id}`] });
+
+  // assert
+  expect(await screen.findByText('The import could not be loaded.')).toBeVisible();
+  expect(screen.queryByRole('heading', { name: 'Get the template' })).not.toBeInTheDocument();
+});
+
+test('explains why a deleted account was not restored', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const deletedAccountId = '5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f';
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () =>
+      HttpResponse.json({
+        ...previewedImport,
+        preview: {
+          ...readyPreview,
+          import_errors: [
+            {
+              code: 'DELETED_ACCOUNT_TRANSACTION_FORBIDDEN',
+              message: 'The import changes the balance of the deleted account Old savings.',
+              account_id: deletedAccountId,
+            },
+          ],
+        },
+      } satisfies components['schemas']['TransactionImport']),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+    http.post(`http://localhost/api/accounting/accounts/${deletedAccountId}/restore`, () =>
+      HttpResponse.json(
+        { error_code: 'INTEGRITY_ERROR', message: 'The account could not be restored.' },
+        { status: 409 },
+      ),
+    ),
+  );
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=preview`],
+  });
+
+  // act
+  await user.click(await screen.findByRole('button', { name: 'Restore the account' }));
+
+  // assert
+  expect(await screen.findByText(/The account was not restored/)).toBeVisible();
+});
+
+test('keeps Confirm import disabled when the preview adds no transactions', async () => {
+  // arrange
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () =>
+      HttpResponse.json({ ...previewedImport, preview: { ...readyPreview, added_count: 0 } }),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(matchDictionaries),
+    ),
+  );
+
+  // act
+  render(<Component />, {
+    initialEntries: [`/transactions/import?import=${firstImport.id}&step=preview`],
+  });
+
+  // assert
+  expect(
+    await screen.findByText('The import adds no transactions: every row is skipped.'),
+  ).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Confirm import' })).toBeDisabled();
 });
