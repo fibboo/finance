@@ -353,3 +353,85 @@ test.each([
     }
   }
 });
+
+test.each([
+  {
+    kind: 'a month different from the transaction date',
+    transactionType: 'INCOME',
+    incomePeriod: '2026-09-01',
+    month: 'September 2026',
+  },
+  {
+    kind: 'a previous-year month',
+    transactionType: 'INCOME',
+    incomePeriod: '2025-12-01',
+    month: 'December 2025',
+  },
+  { kind: 'a missing period', transactionType: 'INCOME', incomePeriod: null, month: '—' },
+  { kind: 'a transfer', transactionType: 'TRANSFER', incomePeriod: null, month: undefined },
+  { kind: 'an expense', transactionType: 'EXPENSE', incomePeriod: null, month: undefined },
+  { kind: 'an adjustment', transactionType: 'ADJUSTMENT', incomePeriod: null, month: undefined },
+] satisfies readonly Readonly<{
+  kind: string;
+  transactionType: components['schemas']['TransactionType'];
+  incomePeriod: string | null;
+  month: string | undefined;
+}>[])(
+  'shows For month only for income details with $kind',
+  ({ transactionType, incomePeriod, month }) => {
+    // act
+    render(
+      <TransactionOverview
+        transaction={{
+          ...transfer,
+          transaction_date: '2026-10-20',
+          transaction_type: transactionType,
+          income_period: incomePeriod,
+          postings: [
+            {
+              id: '3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6a',
+              account: { ...source, kind: transactionType === 'INCOME' ? 'INCOME' : 'ASSET' },
+              currency: 'USD',
+              amount: '-100.00',
+              base_amount: '-100.00',
+            },
+            {
+              id: '3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b',
+              account: {
+                ...source,
+                id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a04',
+                name: 'Destination',
+                kind:
+                  transactionType === 'EXPENSE'
+                    ? 'EXPENSE'
+                    : transactionType === 'ADJUSTMENT'
+                      ? 'EQUITY'
+                      : 'ASSET',
+              },
+              currency: 'USD',
+              amount: '100.00',
+              base_amount: '100.00',
+            },
+          ],
+        }}
+        baseCurrency="USD"
+        currencyMinorUnits={currencyMinorUnits}
+        transactionTypes={[{ key: transactionType, label: transactionType }]}
+        accountOptionChoices={{}}
+        readAccountLink={() => undefined}
+        readLocationLink={() => undefined}
+        closeButton={null}
+        editAction={null}
+        deleteAction={null}
+      />,
+    );
+
+    // assert
+    if (month === undefined) {
+      expect(screen.queryByText('For month')).not.toBeInTheDocument();
+    } else {
+      expect(screen.getByText('For month').nextElementSibling).toHaveTextContent(month);
+      expect(screen.getByRole('article')).toHaveTextContent('20.10.2026');
+    }
+  },
+);

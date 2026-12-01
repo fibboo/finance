@@ -58,6 +58,14 @@ export function TransactionOverviewSkeleton({
         </div>
       )}
       <dl className={styles['facts']} aria-hidden="true">
+        {transactionFrame.hasIncomePeriod && (
+          <>
+            <dt className={styles['term']}>For month</dt>
+            <dd className={styles['skeletonValue']}>
+              <Skeleton className={styles['factSkeleton']} />
+            </dd>
+          </>
+        )}
         {transactionFrame.hasExchangeDifference && (
           <>
             <dt className={styles['term']}>Exchange difference</dt>

@@ -4,6 +4,7 @@ import { Link, type To } from 'react-router';
 import { ActionBar } from '@/components/action-bar/action-bar';
 import type { AccountOptionChoices } from '@/lib/account-option-metadata';
 import type { components } from '@/lib/api-schema';
+import { toMonthText } from '@/lib/format-date';
 import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
 import { DeletedAccountName } from './deleted-account-name';
@@ -58,6 +59,7 @@ function LocationName({ location, readLocationLink }: LocationNameProps) {
 
 export type TransactionFrame = Readonly<{
   hasBaseAmount: boolean;
+  hasIncomePeriod: boolean;
   entryFrames: readonly TransactionEntryFrame[];
   hasExchangeDifference: boolean;
   rateLabels: readonly string[];
@@ -65,6 +67,7 @@ export type TransactionFrame = Readonly<{
 
 export const EXPENSE_FRAME: TransactionFrame = {
   hasBaseAmount: false,
+  hasIncomePeriod: false,
   entryFrames: [
     { role: 'From', isMoneyAccount: true, hasBalance: true, hasBaseAmount: false },
     { role: 'To', isMoneyAccount: false, hasBalance: false, hasBaseAmount: false },
@@ -87,6 +90,7 @@ export function readTransactionFrame({
   const referenceBaseAmount = view.currency === baseCurrency ? view.amount : baseAmount;
   const transactionFrame = {
     hasBaseAmount: view.currency !== baseCurrency && baseAmount !== undefined,
+    hasIncomePeriod: transaction.transaction_type === 'INCOME',
     entryFrames: readTransactionEntries(transaction).map((entry) =>
       readTransactionEntryFrame({ entry, baseCurrency, referenceBaseAmount }),
     ),
@@ -188,6 +192,16 @@ export function TransactionOverview({
         </section>
       )}
       <dl className={styles['facts']}>
+        {transaction.transaction_type === 'INCOME' && (
+          <>
+            <dt className={styles['term']}>For month</dt>
+            <dd className={styles['value']}>
+              {transaction.income_period === null
+                ? EMPTY_FACT
+                : toMonthText(transaction.income_period)}
+            </dd>
+          </>
+        )}
         {exchangeDifference !== undefined && (
           <>
             <dt className={styles['term']}>Exchange difference</dt>
