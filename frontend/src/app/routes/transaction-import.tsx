@@ -87,7 +87,8 @@ export function Component() {
       ? 'file'
       : transactionImport.id === shownRunImportId
         ? 'preview'
-        : readImportStep({ searchParams, importId: transactionImport.id });
+        : (readImportStep({ searchParams, importId: transactionImport.id }) ??
+          (transactionImport.file_error_row_count === 0 ? 'match' : 'file'));
   const step =
     transactionImport?.status === 'APPLIED'
       ? 'done'

@@ -20,7 +20,7 @@ type ImportRowsProps = Readonly<{
 export function ImportRows({ transactionImport, columns, transactionTypes }: ImportRowsProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { page, hasErrors } = readImportRowParams({ searchParams, importId: transactionImport.id });
-  const isErrorsOnly = hasErrors ?? transactionImport.error_row_count > 0;
+  const isErrorsOnly = hasErrors ?? transactionImport.file_error_row_count > 0;
   const rows = useQuery(
     transactionImportQueries.rows({
       importId: transactionImport.id,
