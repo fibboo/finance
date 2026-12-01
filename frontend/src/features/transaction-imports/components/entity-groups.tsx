@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import type { components } from '@/lib/api-schema';
 
 import {
+  readGroupElementId,
   readGroupKey,
   type EntityDecision as Decision,
   type ImportGroup,
@@ -71,6 +72,8 @@ type EntityGroupsProps = Readonly<{
   choices: ImportMatchChoices;
   isSaving: boolean;
   renderTypeChoice: (choice: ImportTypeChoice) => ReactNode;
+  openGroup: string | null;
+  onOpenGroup: (groupKey: string | null) => void;
   onSave: (change: Readonly<{ group: ImportGroup; decisions: readonly Decision[] }>) => void;
 }>;
 
@@ -80,10 +83,10 @@ export function EntityGroups({
   choices,
   isSaving,
   renderTypeChoice,
+  openGroup,
+  onOpenGroup,
   onSave,
 }: EntityGroupsProps) {
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
-
   return (
     <>
       {choices.kinds.map(({ key: kind, label }) => {
@@ -134,13 +137,18 @@ export function EntityGroups({
                 const name =
                   group.name ?? (group.currency !== null ? `Blank · ${group.currency}` : 'Blank');
                 return (
-                  <li className={styles['group']} data-open={isOpen} key={key}>
+                  <li
+                    id={readGroupElementId(group)}
+                    className={styles['group']}
+                    data-open={isOpen}
+                    key={key}
+                  >
                     <button
                       type="button"
                       className={styles['groupHead']}
                       aria-expanded={isOpen}
                       onClick={() => {
-                        setOpenGroup(isOpen ? null : key);
+                        onOpenGroup(isOpen ? null : key);
                       }}
                     >
                       <span className={styles['groupText']}>
