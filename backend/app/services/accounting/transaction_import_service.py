@@ -606,7 +606,7 @@ async def _write_import(
                 ImportRowError(
                     column=ImportColumn.COMMENT,
                     code=ImportRowErrorCode.INVALID_COMMENT,
-                    message=f"{IMPORT_COLUMN_HEADERS[ImportColumn.COMMENT]} must be 3 to 256 characters",
+                    message=f"{IMPORT_COLUMN_HEADERS[ImportColumn.COMMENT]} must be 1 to 256 characters",
                     correction=None,
                 )
             ]

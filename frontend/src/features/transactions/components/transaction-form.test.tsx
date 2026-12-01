@@ -166,7 +166,7 @@ test('sends the typed amount and closes', async () => {
   await user.type(screen.getByLabelText('Calculation'), '380-412.5');
   await user.keyboard('{Enter}');
   expect(onClose).not.toHaveBeenCalled();
-  await user.type(screen.getByLabelText('Comment'), 'Cash count');
+  await user.type(screen.getByLabelText('Comment'), 'DM');
 
   // act
   await user.click(screen.getByRole('button', { name: 'Adjust balance' }));
@@ -178,7 +178,7 @@ test('sends the typed amount and closes', async () => {
   expect(requestPath).toBe(`/api/accounting/accounts/${wallet.id}/adjustment`);
   expect(requestBody).toEqual({
     transaction_date: '2026-10-20',
-    comment: 'Cash count',
+    comment: 'DM',
     amount: '-32.50',
     base_currency_amount: null,
   });
@@ -276,7 +276,6 @@ test('asks for the base currency amount of an account without a rate', async () 
 test.each([
   { field: 'Account', typed: '', error: 'Choose the account to adjust' },
   { field: 'Amount', typed: '-', error: 'Enter the amount, like -150.00' },
-  { field: 'Comment', typed: 'ok', error: 'Write at least 3 characters' },
 ])('refuses to send when $field is not valid', async ({ field, typed, error }) => {
   // arrange
   const user = userEvent.setup();

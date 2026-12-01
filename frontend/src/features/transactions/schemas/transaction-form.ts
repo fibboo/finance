@@ -8,7 +8,6 @@ type Account = components['schemas']['Account'];
 type AdjustmentRequest = components['schemas']['AdjustmentRequest'];
 type MovementRequest = components['schemas']['MovementRequest'];
 
-const COMMENT_MIN_LENGTH = 3;
 export const COMMENT_MAX_LENGTH = 256;
 const ADJUSTMENT_ACCOUNT_ERROR = 'Choose the account to adjust';
 const EXPENSE_SOURCE_ERROR = 'Choose the account you paid from';
@@ -62,9 +61,6 @@ function createTransactionDateSchema(today: string) {
 const commentSchema = z
   .string()
   .trim()
-  .refine((comment) => comment === '' || comment.length >= COMMENT_MIN_LENGTH, {
-    error: `Write at least ${String(COMMENT_MIN_LENGTH)} characters`,
-  })
   .transform((comment) => (comment === '' ? null : comment));
 
 function createAmountSchema({
