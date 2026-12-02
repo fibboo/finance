@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/skeleton/skeleton';
 import { listSkeletonKeys } from '@/components/skeleton/skeleton-keys';
 import { useArrowKeySelection } from '@/hooks/use-arrow-key-selection';
 import type { components } from '@/lib/api-schema';
+import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { revealHorizontally } from '@/lib/reveal-horizontally';
 
 import { accountQueries } from '../api/account-queries';
@@ -138,13 +139,15 @@ export function AccountTypeList({
     const name = classifications?.find((classification) => classification.id === typeId)?.name;
     return typeBalance === undefined || name === undefined ? [] : [{ ...typeBalance, name }];
   });
+  const isDesktop = useIsDesktop();
   const isLoaded =
     summaryQuery.data !== undefined && classifications !== undefined && renderBalance !== undefined;
+  const isShownTypeMarked = isTypeChosen || isDesktop;
   useEffect(() => {
-    if (isLoaded && shownTypeId !== undefined) {
+    if (isLoaded && isShownTypeMarked && shownTypeId !== undefined) {
       revealHorizontally(document.getElementById(readAccountTypeLinkId(shownTypeId)));
     }
-  }, [isLoaded, shownTypeId]);
+  }, [isLoaded, isShownTypeMarked, shownTypeId]);
   const isFailed =
     (summaryQuery.isError && summaryQuery.data === undefined) ||
     (classificationsQuery.isError && classifications === undefined);
