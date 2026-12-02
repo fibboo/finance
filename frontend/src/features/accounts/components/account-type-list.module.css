@@ -88,7 +88,7 @@
 .type {
   flex: 1 1 auto;
   min-width: 0;
-  padding: var(--space-2-5) var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: var(--size-border) solid transparent;
   border-radius: var(--radius-track);
   display: grid;
@@ -123,7 +123,7 @@ a.selected:hover {
   overflow: hidden;
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-base);
+  line-height: var(--line-height-title);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -132,12 +132,14 @@ a.selected:hover {
   grid-column: 1 / -1;
   font-size: var(--font-size-type-amount-sm);
   font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
   letter-spacing: var(--letter-spacing-tile-amount);
   white-space: nowrap;
 }
 
 .count {
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-title);
   color: var(--color-muted);
 }
 
@@ -171,6 +173,7 @@ a.selected:hover {
 
 .shareText {
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-title);
   color: var(--color-muted);
   white-space: nowrap;
 }
