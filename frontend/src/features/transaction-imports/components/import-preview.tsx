@@ -9,6 +9,7 @@ type ImportPreviewProps = Readonly<{
   preview: components['schemas']['ImportPreview'];
   isConfirmDisabled: boolean;
   isBackDisabled: boolean;
+  hasChangedBalances: boolean;
   onConfirm: () => void;
   onBack: () => void;
   onShowErrorRows: () => void;
@@ -20,12 +21,17 @@ export function ImportPreview({
   preview,
   isConfirmDisabled,
   isBackDisabled,
+  hasChangedBalances,
   onConfirm,
   onBack,
   onShowErrorRows,
 }: ImportPreviewProps) {
   const hasErrors = preview.error_row_count > 0 || preview.import_errors.length > 0;
-  const isEmpty = preview.added_count === 0;
+  const isEmpty = preview.added_count === 0 && preview.adjustment_count === 0;
+  const readyText =
+    preview.adjustment_count > 0
+      ? 'Check the adjustment and the resulting balance. Nothing is written until you confirm.'
+      : 'Check the balances. Nothing is written until you confirm.';
   return (
     <section className={controls['card']} aria-labelledby="import-preview-title">
       <h2 id="import-preview-title" className={controls['cardTitle']}>
@@ -44,6 +50,10 @@ export function ImportPreview({
           <dt>To create</dt>
           <dd>{preview.created_entity_count}</dd>
         </div>
+        <div>
+          <dt>Balance adjustments</dt>
+          <dd>{preview.adjustment_count}</dd>
+        </div>
         {preview.error_row_count > 0 && (
           <div className={styles['danger']}>
             <dt>Rows with errors</dt>
@@ -55,7 +65,12 @@ export function ImportPreview({
           </div>
         )}
       </dl>
-      {hasErrors || isEmpty ? (
+      {hasChangedBalances ? (
+        <p className={styles['blocked']}>
+          <ImportIcon icon="warning" />
+          Run Preview again to check the new balance.
+        </p>
+      ) : hasErrors || isEmpty ? (
         <p className={styles['blocked']}>
           <ImportIcon icon="warning" />
           {hasErrors
@@ -63,15 +78,13 @@ export function ImportPreview({
             : 'The import adds no transactions: every row is skipped.'}
         </p>
       ) : (
-        <p className={controls['text']}>
-          Check the balances. Nothing is written until you confirm.
-        </p>
+        <p className={controls['text']}>{readyText}</p>
       )}
       <div className={controls['buttons']}>
         <button
           type="button"
           className={controls['primaryButton']}
-          disabled={hasErrors || isEmpty || isConfirmDisabled}
+          disabled={hasErrors || isEmpty || hasChangedBalances || isConfirmDisabled}
           onClick={onConfirm}
         >
           Confirm import

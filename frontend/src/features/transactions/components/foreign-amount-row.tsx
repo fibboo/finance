@@ -3,7 +3,7 @@ import type { UseFormRegisterReturn } from 'react-hook-form';
 
 import type { components } from '@/lib/api-schema';
 
-import { readAmountInputProps } from './amount-input';
+import { readAmountInputProps } from '@/lib/amount-input-props';
 import styles from './foreign-amount-row.module.css';
 import { InputRow } from './input-row';
 

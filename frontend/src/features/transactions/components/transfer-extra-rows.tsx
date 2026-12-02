@@ -5,7 +5,7 @@ import type { components } from '@/lib/api-schema';
 import { type CurrencyMinorUnits, readMinorUnits } from '@/lib/format-money';
 
 import type { MovementFormValues } from '../schemas/transaction-form';
-import { readAmountInputProps } from './amount-input';
+import { readAmountInputProps } from '@/lib/amount-input-props';
 import { InputRow } from './input-row';
 import { readExchangeRateEquation } from './movement-config';
 import styles from './transaction-form.module.css';

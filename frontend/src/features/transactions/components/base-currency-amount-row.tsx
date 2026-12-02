@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { UseFormRegisterReturn } from 'react-hook-form';
 
-import { readAmountInputProps } from './amount-input';
+import { readAmountInputProps } from '@/lib/amount-input-props';
 import { InputRow } from './input-row';
 import styles from './transaction-form.module.css';
 

@@ -2,7 +2,7 @@ import { type ReactNode, useId } from 'react';
 import type { UseFormRegisterReturn } from 'react-hook-form';
 
 import styles from './amount-field.module.css';
-import { readAmountInputProps } from './amount-input';
+import { readAmountInputProps } from '@/lib/amount-input-props';
 import type { BaseCurrencyHint } from './movement-config';
 
 type AmountFieldProps = Readonly<{
