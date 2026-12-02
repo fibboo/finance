@@ -32,10 +32,13 @@ def _get_type_balances(
     base_minor_units: int,
 ) -> list[AccountTypeBalance]:
     account_use_counts: dict[UUID, int] = {use_count.account_id: use_count.use_count for use_count in use_counts}
+    type_names: dict[UUID, str] = {
+        classification_db.id: classification_db.name for classification_db in classifications_db
+    }
     type_accounts_db: dict[UUID, list[AccountModel]] = {}
     type_use_counts: dict[UUID, int] = {}
     for account_db in accounts_db:
-        if account_db.classification_id is None:
+        if account_db.classification_id not in type_names:
             continue
 
         type_accounts_db.setdefault(account_db.classification_id, []).append(account_db)
@@ -43,9 +46,6 @@ def _get_type_balances(
             account_db.classification_id, 0
         ) + account_use_counts.get(account_db.id, 0)
 
-    type_names: dict[UUID, str] = {
-        classification_db.id: classification_db.name for classification_db in classifications_db
-    }
     classification_ids: list[UUID] = sorted(
         type_accounts_db,
         key=lambda classification_id: (
