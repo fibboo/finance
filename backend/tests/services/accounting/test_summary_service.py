@@ -18,11 +18,11 @@ from app.schemas.accounting.account import AccountCreate, AccountKind, AccountUp
 from app.schemas.accounting.location import LocationCreate
 from app.schemas.accounting.posting import PostingCreate
 from app.schemas.accounting.summary import Summary
-from app.schemas.accounting.transaction import TransactionCreate, TransactionType
+from app.schemas.accounting.transaction import MovementRequest, TransactionCreate, TransactionType
 from app.schemas.base import EntityStatusType
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.user import UserCreate
-from app.services.accounting import account_service, summary_service
+from app.services.accounting import account_service, summary_service, transaction_service
 
 
 async def test_get_summary_ok(db: AsyncSession):
@@ -292,6 +292,10 @@ async def test_get_summary_ok(db: AsyncSession):
         "unvalued_spent": [],
         "estimated_unvalued_spent": None,
         "estimate_rates": [],
+        "has_unvalued_income_costs": False,
+        "has_unvalued_personal_spending": False,
+        "estimated_income_costs": None,
+        "estimated_personal_spending": None,
     }
 
 
@@ -334,6 +338,10 @@ async def test_get_summary_empty_month(db: AsyncSession):
         "unvalued_spent": [],
         "estimated_unvalued_spent": None,
         "estimate_rates": [],
+        "has_unvalued_income_costs": False,
+        "has_unvalued_personal_spending": False,
+        "estimated_income_costs": None,
+        "estimated_personal_spending": None,
     }
 
 
@@ -442,6 +450,10 @@ async def test_get_summary_spent_more_than_earned(db: AsyncSession):
         "unvalued_spent": [],
         "estimated_unvalued_spent": None,
         "estimate_rates": [],
+        "has_unvalued_income_costs": False,
+        "has_unvalued_personal_spending": False,
+        "estimated_income_costs": None,
+        "estimated_personal_spending": None,
     }
 
 
@@ -651,6 +663,10 @@ async def test_get_summary_unvalued_spent_by_currency(db: AsyncSession):
         "unvalued_spent": [{"currency": "EUR", "amount": "45.50"}, {"currency": "RSD", "amount": "1200"}],
         "estimated_unvalued_spent": None,
         "estimate_rates": [],
+        "has_unvalued_income_costs": False,
+        "has_unvalued_personal_spending": True,
+        "estimated_income_costs": None,
+        "estimated_personal_spending": None,
     }
 
 
@@ -736,6 +752,10 @@ async def test_get_summary_estimates_unvalued_at_market_rate(db: AsyncSession, h
         "unvalued_spent": [{"currency": "EUR", "amount": "30"}],
         "estimated_unvalued_spent": "37.50",
         "estimate_rates": [{"currency": "EUR", "rate": "1.25"}],
+        "has_unvalued_income_costs": False,
+        "has_unvalued_personal_spending": True,
+        "estimated_income_costs": None,
+        "estimated_personal_spending": "37.50",
     }
 
 
@@ -943,4 +963,221 @@ async def test_get_summary_without_base_currency(db: AsyncSession):
         "unvalued_spent": [],
         "estimated_unvalued_spent": None,
         "estimate_rates": [],
+        "has_unvalued_income_costs": False,
+        "has_unvalued_personal_spending": False,
+        "estimated_income_costs": None,
+        "estimated_personal_spending": None,
     }
+
+
+@pytest.mark.parametrize(
+    "base_currency,personal_amount,cost_amount,cost_currency,has_personal_rate,has_cost_rate,expected_personal,expected_costs",
+    [
+        ("USD", "20", "0", "RSD", True, True, "45.00", None),
+        ("USD", "0", "100", "RSD", True, True, None, "11.00"),
+        ("USD", "20", "100", "RSD", True, True, "45.00", "11.00"),
+        ("USD", "20", "100", "RSD", False, True, None, "11.00"),
+        ("USD", "20", "100", "RSD", True, False, "45.00", None),
+        ("USD", "20", "100", "RSD", False, False, None, None),
+        ("USD", "20", "10", "EUR", True, True, "45.00", "22.50"),
+        ("JPY", "20", "100", "RSD", True, True, "2520", "110"),
+        ("KWD", "20", "100", "RSD", True, True, "27.500", "10.300"),
+        ("USD", "0.01", "0.01", "EUR", True, True, "20.01", "10.01"),
+    ],
+)
+async def test_summary_estimates_each_expense_purpose(
+    db: AsyncSession,
+    httpx_mock: HTTPXMock,
+    base_currency: str,
+    personal_amount: str,
+    cost_amount: str,
+    cost_currency: str,
+    has_personal_rate: bool,
+    has_cost_rate: bool,
+    expected_personal: str | None,
+    expected_costs: str | None,
+):
+    # arrange
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(
+            username="estimates", registration_provider=ProviderType.TELEGRAM, base_currency=base_currency
+        ),
+        commit=True,
+    )
+    wallet: AccountModel = await account_crud.create(
+        db=db,
+        obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.ASSET, name="Wallet", currency=base_currency),
+        commit=True,
+    )
+    location: LocationModel = await location_crud.create(
+        db=db, obj_in=LocationCreate(user_id=user_db.id, name="Shop"), commit=True
+    )
+    for purpose, amount, currency, valued_amount in [
+        (CategoryPurpose.PERSONAL, Decimal(personal_amount), "EUR", Decimal("20")),
+        (CategoryPurpose.INCOME_COST, Decimal(cost_amount), cost_currency, Decimal("10")),
+    ]:
+        category: AccountModel = await account_crud.create(
+            db=db,
+            obj_in=AccountCreate(
+                user_id=user_db.id, kind=AccountKind.EXPENSE, name=purpose.value, category_purpose=purpose
+            ),
+            commit=True,
+        )
+        await transaction_crud.create_with_postings(
+            db=db,
+            obj_in=TransactionCreate(
+                user_id=user_db.id,
+                transaction_type=TransactionType.EXPENSE,
+                transaction_date=date(2026, 10, 1),
+                base_currency_amount=valued_amount,
+                location_id=location.id,
+            ),
+            postings=[
+                PostingCreate(
+                    account_id=wallet.id, amount=-valued_amount, currency=base_currency, base_amount=-valued_amount
+                ),
+                PostingCreate(
+                    account_id=category.id, amount=valued_amount, currency=base_currency, base_amount=valued_amount
+                ),
+            ],
+        )
+        await db.commit()
+        if amount == 0:
+            continue
+
+        card: AccountModel = await account_crud.create(
+            db=db,
+            obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.ASSET, name=purpose.value, currency=currency),
+            commit=True,
+        )
+        await transaction_crud.create_with_postings(
+            db=db,
+            obj_in=TransactionCreate(
+                user_id=user_db.id,
+                transaction_type=TransactionType.EXPENSE,
+                transaction_date=date(2026, 10, 31),
+                base_currency_amount=None,
+                location_id=location.id,
+            ),
+            postings=[
+                PostingCreate(account_id=card.id, amount=-amount, currency=currency, base_amount=None),
+                PostingCreate(account_id=category.id, amount=amount, currency=currency, base_amount=None),
+            ],
+        )
+        await db.commit()
+
+    rates: dict[str, float] = {"USD": 1, "JPY": 100, "KWD": 0.3}
+    if has_personal_rate:
+        rates["EUR"] = 0.8
+
+    if has_cost_rate:
+        rates[cost_currency] = 0.8 if cost_currency == "EUR" else 100
+
+    httpx_mock.add_response(
+        method="GET",
+        url="https://open.er-api.test/v6/latest/USD",
+        json={"result": "success", "base_code": "USD", "rates": rates},
+    )
+
+    # act
+    summary: Summary = await summary_service.get_summary(db=db, user_id=user_db.id, month=date(2026, 10, 15))
+
+    # assert
+    assert summary.has_unvalued_personal_spending == (Decimal(personal_amount) > 0)
+    assert summary.has_unvalued_income_costs == (Decimal(cost_amount) > 0)
+    assert summary.estimated_personal_spending == (None if expected_personal is None else Decimal(expected_personal))
+    assert summary.estimated_income_costs == (None if expected_costs is None else Decimal(expected_costs))
+    assert summary.spent == Decimal("30")
+    assert summary.income_costs == Decimal("10")
+    assert summary.personal_spending == Decimal("20")
+
+
+@pytest.mark.parametrize("purpose", [CategoryPurpose.PERSONAL, CategoryPurpose.INCOME_COST])
+@pytest.mark.parametrize("is_repaid", [False, True])
+async def test_summary_uses_current_purpose_and_actual_valuation(
+    db: AsyncSession, httpx_mock: HTTPXMock, purpose: CategoryPurpose, is_repaid: bool
+):
+    # arrange
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="valuation", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    card: AccountModel = await account_crud.create(
+        db=db,
+        obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.ASSET, name="Card", currency="EUR"),
+        commit=True,
+    )
+    category: AccountModel = await account_crud.create(
+        db=db,
+        obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.EXPENSE, name="Category"),
+        commit=True,
+    )
+    source: AccountModel = await account_crud.create(
+        db=db, obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.INCOME, name="Work"), commit=True
+    )
+    await account_crud.create(
+        db=db, obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.EQUITY, name="Adjustments"), commit=True
+    )
+    location: LocationModel = await location_crud.create(
+        db=db, obj_in=LocationCreate(user_id=user_db.id, name="Shop"), commit=True
+    )
+    await transaction_service.create_transaction(
+        db=db,
+        user_id=user_db.id,
+        create_data=MovementRequest(
+            transaction_date=date(2026, 10, 1),
+            from_account_id=card.id,
+            to_account_id=category.id,
+            source_amount=Decimal("20"),
+            source_currency="EUR",
+            destination_amount=Decimal("20"),
+            destination_currency="EUR",
+            location_id=location.id,
+        ),
+    )
+    await db.commit()
+    await account_service.update_account(
+        db=db,
+        user_id=user_db.id,
+        account_id=category.id,
+        update_data=AccountUpdate(name=category.name, category_purpose=purpose),
+    )
+    await db.commit()
+    await account_crud.update_orm(db=db, id=category.id, obj_in={"status": EntityStatusType.DELETED}, commit=True)
+    if is_repaid:
+        await transaction_service.create_transaction(
+            db=db,
+            user_id=user_db.id,
+            create_data=MovementRequest(
+                transaction_date=date(2026, 11, 1),
+                from_account_id=source.id,
+                to_account_id=card.id,
+                source_amount=Decimal("215"),
+                source_currency="USD",
+                destination_amount=Decimal("200"),
+                destination_currency="EUR",
+                income_period=date(2026, 11, 1),
+            ),
+        )
+        await db.commit()
+    else:
+        httpx_mock.add_response(
+            method="GET",
+            url="https://open.er-api.test/v6/latest/USD",
+            json={"result": "success", "base_code": "USD", "rates": {"USD": 1, "EUR": 0.8}},
+        )
+
+    # act
+    summary: Summary = await summary_service.get_summary(db=db, user_id=user_db.id, month=date(2026, 10, 15))
+
+    # assert
+    is_income_cost: bool = purpose == CategoryPurpose.INCOME_COST
+    assert summary.has_unvalued_income_costs == (not is_repaid and is_income_cost)
+    assert summary.has_unvalued_personal_spending == (not is_repaid and not is_income_cost)
+    assert summary.estimated_income_costs == (Decimal("25.00") if not is_repaid and is_income_cost else None)
+    assert summary.estimated_personal_spending == (Decimal("25.00") if not is_repaid and not is_income_cost else None)
+    assert summary.spent == (Decimal("21.50") if is_repaid else Decimal("0.00"))
+    assert summary.income_costs == (Decimal("21.50") if is_repaid and is_income_cost else Decimal("0.00"))
+    assert summary.personal_spending == (Decimal("21.50") if is_repaid and not is_income_cost else Decimal("0.00"))

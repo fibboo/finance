@@ -29,3 +29,7 @@ class Summary(BaseModel):
     unvalued_spent: list[CurrencyAmount]
     estimated_unvalued_spent: Decimal | None
     estimate_rates: list[CurrencyRate]
+    has_unvalued_income_costs: bool = False
+    has_unvalued_personal_spending: bool = False
+    estimated_income_costs: Decimal | None = None
+    estimated_personal_spending: Decimal | None = None

@@ -13,7 +13,6 @@ import {
 
 import { summaryQueries } from '../api/summary-queries';
 import styles from './month-summary.module.css';
-import { UnvaluedSpending } from './unvalued-spending';
 
 type SpendingPace = 'onPace' | 'ahead' | 'over';
 
@@ -52,6 +51,28 @@ function readPercent(share: number): string {
   return percent;
 }
 
+function formatMonthAmount({
+  amount,
+  currency,
+  minorUnits,
+  isEstimated = false,
+  signDisplay = 'auto',
+}: Readonly<{
+  amount: number | null;
+  currency: string;
+  minorUnits: number;
+  isEstimated?: boolean;
+  signDisplay?: Intl.NumberFormatOptions['signDisplay'];
+}>): string {
+  if (amount === null) {
+    return '—';
+  }
+
+  const formattedAmount = formatMoney({ amount, currency, minorUnits, signDisplay });
+  const monthAmount = isEstimated ? `≈ ${formattedAmount}` : formattedAmount;
+  return monthAmount;
+}
+
 type MonthSummaryProps = Readonly<{
   baseCurrency: string;
   currencyMinorUnitsLoad: CurrencyMinorUnitsLoad;
@@ -87,20 +108,42 @@ export function MonthSummary({ baseCurrency, currencyMinorUnitsLoad }: MonthSumm
     );
   }
 
-  const earned = Number(summary.earned);
-  const spent = Number(summary.spent);
-  const incomeCosts = Number(summary.income_costs ?? 0);
-  const netIncome = Number(summary.net_income ?? summary.earned);
-  const personalSpending = Number(summary.personal_spending ?? summary.spent);
-  const left = Number(summary.left_over);
   const { currencyMinorUnits } = currencyMinorUnitsLoad;
   const baseMinorUnits = readMinorUnits({ currencyMinorUnits, currency: baseCurrency });
+  const amountScale = 10 ** baseMinorUnits;
+  const earned = Number(summary.earned);
+  const hasUnvaluedIncomeCosts = summary.has_unvalued_income_costs;
+  const hasUnvaluedPersonalSpending = summary.has_unvalued_personal_spending;
+  const hasUnvaluedSpending = hasUnvaluedIncomeCosts || hasUnvaluedPersonalSpending;
+  const incomeCosts = hasUnvaluedIncomeCosts
+    ? summary.estimated_income_costs == null
+      ? null
+      : Number(summary.estimated_income_costs)
+    : Number(summary.income_costs ?? 0);
+  const personalSpending = hasUnvaluedPersonalSpending
+    ? summary.estimated_personal_spending == null
+      ? null
+      : Number(summary.estimated_personal_spending)
+    : Number(summary.personal_spending ?? summary.spent);
+  const spent =
+    incomeCosts === null || personalSpending === null
+      ? null
+      : (Math.round(incomeCosts * amountScale) + Math.round(personalSpending * amountScale)) /
+        amountScale;
+  const netIncome =
+    incomeCosts === null
+      ? null
+      : (Math.round(earned * amountScale) - Math.round(incomeCosts * amountScale)) / amountScale;
+  const left =
+    spent === null
+      ? null
+      : (Math.round(earned * amountScale) - Math.round(spent * amountScale)) / amountScale;
   const { spentShare, elapsedShare, pace } = readMonthProgress({
     month: summary.month,
     today,
     earned,
-    spent,
-    left,
+    spent: spent ?? 0,
+    left: left ?? 0,
   });
   return (
     <section className={styles['monthSummary']} aria-labelledby={titleId} aria-busy={isPending}>
@@ -110,28 +153,37 @@ export function MonthSummary({ baseCurrency, currencyMinorUnitsLoad }: MonthSumm
         </h2>
         <p className={styles['left']}>
           Left{' '}
-          <span className={left < 0 ? styles['danger'] : styles['amount']}>
-            {formatMoney({ amount: left, currency: baseCurrency, minorUnits: baseMinorUnits })}
+          <span className={left !== null && left < 0 ? styles['danger'] : styles['amount']}>
+            {formatMonthAmount({
+              amount: left,
+              currency: baseCurrency,
+              minorUnits: baseMinorUnits,
+              isEstimated: hasUnvaluedSpending,
+            })}
           </span>
         </p>
       </div>
       <div className={styles['track']} aria-hidden="true">
-        <div className={styles[pace]} style={{ width: readPercent(spentShare) }} />
+        {spent !== null && (
+          <div className={styles[pace]} style={{ width: readPercent(spentShare) }} />
+        )}
         <div className={styles['today']} style={{ left: readPercent(elapsedShare) }} />
       </div>
       <p className="visually-hidden">
-        {readPercent(spentShare)} of the earnings spent, {readPercent(elapsedShare)} of the month
-        gone
+        {spent === null
+          ? 'Spending progress unavailable'
+          : `${readPercent(spentShare)} of the earnings spent, ${readPercent(elapsedShare)} of the month gone`}
       </p>
       <dl className={styles['legend']}>
         <div className={styles['figure']}>
           <dt>Spent</dt>
           <dd className={styles['amount']}>
-            {formatMoney({
-              amount: -spent,
+            {formatMonthAmount({
+              amount: spent === null ? null : -spent,
               currency: baseCurrency,
               minorUnits: baseMinorUnits,
               signDisplay: 'exceptZero',
+              isEstimated: hasUnvaluedSpending,
             })}
           </dd>
         </div>
@@ -151,45 +203,39 @@ export function MonthSummary({ baseCurrency, currencyMinorUnitsLoad }: MonthSumm
         <div className={styles['incomeLine']}>
           <dt>Income costs</dt>
           <dd>
-            {formatMoney({
-              amount: -incomeCosts,
+            {formatMonthAmount({
+              amount: incomeCosts === null ? null : -incomeCosts,
               currency: baseCurrency,
               minorUnits: baseMinorUnits,
               signDisplay: 'exceptZero',
+              isEstimated: hasUnvaluedIncomeCosts,
             })}
           </dd>
         </div>
         <div className={styles['incomeLine']}>
           <dt>Net income</dt>
-          <dd className={netIncome < 0 ? styles['danger'] : styles['accent']}>
-            {formatMoney({ amount: netIncome, currency: baseCurrency, minorUnits: baseMinorUnits })}
+          <dd className={netIncome !== null && netIncome < 0 ? styles['danger'] : styles['accent']}>
+            {formatMonthAmount({
+              amount: netIncome,
+              currency: baseCurrency,
+              minorUnits: baseMinorUnits,
+              isEstimated: hasUnvaluedIncomeCosts,
+            })}
           </dd>
         </div>
         <div className={styles['incomeLine']}>
           <dt>Personal spending</dt>
           <dd>
-            {formatMoney({
-              amount: -personalSpending,
+            {formatMonthAmount({
+              amount: personalSpending === null ? null : -personalSpending,
               currency: baseCurrency,
               minorUnits: baseMinorUnits,
               signDisplay: 'exceptZero',
+              isEstimated: hasUnvaluedPersonalSpending,
             })}
           </dd>
         </div>
       </dl>
-      {summary.unvalued_spent.length > 0 && (
-        <p className={styles['valuationNote']}>
-          Gross, net and spending include valued transactions only.
-        </p>
-      )}
-      {summary.unvalued_spent.length > 0 && (
-        <UnvaluedSpending
-          unvaluedSpent={summary.unvalued_spent}
-          estimatedUnvaluedSpent={summary.estimated_unvalued_spent}
-          baseCurrency={baseCurrency}
-          currencyMinorUnits={currencyMinorUnits}
-        />
-      )}
     </section>
   );
 }

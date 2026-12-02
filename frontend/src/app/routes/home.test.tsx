@@ -150,6 +150,8 @@ beforeEach(() => {
     ),
     http.get('http://localhost/api/accounting/summary', () =>
       HttpResponse.json({
+        has_unvalued_income_costs: false,
+        has_unvalued_personal_spending: false,
         month: '2026-10-01',
         total_balance: '412.50',
         estimated_total_balance: null,
@@ -740,6 +742,10 @@ test('replaces the estimates with the valued amounts once refreshed data values 
         left_over: isValued ? '-318.00' : '0.00',
         unvalued_spent: isValued ? [] : [{ currency: 'EUR', amount: '300.00' }],
         estimated_unvalued_spent: isValued ? null : '324.00',
+        has_unvalued_personal_spending: !isValued,
+        has_unvalued_income_costs: false,
+        estimated_personal_spending: isValued ? null : '324.00',
+        estimated_income_costs: null,
         estimate_rates: [],
       } satisfies components['schemas']['Summary']),
     ),
@@ -757,10 +763,10 @@ test('replaces the estimates with the valued amounts once refreshed data values 
   const accounts = await screen.findByRole('region', { name: 'Accounts' });
   const month = screen.getByRole('region', { name: 'This month' });
   const recent = screen.getByRole('region', { name: 'Recent transactions' });
-  // the total, the card, the unvalued spending and the row each show an estimate
+  // The total, the card, the monthly figures and the row each show an estimate
   expect(await within(recent).findByText('≈ -$324.00')).toBeInTheDocument();
   expect(await within(accounts).findAllByText('≈ -$324.00')).toHaveLength(2);
-  expect(within(month).getByText('≈ -$324.00')).toBeInTheDocument();
+  expect(within(month).getAllByText('≈ -$324.00')).toHaveLength(3);
   isValued = true;
 
   // act: the user leaves the tab and comes back

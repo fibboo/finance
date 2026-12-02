@@ -7,6 +7,7 @@ from fastapi_pagination import Page
 from fastapi_pagination.ext.sqlalchemy import apaginate
 from sqlalchemy import asc, case, ColumnElement, desc, false, func, literal, or_, Row, select, Select, update, Update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.selectable import Alias
 
 from app.configs.logging_settings import get_logger
 from app.crud.base import CRUDBase
@@ -201,16 +202,7 @@ class CRUDTransaction(CRUDBase[Transaction, TransactionCreate, TransactionCreate
         amount: ColumnElement = Transaction.base_currency_amount
         income_sum: ColumnElement = func.sum(amount).filter(Transaction.transaction_type == TransactionType.INCOME)
         expense_sum: ColumnElement = func.sum(amount).filter(Transaction.transaction_type == TransactionType.EXPENSE)
-        is_income_cost: ColumnElement = (
-            select(Posting.id)
-            .join(Account, Account.id == Posting.account_id)
-            .where(
-                Posting.transaction_id == Transaction.id,
-                Account.kind == AccountKind.EXPENSE,
-                Account.category_purpose == CategoryPurpose.INCOME_COST,
-            )
-            .exists()
-        )
+        is_income_cost: ColumnElement = self.__income_cost_condition()
         income_cost_sum: ColumnElement = func.sum(amount).filter(
             Transaction.transaction_type == TransactionType.EXPENSE, is_income_cost
         )
@@ -226,11 +218,32 @@ class CRUDTransaction(CRUDBase[Transaction, TransactionCreate, TransactionCreate
         sums: Row = (await db.execute(query)).one()
         return sums
 
+    @staticmethod
+    def __income_cost_condition() -> ColumnElement:
+        category_posting: Alias = Posting.__table__.alias("category_posting")
+        is_income_cost: ColumnElement = (
+            select(category_posting.c.id)
+            .join(Account, Account.id == category_posting.c.account_id)
+            .where(
+                category_posting.c.transaction_id == Transaction.id,
+                Account.kind == AccountKind.EXPENSE,
+                Account.category_purpose == CategoryPurpose.INCOME_COST,
+            )
+            .correlate(Transaction)
+            .exists()
+        )
+        return is_income_cost
+
     async def get_unvalued_expense_sums(
         self, *, db: AsyncSession, user_id: UUID, date_from: date, date_to: date
     ) -> list[Row]:
+        is_income_cost: ColumnElement = self.__income_cost_condition()
         query: Select = (
-            select(Posting.currency, func.sum(-Posting.amount).label("amount"))
+            select(
+                Posting.currency,
+                func.sum(-Posting.amount).label("amount"),
+                func.coalesce(func.sum(-Posting.amount).filter(is_income_cost), 0).label("income_costs"),
+            )
             .join(Transaction, Transaction.id == Posting.transaction_id)
             .where(
                 Transaction.user_id == user_id,
