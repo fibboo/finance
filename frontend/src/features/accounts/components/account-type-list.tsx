@@ -12,6 +12,8 @@ import { revealHorizontally } from '@/lib/reveal-horizontally';
 
 import { accountQueries } from '../api/account-queries';
 import { classificationQueries } from '../api/classification-queries';
+import { writeClassificationFilter } from '../api/category-type-filter';
+import { writeSelectedAccount } from '../api/selected-account';
 import { readAccountTypeLinkId, writeSelectedAccountType } from '../api/selected-account-type';
 import { useDisplayedTypeIds } from '../hooks/use-displayed-type-ids';
 import { useStripEdges } from '../hooks/use-strip-edges';
@@ -19,20 +21,30 @@ import { readAccountCountText } from './account-count';
 import { readAccountTypeShare } from './account-type-share';
 import styles from './account-type-list.module.css';
 
-type AccountTypeBalance = components['schemas']['AccountTypeBalance'];
+type AccountBalanceSummary = components['schemas']['AccountBalanceSummary'];
 
 const TYPE_SKELETON_COUNT = 3;
 const STRIP_PAGE_SHARE = 0.8;
 const WHEEL_LINE_PIXELS = 16;
 const SCROLL_EDGE_TOLERANCE = 1;
 const LOAD_ERROR_MESSAGE = 'Account types could not be loaded.';
+const ALL_TYPES_ID = 'all';
+const ALL_TYPES_NOTE = 'Every type';
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+export type AccountTypeSelection =
+  | Readonly<{ kind: 'home'; shownTypeId: string | undefined; isTypeChosen: boolean }>
+  | Readonly<{
+      kind: 'filter';
+      chosenTypeId: string | undefined;
+      isAllChosen: boolean;
+      listSearchParams: URLSearchParams;
+    }>;
 
 type AccountTypeListProps = Readonly<{
   baseCurrency: string;
-  shownTypeId: string | undefined;
-  isTypeChosen: boolean;
-  renderBalance: ((typeBalance: Readonly<AccountTypeBalance>) => ReactNode) | undefined;
+  selection: AccountTypeSelection;
+  renderBalance: ((balance: Readonly<AccountBalanceSummary>) => ReactNode) | undefined;
 }>;
 
 function readTypeClassName({
@@ -47,6 +59,39 @@ function readTypeClassName({
     .filter((className) => className !== undefined)
     .join(' ');
   return typeClassName;
+}
+
+function readTypeSearch({
+  selection,
+  searchParams,
+  typeId,
+}: Readonly<{
+  selection: AccountTypeSelection;
+  searchParams: URLSearchParams;
+  typeId: string | undefined;
+}>): string {
+  const typeSearchParams =
+    selection.kind === 'home'
+      ? writeSelectedAccountType({ searchParams, accountTypeId: typeId })
+      : writeClassificationFilter({
+          searchParams: writeSelectedAccount({
+            searchParams: selection.listSearchParams,
+            accountId: undefined,
+          }),
+          param: 'account_type',
+          classificationIds: typeId === undefined ? [] : [typeId],
+        });
+  return typeSearchParams.toString();
+}
+
+function readShownTypeId(selection: AccountTypeSelection): string | undefined {
+  const shownTypeId =
+    selection.kind === 'home'
+      ? selection.shownTypeId
+      : selection.isAllChosen
+        ? ALL_TYPES_ID
+        : selection.chosenTypeId;
+  return shownTypeId;
 }
 
 function readWheelPixels({
@@ -97,12 +142,9 @@ function scrollByWheel(element: HTMLElement | null): (() => void) | undefined {
   };
 }
 
-export function AccountTypeList({
-  baseCurrency,
-  shownTypeId,
-  isTypeChosen,
-  renderBalance,
-}: AccountTypeListProps) {
+export function AccountTypeList({ baseCurrency, selection, renderBalance }: AccountTypeListProps) {
+  const shownTypeId = readShownTypeId(selection);
+  const isTypeChosen = selection.kind === 'filter' || selection.isTypeChosen;
   const summaryQuery = useQuery(accountQueries.summary({}));
   const classificationsQuery = useQuery(classificationQueries.list('MONEY_ACCOUNT'));
   const classifications = classificationsQuery.data;
@@ -111,7 +153,7 @@ export function AccountTypeList({
   const arrowKeySelection = useArrowKeySelection({
     list: 'account-types',
     orientation: 'horizontal',
-    isFocusRequired: false,
+    isFocusRequired: selection.kind === 'filter',
   });
   const { observeFirst, observeLast, isFirstInView, isLastInView } = useStripEdges();
   const displayedTypeIds = useDisplayedTypeIds(
@@ -166,14 +208,18 @@ export function AccountTypeList({
       aria-labelledby={`${stripId}-title`}
       aria-busy={!isLoaded}
     >
-      <div className={styles['header']}>
+      <div className={selection.kind === 'home' ? styles['header'] : 'visually-hidden'}>
         <h2 id={`${stripId}-title`} className={styles['title']}>
           Accounts by type
         </h2>
-        <small className={styles['baseCurrency']}>Balances in {baseCurrency}</small>
-        <Link to="/accounts" className={styles['allLink']}>
-          All
-        </Link>
+        {selection.kind === 'home' && (
+          <>
+            <small className={styles['baseCurrency']}>Balances in {baseCurrency}</small>
+            <Link to="/accounts" className={styles['allLink']}>
+              All
+            </Link>
+          </>
+        )}
       </div>
       <div className={styles['strip']}>
         {types.length > 1 && !isFirstInView && (
@@ -199,6 +245,32 @@ export function AccountTypeList({
                 </span>
               </li>
             ))}
+          {isLoaded && selection.kind === 'filter' && (
+            <li ref={observeFirst} className={styles['typeItem']}>
+              <Link
+                {...arrowKeySelection}
+                id={readAccountTypeLinkId(ALL_TYPES_ID)}
+                to={{ search: readTypeSearch({ selection, searchParams, typeId: undefined }) }}
+                replace
+                preventScrollReset
+                aria-current={selection.isAllChosen ? 'true' : undefined}
+                className={readTypeClassName({
+                  isShown: selection.isAllChosen,
+                  isTypeChosen: true,
+                })}
+              >
+                <span className={styles['name']}>All</span>
+                <span className={styles['count']}>
+                  <span aria-hidden="true">{summaryQuery.data.total.account_count}</span>
+                  <span className="visually-hidden">
+                    {readAccountCountText(summaryQuery.data.total.account_count)}
+                  </span>
+                </span>
+                <span className={styles['amount']}>{renderBalance(summaryQuery.data.total)}</span>
+                <span className={styles['allNote']}>{ALL_TYPES_NOTE}</span>
+              </Link>
+            </li>
+          )}
           {isLoaded &&
             types.map((type, index) => {
               const isShown = type.classification_id === shownTypeId;
@@ -207,7 +279,7 @@ export function AccountTypeList({
                 <li
                   key={type.classification_id}
                   ref={
-                    index === 0
+                    index === 0 && selection.kind === 'home'
                       ? observeFirst
                       : index === types.length - 1
                         ? observeLast
@@ -220,11 +292,13 @@ export function AccountTypeList({
                     data-shown-by-default={!isTypeChosen && isShown ? '' : undefined}
                     id={readAccountTypeLinkId(type.classification_id)}
                     to={{
-                      search: writeSelectedAccountType({
+                      search: readTypeSearch({
+                        selection,
                         searchParams,
-                        accountTypeId: type.classification_id,
-                      }).toString(),
+                        typeId: type.classification_id,
+                      }),
                     }}
+                    replace={selection.kind === 'filter'}
                     preventScrollReset
                     aria-current={isTypeChosen && isShown ? 'true' : undefined}
                     className={readTypeClassName({ isShown, isTypeChosen })}

@@ -1,9 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
+import { useId, useState } from 'react';
 
 import { LoadError } from '@/components/load-error/load-error';
 import { Skeleton } from '@/components/skeleton/skeleton';
 import { accountQueries } from '@/features/accounts/api/account-queries';
 import { readAccountCountText } from '@/features/accounts/components/account-count';
+import {
+  AccountBalanceDetails,
+  readHasBalanceDetails,
+} from '@/features/summary/components/account-balance-details';
 import { AccountBalanceSummary } from '@/features/summary/components/account-balance-summary';
 import type { operations } from '@/lib/api-schema';
 import {
@@ -18,6 +23,7 @@ type AccountSummaryQuery = NonNullable<
   operations['get_account_summary_accounting_accounts_summary_get']['parameters']['query']
 >;
 
+const CHEVRON_ICON_PATH = 'm6 9 6 6 6-6';
 const LOAD_ERROR_MESSAGE = 'Account totals could not be loaded.';
 const FILTERED_ESTIMATE_NOTE = 'The filtered total also includes the estimated balance.';
 
@@ -34,6 +40,8 @@ export function AccountTotals({
   filteredQuery,
   isDeletedShown,
 }: AccountTotalsProps) {
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const detailsId = useId();
   const totalQuery = useQuery(accountQueries.summary({}));
   const filteredSummaryQuery = useQuery({
     ...accountQueries.summary(filteredQuery ?? {}),
@@ -86,14 +94,37 @@ export function AccountTotals({
         {total === undefined || baseMinorUnits === undefined ? (
           <Skeleton className={styles['totalSkeleton']} />
         ) : (
-          <AccountBalanceSummary
-            balance={total}
-            baseCurrency={baseCurrency}
-            baseMinorUnits={baseMinorUnits}
-            isDetailed
-          />
+          <span className={styles['totalAmount']}>
+            <AccountBalanceSummary
+              balance={total}
+              baseCurrency={baseCurrency}
+              baseMinorUnits={baseMinorUnits}
+              isDetailed={false}
+            />
+          </span>
+        )}
+        {total !== undefined && readHasBalanceDetails(total) && (
+          <button
+            type="button"
+            className={styles['detailsToggle']}
+            aria-label="Applied exchange rates"
+            aria-expanded={isDetailsOpen}
+            aria-controls={isDetailsOpen ? detailsId : undefined}
+            onClick={() => {
+              setIsDetailsOpen(!isDetailsOpen);
+            }}
+          >
+            <svg className={styles['chevron']} aria-hidden="true" viewBox="0 0 24 24">
+              <path d={CHEVRON_ICON_PATH} />
+            </svg>
+          </button>
         )}
       </div>
+      {isDetailsOpen && total !== undefined && (
+        <div id={detailsId} className={styles['details']}>
+          <AccountBalanceDetails balance={total} baseCurrency={baseCurrency} />
+        </div>
+      )}
       {filteredQuery !== undefined && (
         <div className={styles['filtered']}>
           {filtered === undefined || baseMinorUnits === undefined ? (

@@ -27,33 +27,3 @@
   letter-spacing: var(--letter-spacing-display);
   line-height: var(--line-height-tight);
 }
-
-.rates {
-  padding-left: var(--space-2-5);
-  border-left: var(--size-border) solid var(--color-border);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
-  font-size: var(--font-size-xs);
-  color: var(--color-muted);
-}
-
-.rateList {
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-0-5) var(--space-3);
-  list-style-type: '';
-}
-
-.rateList li {
-  white-space: nowrap;
-}
-
-.notice {
-  margin: 0;
-  font-size: var(--font-size-xs);
-  line-height: var(--line-height-note);
-  color: var(--color-muted);
-}

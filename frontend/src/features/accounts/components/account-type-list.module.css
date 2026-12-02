@@ -80,6 +80,7 @@
 }
 
 .typeItem {
+  position: relative;
   flex: 0 0 var(--size-type-tile-sm);
   display: flex;
   scroll-snap-align: start;
@@ -258,4 +259,12 @@ a.selected:hover {
     border-color: var(--color-accent);
     background: var(--color-selected);
   }
+}
+
+.allNote {
+  grid-column: 1 / -1;
+  margin-top: var(--space-1);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-title);
+  color: var(--color-muted);
 }

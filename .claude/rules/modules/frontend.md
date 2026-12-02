@@ -35,7 +35,6 @@ The rules are in `.claude/rules/react.md` **Auth and Security**; `features/auth/
 - On Home a phone has room for one sheet, so it shows the account type or the transaction, whichever param comes later in the URL. An account opened from a type is a param of its own (`type_account`), shown in the type's place, so that the transaction's card keeps its `entry`. Home redirects the former `account` param to the account's type and `type_account`, since links saved from the old account strip carry it.
 - On Categories, Income sources, Accounts and Locations the page's entry is plain text in the card, as it is in the feed's rows (`omittedAccountIds`), since every row and every transaction there has it.
 - The `transaction` param is left out of the feed's query key, so choosing a row does not refetch the list.
-- The collapsed type groups of Accounts are kept in `localStorage` under the user's id, not in the URL (`use-account-group-collapse.ts`): they are a preference of that user on that browser rather than a view to share, and another user signing in on the same browser keeps their own.
 
 ## One component at every width
 

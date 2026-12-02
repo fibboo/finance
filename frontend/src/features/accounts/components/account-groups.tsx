@@ -1,11 +1,9 @@
 import type { ReactNode } from 'react';
-import { flushSync } from 'react-dom';
 import { useSearchParams } from 'react-router';
 
 import { LoadError } from '@/components/load-error/load-error';
 import { listSkeletonKeys } from '@/components/skeleton/skeleton-keys';
-import { ARROW_KEY_SELECTION_STATE, useArrowKeySelection } from '@/hooks/use-arrow-key-selection';
-import { useIsDesktop } from '@/hooks/use-is-desktop';
+import { useArrowKeySelection } from '@/hooks/use-arrow-key-selection';
 import type { components } from '@/lib/api-schema';
 import { readClassificationLabel } from '@/lib/classification-label';
 import { CURRENCIES_LOAD_ERROR, type CurrencyMinorUnitsLoad } from '@/lib/format-money';
@@ -17,7 +15,7 @@ import {
 } from '../api/selected-account';
 import type { Classification } from '../api/classification-queries';
 import { AccountGroup } from './account-group';
-import { type AccountGroup as Group, readNearestOpenGroup } from './account-group-list';
+import type { AccountGroup as Group } from './account-group-list';
 import styles from './account-groups.module.css';
 import { AccountRow } from './account-row';
 import { AccountRowSkeleton } from './account-row-skeleton';
@@ -26,16 +24,13 @@ type Account = components['schemas']['Account'];
 type AccountTypeBalance = components['schemas']['AccountTypeBalance'];
 
 const ACCOUNT_SKELETON_COUNT = 3;
-const ALL_COLLAPSED_NOTE = 'All groups are collapsed. Balances remain visible.';
 
 export type AccountListLayout =
-  | Readonly<{ kind: 'flat'; accounts: readonly Account[] | undefined }>
+  | Readonly<{ kind: 'flat'; accounts: readonly Account[] | undefined; isTypeShown: boolean }>
   | Readonly<{
       kind: 'grouped';
       groups: readonly Group[] | undefined;
       renderBalance: ((typeBalance: Readonly<AccountTypeBalance>) => ReactNode) | undefined;
-      onCollapse: (typeId: string) => void;
-      onExpand: (typeId: string) => void;
     }>;
 
 type AccountGroupsProps = Readonly<{
@@ -57,8 +52,7 @@ export function AccountGroups({
   listSearchParams,
   isParamIgnored,
 }: AccountGroupsProps) {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const isDesktop = useIsDesktop();
+  const [searchParams] = useSearchParams();
   const arrowKeySelection = useArrowKeySelection({
     list: 'accounts',
     orientation: 'vertical',
@@ -105,43 +99,6 @@ export function AccountGroups({
     );
   }
 
-  function toggleGroup({
-    group,
-    groups,
-    onCollapse,
-    onExpand,
-  }: Readonly<{
-    group: Group;
-    groups: readonly Group[];
-    onCollapse: (typeId: string) => void;
-    onExpand: (typeId: string) => void;
-  }>) {
-    if (!group.isOpen) {
-      onExpand(group.typeId);
-      return;
-    }
-
-    const shownAccountId = selectedAccountId ?? (isDesktop ? topAccountId : undefined);
-    const isShownInGroup = group.accounts.some((account) => account.id === shownAccountId);
-    const nextAccount = readNearestOpenGroup({ groups, typeId: group.typeId })?.accounts[0];
-    flushSync(() => {
-      onCollapse(group.typeId);
-    });
-    if (!isShownInGroup) {
-      return;
-    }
-
-    setSearchParams(
-      writeSelectedAccount({ searchParams: listSearchParams, accountId: nextAccount?.id }),
-      { replace: true, preventScrollReset: true, state: ARROW_KEY_SELECTION_STATE },
-    );
-    if (nextAccount !== undefined) {
-      const nextLink = document.getElementById(readAccountLinkId(nextAccount.id));
-      nextLink?.focus({ preventScroll: true });
-      nextLink?.scrollIntoView({ block: 'nearest' });
-    }
-  }
-
   return (
     <section
       className={layout.kind === 'flat' ? styles['accountGroups'] : styles['typeGroups']}
@@ -160,34 +117,19 @@ export function AccountGroups({
       )}
       {isListShown && layout.kind === 'flat' && layout.accounts !== undefined && (
         <ul className={styles['accounts']}>
-          {layout.accounts.map((account) => renderAccount(account, true))}
+          {layout.accounts.map((account) => renderAccount(account, layout.isTypeShown))}
         </ul>
       )}
       {isListShown &&
         layout.kind === 'grouped' &&
-        layout.groups?.map((group, _index, groups) => (
+        layout.groups?.map((group) => (
           <AccountGroup
             key={group.typeId}
             group={group}
             renderBalance={layout.renderBalance}
             renderAccount={(account) => renderAccount(account, false)}
-            onToggle={(toggledGroup) => {
-              toggleGroup({
-                group: toggledGroup,
-                groups,
-                onCollapse: layout.onCollapse,
-                onExpand: layout.onExpand,
-              });
-            }}
           />
         ))}
-      {isListShown &&
-        layout.kind === 'grouped' &&
-        layout.groups !== undefined &&
-        layout.groups.length > 0 &&
-        layout.groups.every((group) => !group.isOpen) && (
-          <p className={styles['allCollapsed']}>{ALL_COLLAPSED_NOTE}</p>
-        )}
     </section>
   );
 }

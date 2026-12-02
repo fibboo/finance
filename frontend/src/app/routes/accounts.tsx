@@ -43,14 +43,13 @@ import { classificationQueries } from '@/features/accounts/api/classification-qu
 import { readSelectedAccountId } from '@/features/accounts/api/selected-account';
 import { readAccountGroups } from '@/features/accounts/components/account-group-list';
 import { AccountGroups } from '@/features/accounts/components/account-groups';
+import { AccountTypeList } from '@/features/accounts/components/account-type-list';
 import { MoneyAccountForm } from '@/features/accounts/components/money-account-form';
-import { useAccountGroupCollapse } from '@/features/accounts/hooks/use-account-group-collapse';
 import { useDisplayedTypeIds } from '@/features/accounts/hooks/use-displayed-type-ids';
 import { currencyQueries } from '@/features/currencies/api/currency-queries';
 import { dictionaryQueries } from '@/features/dictionaries/api/dictionary-queries';
 import { writeSelectedTransaction } from '@/features/transactions/api/selected-transaction';
 import { FilterSummary } from '@/features/transactions/components/filter-summary';
-import { userQueries } from '@/features/user/api/user-queries';
 import { useIsWideDesktop } from '@/hooks/use-is-desktop';
 import { TYPED_SEARCH_STATE, useSearchField } from '@/hooks/use-search-field';
 import { MONEY_ACCOUNT_KINDS } from '@/lib/account-kinds';
@@ -90,6 +89,8 @@ export function Component() {
   });
   const hasTypeFilter =
     classificationIds.length > 0 && classificationIds.length < (classifications?.length ?? 0);
+  const chosenTypeId =
+    hasTypeFilter && classificationIds.length === 1 ? classificationIds[0] : undefined;
   const isStoredDeletedShown = useStoredIsDeletedShown('accounts');
   const isDeletedShown = readIsDeletedShown({ searchParams, isStoredDeletedShown });
   const filterSummary = readCatalogFilterSummary({
@@ -99,6 +100,8 @@ export function Component() {
   });
   const isSearched = searchTerm !== undefined || hasTypeFilter;
   const isFiltered = isSearched || isDeletedShown;
+  const isTotalFiltered =
+    searchTerm !== undefined || isDeletedShown || (hasTypeFilter && chosenTypeId === undefined);
   const accountFilters = {
     statuses: readListedStatuses(isDeletedShown),
     ...(searchTerm !== undefined && { search_term: searchTerm }),
@@ -117,7 +120,6 @@ export function Component() {
     ...accountQueries.list({ ...accountQuery, ...accountFilters }),
     throwOnError: isThrownWithoutData,
   });
-  const { data: user } = useQuery(userQueries.me());
   const accountSummaryQuery = useQuery(accountQueries.summary({}));
   const accountSummary = accountSummaryQuery.data;
   const displayedTypeIds = useDisplayedTypeIds(
@@ -133,18 +135,6 @@ export function Component() {
     throwOnError: isThrownWithoutData,
   });
   const selectedAccountId = readSelectedAccountId(searchParams);
-  const selectedActiveAccount = activeAccounts?.find((account) => account.id === selectedAccountId);
-  const groupCollapse = useAccountGroupCollapse({
-    userId: user?.id,
-    typeIds: classifications?.map((classification) => classification.id),
-    selectedAccount:
-      selectedActiveAccount === undefined
-        ? undefined
-        : {
-            id: selectedActiveAccount.id,
-            typeId: selectedActiveAccount.classification_id ?? undefined,
-          },
-  });
   const isTypeOrderPending = accountSummary === undefined && !accountSummaryQuery.isError;
   const accountGroups =
     activeAccounts === undefined || classifications === undefined || isTypeOrderPending
@@ -154,7 +144,6 @@ export function Component() {
           typeIds: displayedTypeIds,
           typeBalances: accountSummary?.types ?? [],
           classifications,
-          collapsedTypeIds: groupCollapse.collapsedTypeIds,
         });
   const isNothingMatched = isSearched && accountPage?.items.length === 0;
   const hasNoDeletedAccounts = isDeletedShown && !isSearched && accountPage?.items.length === 0;
@@ -162,7 +151,7 @@ export function Component() {
     ? isNothingMatched
       ? []
       : (accountPage?.items ?? [])
-    : (accountGroups ?? []).flatMap((group) => (group.isOpen ? group.accounts : []));
+    : (accountGroups ?? []).flatMap((group) => group.accounts);
   const isListPending = isFiltered ? accountPage === undefined : accountGroups === undefined;
   const topAccountId = listedAccounts[0]?.id;
   const chosenAccount = listedAccounts.find((account) => account.id === selectedAccountId);
@@ -263,8 +252,22 @@ export function Component() {
             <AccountTotals
               baseCurrency={baseCurrency}
               currencyMinorUnitsLoad={currencyMinorUnitsLoad}
-              filteredQuery={isFiltered ? accountFilters : undefined}
+              filteredQuery={isTotalFiltered ? accountFilters : undefined}
               isDeletedShown={isDeletedShown}
+            />
+            <AccountTypeList
+              baseCurrency={baseCurrency}
+              selection={{
+                kind: 'filter',
+                chosenTypeId,
+                isAllChosen: !hasTypeFilter,
+                listSearchParams,
+              }}
+              renderBalance={readBalanceRenderer({
+                baseCurrency,
+                currencyMinorUnitsLoad,
+                isDetailed: false,
+              })}
             />
             <div className={isFiltered ? styles['flatPanel'] : styles['groupPanel']}>
               {filterSummary.length > 0 && (
@@ -306,7 +309,11 @@ export function Component() {
                   <AccountGroups
                     layout={
                       isFiltered
-                        ? { kind: 'flat', accounts: accountPage?.items }
+                        ? {
+                            kind: 'flat',
+                            accounts: accountPage?.items,
+                            isTypeShown: chosenTypeId === undefined,
+                          }
                         : {
                             kind: 'grouped',
                             groups: accountGroups,
@@ -315,8 +322,6 @@ export function Component() {
                               currencyMinorUnitsLoad,
                               isDetailed: false,
                             }),
-                            onCollapse: groupCollapse.collapse,
-                            onExpand: groupCollapse.expand,
                           }
                     }
                     classifications={classifications}

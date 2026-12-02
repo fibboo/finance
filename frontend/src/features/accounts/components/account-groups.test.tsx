@@ -80,6 +80,7 @@ test('shows account descriptions and types in one list in the order given', () =
     <AccountGroups
       layout={{
         kind: 'flat',
+        isTypeShown: true,
         accounts: [
           {
             ...wallet,
@@ -135,6 +136,7 @@ test('shows the estimated balance and rate of an account with unvalued amounts',
     <AccountGroups
       layout={{
         kind: 'flat',
+        isTypeShown: true,
         accounts: [
           wallet,
           mainCard,
@@ -162,12 +164,13 @@ test('shows the estimated balance and rate of an account with unvalued amounts',
   expect(rows[0]).not.toHaveTextContent('≈');
 });
 
-test('leaves out the type label when there is one type', () => {
+test('leaves out the type label and the currency of a base-currency account when there is one type', () => {
   // act
   render(
     <AccountGroups
       layout={{
         kind: 'flat',
+        isTypeShown: true,
         accounts: [{ ...wallet, classification_id: '10000000-0000-4000-8000-000000000001' }],
       }}
       classifications={[
@@ -187,7 +190,7 @@ test('leaves out the type label when there is one type', () => {
   );
 
   // assert
-  expect(screen.getByRole('listitem')).toHaveTextContent('WalletUSD');
+  expect(screen.getByRole('listitem')).not.toHaveTextContent('USD');
   expect(screen.getByRole('listitem')).not.toHaveTextContent('Standard');
 });
 
@@ -195,7 +198,7 @@ test('shows the list skeleton while the accounts are pending', () => {
   // act
   render(
     <AccountGroups
-      layout={{ kind: 'flat', accounts: undefined }}
+      layout={{ kind: 'flat', accounts: undefined, isTypeShown: true }}
       classifications={undefined}
       topAccountId={undefined}
       baseCurrency="USD"
@@ -215,7 +218,7 @@ test('moves the selection through the rows with the arrow keys', async () => {
   const user = userEvent.setup();
   render(
     <AccountGroups
-      layout={{ kind: 'flat', accounts: [wallet, savings, intesaCredit] }}
+      layout={{ kind: 'flat', accounts: [wallet, savings, intesaCredit], isTypeShown: true }}
       classifications={undefined}
       topAccountId={undefined}
       baseCurrency="USD"
@@ -243,7 +246,7 @@ test('moves the selection from the selected row with the arrow keys while the fo
   const user = userEvent.setup();
   render(
     <AccountGroups
-      layout={{ kind: 'flat', accounts: [wallet, savings, intesaCredit] }}
+      layout={{ kind: 'flat', accounts: [wallet, savings, intesaCredit], isTypeShown: true }}
       classifications={undefined}
       topAccountId={undefined}
       baseCurrency="USD"
@@ -275,7 +278,7 @@ test.each([
     const user = userEvent.setup();
     render(
       <AccountGroups
-        layout={{ kind: 'flat', accounts: [wallet, savings, intesaCredit] }}
+        layout={{ kind: 'flat', accounts: [wallet, savings, intesaCredit], isTypeShown: true }}
         classifications={undefined}
         topAccountId={topAccountId}
         baseCurrency="USD"
@@ -302,7 +305,7 @@ test.each(['Shift', 'Control', 'Alt', 'Meta'])(
     const user = userEvent.setup();
     render(
       <AccountGroups
-        layout={{ kind: 'flat', accounts: [wallet, savings] }}
+        layout={{ kind: 'flat', accounts: [wallet, savings], isTypeShown: true }}
         classifications={undefined}
         topAccountId={undefined}
         baseCurrency="USD"
@@ -326,7 +329,11 @@ test('strikes the name of a deleted account and names it deleted', () => {
   // act
   render(
     <AccountGroups
-      layout={{ kind: 'flat', accounts: [{ ...wallet, status: 'DELETED' }, savings] }}
+      layout={{
+        kind: 'flat',
+        accounts: [{ ...wallet, status: 'DELETED' }, savings],
+        isTypeShown: true,
+      }}
       classifications={undefined}
       topAccountId={wallet.id}
       baseCurrency="USD"

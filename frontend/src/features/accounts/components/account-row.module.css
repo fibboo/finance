@@ -3,8 +3,8 @@
 .account {
   position: relative;
   isolation: isolate;
-  min-height: var(--size-option-lg);
-  padding: var(--space-2-5) 0;
+  min-height: var(--size-touch);
+  padding: var(--space-2) 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:

@@ -51,8 +51,11 @@ export function Component() {
             ) : (
               <AccountTypeList
                 baseCurrency={baseCurrency}
-                shownTypeId={shownAccountType.chosenTypeId ?? shownAccountType.defaultTypeId}
-                isTypeChosen={shownAccountType.chosenTypeId !== undefined}
+                selection={{
+                  kind: 'home',
+                  shownTypeId: shownAccountType.chosenTypeId ?? shownAccountType.defaultTypeId,
+                  isTypeChosen: shownAccountType.chosenTypeId !== undefined,
+                }}
                 renderBalance={readBalanceRenderer({
                   baseCurrency,
                   currencyMinorUnitsLoad,
