@@ -35,6 +35,7 @@ from app.schemas.accounting.posting import PostingCreate
 from app.schemas.accounting.transaction import TransactionCreate, TransactionType
 from app.schemas.base import CurrencyCode, EntityStatusType
 from app.services.accounting import (
+    account_balance_service,
     classification_service,
     currency_service,
     exchange_rate_service,
@@ -151,26 +152,6 @@ async def _write_off_base_balance(*, db: AsyncSession, account_db: AccountModel,
     )
 
 
-def get_unvalued_estimates(
-    *,
-    accounts_db: list[AccountModel],
-    unvalued_sums: list[Row],
-    base_currency_rates: dict[CurrencyCode, Decimal],
-    base_minor_units: int,
-) -> dict[UUID, Decimal | None]:
-    currencies: dict[UUID, CurrencyCode] = {account_db.id: account_db.currency for account_db in accounts_db}
-    unvalued_estimates: dict[UUID, Decimal | None] = {}
-    for unvalued_sum in unvalued_sums:
-        unvalued_estimates[unvalued_sum.account_id] = exchange_rate_service.get_estimate(
-            amount=unvalued_sum.amount,
-            currency=currencies[unvalued_sum.account_id],
-            base_currency_rates=base_currency_rates,
-            base_minor_units=base_minor_units,
-        )
-
-    return unvalued_estimates
-
-
 def _add_base_currency_balances(*, accounts: list[Account], base_minor_units: int) -> None:
     for account in accounts:
         account.base_currency_balance = utils.round_to_minor_units(
@@ -212,7 +193,7 @@ async def get_accounts(*, db: AsyncSession, request: AccountRequest, user_id: UU
     base_currency_rates: dict[CurrencyCode, Decimal] = await exchange_rate_service.get_base_currency_rates(
         db=db, user_id=user_id
     )
-    unvalued_estimates: dict[UUID, Decimal | None] = get_unvalued_estimates(
+    unvalued_estimates: dict[UUID, Decimal | None] = account_balance_service.get_unvalued_estimates(
         accounts_db=list(accounts_db.items),
         unvalued_sums=unvalued_sums,
         base_currency_rates=base_currency_rates,
@@ -256,7 +237,7 @@ async def get_account(
     base_currency_rates: dict[CurrencyCode, Decimal] = await exchange_rate_service.get_base_currency_rates(
         db=db, user_id=user_id
     )
-    unvalued_estimates: dict[UUID, Decimal | None] = get_unvalued_estimates(
+    unvalued_estimates: dict[UUID, Decimal | None] = account_balance_service.get_unvalued_estimates(
         accounts_db=[account_db],
         unvalued_sums=unvalued_sums,
         base_currency_rates=base_currency_rates,

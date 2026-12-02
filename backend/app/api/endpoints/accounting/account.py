@@ -15,8 +15,9 @@ from app.schemas.accounting.account import (
     AccountUpdate,
     AdjustmentRequest,
 )
+from app.schemas.accounting.account_summary import AccountSummary, AccountSummaryRequest
 from app.schemas.accounting.transaction import Transaction
-from app.services.accounting import account_service, transaction_service
+from app.services.accounting import account_service, account_summary_service, transaction_service
 
 router = APIRouter()
 
@@ -41,6 +42,25 @@ async def get_accounts(
 ) -> Page[Account]:
     accounts: Page[Account] = await account_service.get_accounts(db=db, request=request, user_id=user_id)
     return accounts
+
+
+@router.get("/summary")
+async def get_account_summary(
+    *,
+    request: Annotated[AccountSummaryRequest, Query()],
+    user_id: UUID = Depends(get_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> AccountSummary:
+    """
+    Balances of the money accounts in the base currency. `total` and `types` cover every active money account,
+    whatever the query, and `filtered` the accounts that match it. `types` lists each type that has active accounts,
+    most used in the last 90 days first, then by name. `estimated_total_balance` adds the unvalued debits at today's
+    market rate and is null when there are none or a rate is missing; `has_unvalued_balance` tells the two apart.
+    """
+    account_summary: AccountSummary = await account_summary_service.get_account_summary(
+        db=db, request=request, user_id=user_id
+    )
+    return account_summary
 
 
 @router.get("/{account_id}")

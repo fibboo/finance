@@ -22,6 +22,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounting/accounts/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account Summary
+         * @description Balances of the money accounts in the base currency. `total` and `types` cover every active money account,
+         *     whatever the query, and `filtered` the accounts that match it. `types` lists each type that has active accounts,
+         *     most used in the last 90 days first, then by name. `estimated_total_balance` adds the unvalued debits at today's
+         *     market rate and is null when there are none or a rate is missing; `has_unvalued_balance` tells the two apart.
+         */
+        get: operations["get_account_summary_accounting_accounts_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounting/accounts/{account_id}": {
         parameters: {
             query?: never;
@@ -865,6 +888,19 @@ export interface components {
             /** Base Currency Rate */
             readonly base_currency_rate: string;
         };
+        /** AccountBalanceSummary */
+        AccountBalanceSummary: {
+            /** Account Count */
+            account_count: number;
+            /** Total Balance */
+            total_balance: string;
+            /** Estimated Total Balance */
+            estimated_total_balance: string | null;
+            /** Has Unvalued Balance */
+            has_unvalued_balance: boolean;
+            /** Estimate Rates */
+            estimate_rates: components["schemas"]["CurrencyRate"][];
+        };
         /** AccountCreateRequest */
         AccountCreateRequest: {
             /** Name */
@@ -889,6 +925,31 @@ export interface components {
         AccountRestoreRequest: {
             /** Name */
             name?: string | null;
+        };
+        /** AccountSummary */
+        AccountSummary: {
+            total: components["schemas"]["AccountBalanceSummary"];
+            filtered: components["schemas"]["AccountBalanceSummary"];
+            /** Types */
+            types: components["schemas"]["AccountTypeBalance"][];
+        };
+        /** AccountTypeBalance */
+        AccountTypeBalance: {
+            /** Account Count */
+            account_count: number;
+            /** Total Balance */
+            total_balance: string;
+            /** Estimated Total Balance */
+            estimated_total_balance: string | null;
+            /** Has Unvalued Balance */
+            has_unvalued_balance: boolean;
+            /** Estimate Rates */
+            estimate_rates: components["schemas"]["CurrencyRate"][];
+            /**
+             * Classification Id
+             * Format: uuid
+             */
+            classification_id: string;
         };
         /** AccountUpdate */
         AccountUpdate: {
@@ -1801,6 +1862,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Custom errors with possible codes: 400, 401, 403, 404, 409, 501, 502 */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_account_summary_accounting_accounts_summary_get: {
+        parameters: {
+            query?: {
+                search_term?: string | null;
+                classification_ids?: string[];
+                statuses?: components["schemas"]["EntityStatusType"][];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSummary"];
                 };
             };
             /** @description Custom errors with possible codes: 400, 401, 403, 404, 409, 501, 502 */

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from fastapi_pagination import Page
 from fastapi_pagination.ext.sqlalchemy import apaginate
-from sqlalchemy import case, func, or_, select, Select, Subquery, update, Update
+from sqlalchemy import case, ColumnElement, func, or_, Row, select, Select, Subquery, update, Update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crud.base import CRUDBase
@@ -18,10 +18,33 @@ from app.schemas.accounting.account import (
     AccountUpdate,
     CategoryPurpose,
 )
+from app.schemas.accounting.account_summary import AccountSummaryRequest
 from app.schemas.base import EntityStatusType, ListOrderType
 
 
 class CRUDAccount(CRUDBase[Account, AccountCreate, AccountUpdate]):
+    def __get_search_condition(self, *, search_term: str) -> ColumnElement[bool]:
+        search_condition: ColumnElement[bool] = or_(
+            self.model.name.icontains(search_term, autoescape=True),
+            self.model.description.icontains(search_term, autoescape=True),
+        )
+        return search_condition
+
+    @staticmethod
+    def __get_use_counts_query(*, user_id: UUID, recent_use_dates: tuple[date, date]) -> Select:
+        recent_use_start, recent_use_end = recent_use_dates
+        query: Select = (
+            select(Posting.account_id, func.count(func.distinct(Posting.transaction_id)).label("use_count"))
+            .join(Transaction, Transaction.id == Posting.transaction_id)
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.status == EntityStatusType.ACTIVE,
+                Transaction.transaction_date.between(recent_use_start, recent_use_end),
+            )
+            .group_by(Posting.account_id)
+        )
+        return query
+
     async def get_accounts(
         self, *, db: AsyncSession, request: AccountRequest, user_id: UUID, recent_use_dates: tuple[date, date]
     ) -> Page[Account]:
@@ -41,26 +64,12 @@ class CRUDAccount(CRUDBase[Account, AccountCreate, AccountUpdate]):
             )
 
         if request.search_term is not None:
-            query = query.where(
-                or_(
-                    self.model.name.icontains(request.search_term, autoescape=True),
-                    self.model.description.icontains(request.search_term, autoescape=True),
-                )
-            )
+            query = query.where(self.__get_search_condition(search_term=request.search_term))
 
         if request.order == ListOrderType.RECENT_USE:
-            recent_use_start, recent_use_end = recent_use_dates
-            use_counts: Subquery = (
-                select(Posting.account_id, func.count(func.distinct(Posting.transaction_id)).label("use_count"))
-                .join(Transaction, Transaction.id == Posting.transaction_id)
-                .where(
-                    Transaction.user_id == user_id,
-                    Transaction.status == EntityStatusType.ACTIVE,
-                    Transaction.transaction_date.between(recent_use_start, recent_use_end),
-                )
-                .group_by(Posting.account_id)
-                .subquery()
-            )
+            use_counts: Subquery = self.__get_use_counts_query(
+                user_id=user_id, recent_use_dates=recent_use_dates
+            ).subquery()
             query = query.outerjoin(use_counts, use_counts.c.account_id == self.model.id).order_by(
                 func.coalesce(use_counts.c.use_count, 0).desc()
             )
@@ -77,6 +86,33 @@ class CRUDAccount(CRUDBase[Account, AccountCreate, AccountUpdate]):
         )
         accounts: list[Account] = (await db.scalars(query)).all()
         return accounts
+
+    async def get_money_accounts(
+        self, *, db: AsyncSession, request: AccountSummaryRequest, user_id: UUID
+    ) -> list[Account]:
+        query: Select = select(self.model).where(
+            self.model.user_id == user_id,
+            self.model.status.in_(request.statuses),
+            self.model.kind == AccountKind.ASSET,
+        )
+
+        if len(request.classification_ids) > 0:
+            query = query.where(self.model.classification_id.in_(request.classification_ids))
+
+        if request.search_term is not None:
+            query = query.where(self.__get_search_condition(search_term=request.search_term))
+
+        accounts: list[Account] = (await db.scalars(query)).all()
+        return accounts
+
+    async def get_use_counts(
+        self, *, db: AsyncSession, user_id: UUID, account_ids: list[UUID], recent_use_dates: tuple[date, date]
+    ) -> list[Row]:
+        query: Select = self.__get_use_counts_query(user_id=user_id, recent_use_dates=recent_use_dates).where(
+            Posting.account_id.in_(account_ids)
+        )
+        use_counts: list[Row] = (await db.execute(query)).all()
+        return use_counts
 
     async def count_active_money_accounts(self, *, db: AsyncSession, user_id: UUID) -> int:
         query: Select = select(func.count(self.model.id)).where(
