@@ -176,12 +176,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.valuationNote {
-  margin: 0;
-  font-size: var(--font-size-xs);
-  color: var(--color-muted);
-}
-
 @media (--desktop) {
   .incomeLine {
     font-size: var(--font-size-sm);

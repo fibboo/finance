@@ -1473,6 +1473,20 @@ export interface components {
             estimated_unvalued_spent: string | null;
             /** Estimate Rates */
             estimate_rates: components["schemas"]["CurrencyRate"][];
+            /**
+             * Has Unvalued Income Costs
+             * @default false
+             */
+            has_unvalued_income_costs: boolean;
+            /**
+             * Has Unvalued Personal Spending
+             * @default false
+             */
+            has_unvalued_personal_spending: boolean;
+            /** Estimated Income Costs */
+            estimated_income_costs?: string | null;
+            /** Estimated Personal Spending */
+            estimated_personal_spending?: string | null;
         };
         /** TokenRequest */
         TokenRequest: {

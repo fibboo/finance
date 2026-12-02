@@ -117,6 +117,16 @@ async def get_summary(*, db: AsyncSession, user_id: UUID, month: date | None) ->
     unvalued_spent: list[CurrencyAmount] = [
         CurrencyAmount(currency=unvalued_sum.currency, amount=unvalued_sum.amount) for unvalued_sum in unvalued_sums
     ]
+    unvalued_income_costs: list[CurrencyAmount] = [
+        CurrencyAmount(currency=unvalued_sum.currency, amount=unvalued_sum.income_costs)
+        for unvalued_sum in unvalued_sums
+        if unvalued_sum.income_costs > 0
+    ]
+    unvalued_personal_spending: list[CurrencyAmount] = [
+        CurrencyAmount(currency=unvalued_sum.currency, amount=unvalued_sum.amount - unvalued_sum.income_costs)
+        for unvalued_sum in unvalued_sums
+        if unvalued_sum.amount > unvalued_sum.income_costs
+    ]
 
     account_ids: list[UUID] = [account_db.id for account_db in accounts_db]
     unvalued_account_sums: list[Row] = await posting_crud.get_unvalued_sums(db=db, account_ids=account_ids)
@@ -141,6 +151,24 @@ async def get_summary(*, db: AsyncSession, user_id: UUID, month: date | None) ->
         base_currency_rates=base_currency_rates,
         base_minor_units=base_minor_units,
     )
+    estimated_unvalued_income_costs: Decimal | None = _get_estimated_unvalued_spent(
+        unvalued_spent=unvalued_income_costs,
+        base_currency_rates=base_currency_rates,
+        base_minor_units=base_minor_units,
+    )
+    estimated_unvalued_personal_spending: Decimal | None = _get_estimated_unvalued_spent(
+        unvalued_spent=unvalued_personal_spending,
+        base_currency_rates=base_currency_rates,
+        base_minor_units=base_minor_units,
+    )
+    estimated_income_costs: Decimal | None = None
+    if estimated_unvalued_income_costs is not None:
+        estimated_income_costs = income_costs + estimated_unvalued_income_costs
+
+    estimated_personal_spending: Decimal | None = None
+    if estimated_unvalued_personal_spending is not None:
+        estimated_personal_spending = spent - income_costs + estimated_unvalued_personal_spending
+
     estimate_rates: list[CurrencyRate] = _get_estimate_rates(
         accounts_db=accounts_db,
         unvalued_account_sums=unvalued_account_sums,
@@ -160,5 +188,9 @@ async def get_summary(*, db: AsyncSession, user_id: UUID, month: date | None) ->
         unvalued_spent=unvalued_spent,
         estimated_unvalued_spent=estimated_unvalued_spent,
         estimate_rates=estimate_rates,
+        has_unvalued_income_costs=len(unvalued_income_costs) > 0,
+        has_unvalued_personal_spending=len(unvalued_personal_spending) > 0,
+        estimated_income_costs=estimated_income_costs,
+        estimated_personal_spending=estimated_personal_spending,
     )
     return summary

@@ -15,6 +15,8 @@ test('shows the total balance in the base currency', async () => {
   server.use(
     http.get('http://localhost/api/accounting/summary', () =>
       HttpResponse.json({
+        has_unvalued_income_costs: false,
+        has_unvalued_personal_spending: false,
         month: '2026-10-01',
         total_balance: '13713.25',
         estimated_total_balance: null,
@@ -54,6 +56,8 @@ test.each([
   server.use(
     http.get('http://localhost/api/accounting/summary', () =>
       HttpResponse.json({
+        has_unvalued_income_costs: false,
+        has_unvalued_personal_spending: false,
         month: '2026-10-01',
         total_balance: '13713.25',
         estimated_total_balance: estimate,
@@ -141,6 +145,8 @@ test.each([
     server.use(
       http.get('http://localhost/api/accounting/summary', () =>
         HttpResponse.json({
+          has_unvalued_income_costs: false,
+          has_unvalued_personal_spending: false,
           month: '2026-10-01',
           total_balance: '13713.25',
           estimated_total_balance: '13400.10',
@@ -185,6 +191,8 @@ test.each([
     server.use(
       http.get('http://localhost/api/accounting/summary', () =>
         HttpResponse.json({
+          has_unvalued_income_costs: false,
+          has_unvalued_personal_spending: false,
           month: '2026-10-01',
           total_balance: total,
           estimated_total_balance: null,
@@ -243,6 +251,8 @@ test.each([
     server.use(
       http.get('http://localhost/api/accounting/summary', () =>
         HttpResponse.json({
+          has_unvalued_income_costs: false,
+          has_unvalued_personal_spending: false,
           month: '2026-10-01',
           total_balance: '0',
           estimated_total_balance: estimate,

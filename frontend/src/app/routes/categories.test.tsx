@@ -2161,6 +2161,8 @@ test('refreshes monthly net income when saving a changed category purpose', asyn
     ),
     http.get('http://localhost/api/accounting/summary', () =>
       HttpResponse.json({
+        has_unvalued_income_costs: false,
+        has_unvalued_personal_spending: false,
         month: '2026-11-01',
         total_balance: '0.00',
         estimated_total_balance: null,
