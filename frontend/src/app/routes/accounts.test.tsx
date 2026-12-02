@@ -2268,3 +2268,149 @@ test('lists every account of a type with more than 100 accounts', async () => {
   expect(await screen.findByRole('link', { name: 'Account 150' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /^Standard/ })).toHaveTextContent('150 accounts');
 });
+
+test('keeps the chosen account shown when an edit moves it into a collapsed group', async () => {
+  // arrange
+  const user = userEvent.setup();
+  localStorage.setItem(collapsedTypesKey, JSON.stringify([savingsTypeId]));
+  let editedWallet: components['schemas']['Account'] = wallet;
+  server.use(
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json(typeClassifications),
+    ),
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json(typeSummary),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () => {
+      const items = [editedWallet, groupedMainCard, creditCard, savingsAccount];
+      return HttpResponse.json({
+        items,
+        total: items.length,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']);
+    }),
+    http.get(`http://localhost/api/accounting/accounts/${wallet.id}`, () =>
+      HttpResponse.json(editedWallet),
+    ),
+    // the server answers the edit with the wallet moved to Savings
+    http.put(`http://localhost/api/accounting/accounts/${wallet.id}`, () => {
+      editedWallet = { ...wallet, name: 'Pocket', classification_id: savingsTypeId };
+      return HttpResponse.json(editedWallet);
+    }),
+  );
+  render(<Component />, { initialEntries: [`/?account=${wallet.id}`] });
+  const details = await screen.findByRole('dialog', { name: 'Account details' });
+  await user.click(await within(details).findByRole('button', { name: 'Edit' }));
+  const form = await screen.findByRole('form', { name: 'Edit account' });
+  await within(form).findByText('Dimmed colors are used by other accounts.');
+  const nameField = within(form).getByRole('textbox', { name: 'Name' });
+  await user.clear(nameField);
+  await user.type(nameField, 'Pocket');
+  await vi.waitFor(() => {
+    expect(within(form).getByRole('button', { name: 'Save changes' })).toBeEnabled();
+  });
+
+  // act
+  await user.click(within(form).getByRole('button', { name: 'Save changes' }));
+
+  // assert
+  expect(await screen.findByRole('link', { name: 'Pocket' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  expect(screen.getByRole('button', { name: /^Savings/ })).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('shows the currencies error instead of the totals and the groups while the currencies fail', async () => {
+  // arrange
+  server.use(
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(null, { status: 500 }),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: [wallet, creditCard],
+        total: 2,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+  );
+
+  // act
+  render(<Component />);
+
+  // assert
+  const totals = await screen.findByRole('region', { name: 'Account totals' });
+  expect(await within(totals).findByText("Couldn't load the currencies")).toBeInTheDocument();
+  expect(within(totals).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  expect(totals).not.toHaveTextContent('Total balance');
+  await waitFor(() => {
+    expect(screen.getAllByText("Couldn't load the currencies")).toHaveLength(2);
+  });
+  expect(screen.queryByRole('button', { name: /^Standard/ })).not.toBeInTheDocument();
+});
+
+test('shows the groups without balances while the summary fails', async () => {
+  // arrange
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json(null, { status: 500 }),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: [wallet, creditCard],
+        total: 2,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+  );
+
+  // act
+  render(<Component />);
+
+  // assert
+  expect(await screen.findByRole('button', { name: /^Standard/ })).toHaveTextContent(
+    /^Standard2 accounts$/,
+  );
+  expect(await screen.findByText('Account totals could not be loaded.')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Wallet' })).toBeInTheDocument();
+});
+
+test('collapses a group for the visit while the browser storage refuses to save', async () => {
+  // arrange
+  const user = userEvent.setup();
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+  });
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  server.use(
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: [wallet, creditCard],
+        total: 2,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+  );
+  render(<Component />);
+
+  // act
+  await user.click(await screen.findByRole('button', { name: /^Standard/ }));
+
+  // assert
+  expect(screen.getByRole('button', { name: /^Standard/ })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  expect(screen.queryByRole('link', { name: 'Wallet' })).not.toBeInTheDocument();
+});

@@ -43,11 +43,12 @@ export function AccountGroup({ group, renderBalance, renderAccount, onToggle }: 
             <span className={styles['count']}>{readAccountCountText(group.accounts.length)}</span>
           </span>
           <span className={styles['amount']}>
-            {group.typeBalance === undefined || renderBalance === undefined ? (
-              <Skeleton className={styles['amountSkeleton']} />
-            ) : (
-              renderBalance(group.typeBalance)
-            )}
+            {group.typeBalance !== undefined &&
+              (renderBalance === undefined ? (
+                <Skeleton className={styles['amountSkeleton']} />
+              ) : (
+                renderBalance(group.typeBalance)
+              ))}
           </span>
           <svg className={styles['chevron']} aria-hidden="true" viewBox="0 0 24 24">
             <path d={CHEVRON_ICON_PATH} />

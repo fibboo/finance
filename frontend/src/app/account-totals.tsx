@@ -6,7 +6,11 @@ import { accountQueries } from '@/features/accounts/api/account-queries';
 import { readAccountCountText } from '@/features/accounts/components/account-count';
 import { AccountBalanceSummary } from '@/features/summary/components/account-balance-summary';
 import type { operations } from '@/lib/api-schema';
-import { type CurrencyMinorUnitsLoad, readMinorUnits } from '@/lib/format-money';
+import {
+  CURRENCIES_LOAD_ERROR,
+  type CurrencyMinorUnitsLoad,
+  readMinorUnits,
+} from '@/lib/format-money';
 
 import styles from './account-totals.module.css';
 
@@ -47,6 +51,14 @@ export function AccountTotals({
   const isFailed =
     (totalQuery.isError && total === undefined) ||
     (filteredQuery !== undefined && filteredSummaryQuery.isError && filtered === undefined);
+  if (currencyMinorUnitsLoad.status === 'error') {
+    return (
+      <section className={styles['totals']} aria-label="Account totals">
+        <LoadError message={CURRENCIES_LOAD_ERROR} onRetry={currencyMinorUnitsLoad.retry} />
+      </section>
+    );
+  }
+
   if (isFailed) {
     return (
       <section className={styles['totals']} aria-label="Account totals">

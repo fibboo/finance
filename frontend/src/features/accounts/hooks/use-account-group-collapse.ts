@@ -3,7 +3,11 @@ import { z } from 'zod';
 
 type SelectedAccount = Readonly<{ id: string; typeId: string | undefined }>;
 
-type GroupReveal = Readonly<{ accountId: string | undefined; typeId: string | undefined }>;
+type GroupReveal = Readonly<{
+  accountId: string | undefined;
+  accountTypeId: string | undefined;
+  typeId: string | undefined;
+}>;
 
 type AccountGroupCollapse = Readonly<{
   collapsedTypeIds: readonly string[];
@@ -13,6 +17,7 @@ type AccountGroupCollapse = Readonly<{
 
 const collapsedTypeIdsSchema = z.array(z.uuid());
 const collapseListeners = new Set<() => void>();
+const unstoredValues = new Map<string, string>();
 
 function readStorageKey(userId: string): string {
   const storageKey = `collapsed-account-types:${userId}`;
@@ -34,11 +39,13 @@ function readStoredValue(userId: string | undefined): string | null {
     return null;
   }
 
+  const storageKey = readStorageKey(userId);
   try {
-    const storedValue = localStorage.getItem(readStorageKey(userId));
+    const storedValue = unstoredValues.get(storageKey) ?? localStorage.getItem(storageKey);
     return storedValue;
   } catch {
-    return null;
+    const unstoredValue = unstoredValues.get(storageKey) ?? null;
+    return unstoredValue;
   }
 }
 
@@ -60,10 +67,13 @@ function storeTypeIds({
   userId,
   typeIds,
 }: Readonly<{ userId: string; typeIds: readonly string[] }>): void {
+  const storageKey = readStorageKey(userId);
+  const value = JSON.stringify(typeIds);
   try {
-    localStorage.setItem(readStorageKey(userId), JSON.stringify(typeIds));
+    localStorage.setItem(storageKey, value);
+    unstoredValues.delete(storageKey);
   } catch {
-    return;
+    unstoredValues.set(storageKey, value);
   }
 
   collapseListeners.forEach((listener) => {
@@ -84,11 +94,19 @@ export function useAccountGroupCollapse({
   const storedTypeIds = readStoredTypeIds(storedValue).filter(
     (typeId) => typeIds === undefined || typeIds.includes(typeId),
   );
-  const [reveal, setReveal] = useState<GroupReveal>({ accountId: undefined, typeId: undefined });
-  if (selectedAccount?.id !== reveal.accountId) {
+  const [reveal, setReveal] = useState<GroupReveal>({
+    accountId: undefined,
+    accountTypeId: undefined,
+    typeId: undefined,
+  });
+  if (
+    selectedAccount?.id !== reveal.accountId ||
+    selectedAccount?.typeId !== reveal.accountTypeId
+  ) {
     const selectedTypeId = selectedAccount?.typeId;
     setReveal({
       accountId: selectedAccount?.id,
+      accountTypeId: selectedTypeId,
       typeId:
         selectedTypeId !== undefined && storedTypeIds.includes(selectedTypeId)
           ? selectedTypeId

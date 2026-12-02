@@ -72,6 +72,7 @@ export function AccountGroups({
   const isListLoaded =
     layout.kind === 'flat' ? layout.accounts !== undefined : layout.groups !== undefined;
   const isLoading = !isListLoaded || currencyMinorUnitsLoad.status === 'pending';
+  const isListShown = isListLoaded && currencyMinorUnitsLoad.status === 'success';
 
   function renderAccount(account: Account, isTypeShown: boolean) {
     if (account.currency === null || currencyMinorUnits === undefined) return null;
@@ -157,12 +158,12 @@ export function AccountGroups({
           ))}
         </ul>
       )}
-      {!isLoading && layout.kind === 'flat' && layout.accounts !== undefined && (
+      {isListShown && layout.kind === 'flat' && layout.accounts !== undefined && (
         <ul className={styles['accounts']}>
           {layout.accounts.map((account) => renderAccount(account, true))}
         </ul>
       )}
-      {!isLoading &&
+      {isListShown &&
         layout.kind === 'grouped' &&
         layout.groups?.map((group, _index, groups) => (
           <AccountGroup
@@ -180,7 +181,7 @@ export function AccountGroups({
             }}
           />
         ))}
-      {!isLoading &&
+      {isListShown &&
         layout.kind === 'grouped' &&
         layout.groups !== undefined &&
         layout.groups.length > 0 &&
