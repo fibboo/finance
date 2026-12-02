@@ -6,13 +6,18 @@
   padding-bottom: var(--size-fab-room);
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
 }
 
 .plainList,
-.flatPanel,
-.groupPanel,
 .accountRows {
   display: contents;
+}
+
+.flatPanel,
+.groupPanel {
+  display: flex;
+  flex-direction: column;
 }
 
 @media (--desktop) {

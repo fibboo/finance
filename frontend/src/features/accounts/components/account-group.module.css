@@ -1,6 +1,9 @@
 @import '@/styles/media.css';
 
 .heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   margin: 0 calc(var(--space-4) * -1);
   padding: var(--space-2) var(--space-4);
   display: flex;
@@ -33,7 +36,7 @@
 
 .accounts {
   margin: 0;
-  padding: 0 0 var(--space-1);
+  padding: var(--space-1) 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   column-gap: var(--space-5);

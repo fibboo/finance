@@ -2,7 +2,6 @@
 
 .totals {
   flex: none;
-  margin-bottom: var(--space-2);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-panel);
   display: flex;
@@ -119,7 +118,6 @@
 
 @media (--desktop) {
   .totals {
-    margin-bottom: 0;
     padding: var(--space-3) var(--space-5);
   }
 }

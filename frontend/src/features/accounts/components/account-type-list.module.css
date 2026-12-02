@@ -213,19 +213,31 @@ a.selected:hover {
     position: absolute;
     top: 50%;
     z-index: 1;
-    width: var(--size-touch);
-    height: var(--size-touch);
+    width: var(--size-strip-arrow);
+    height: var(--size-strip-arrow);
     padding: 0;
     border: var(--size-border) solid var(--color-border);
     border-radius: var(--radius-full);
     display: grid;
     place-items: center;
-    font-size: var(--font-size-2xl);
+    font-size: var(--font-size-lg);
+    line-height: 1;
     color: var(--color-ink);
     background: var(--color-panel);
     box-shadow: var(--shadow-segment);
     transform: translateY(-50%);
     cursor: pointer;
+  }
+
+  .previous::after,
+  .next::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--size-touch);
+    height: var(--size-touch);
+    transform: translate(-50%, -50%);
   }
 
   .previous {
