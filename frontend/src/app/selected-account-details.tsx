@@ -33,7 +33,6 @@ import { ApiError, NOT_FOUND_STATUS } from '@/lib/api-error';
 import { revealHorizontally } from '@/lib/reveal-horizontally';
 import type { components } from '@/lib/api-schema';
 
-import { writeClosedEntry, writeSelectedEntry } from './selected-entry';
 import { readTransactionsLink } from './transactions-link';
 import { useAccountOptionChoices } from './use-account-option-choices';
 import { useCurrencyMinorUnits } from './use-currency-minor-units';
@@ -54,6 +53,14 @@ const RESTORED_ENTITY_NAMES = {
   INCOME: 'income source',
 } as const;
 
+export type OpenedAccountParams = Readonly<{
+  back: DetailsBack;
+  writeAccount: (
+    options: Readonly<{ searchParams: URLSearchParams; accountId: string | undefined }>,
+  ) => URLSearchParams;
+  writeClosed: (searchParams: URLSearchParams) => URLSearchParams;
+}>;
+
 type ShownAccount =
   | Readonly<{
       kind: 'selected';
@@ -61,7 +68,7 @@ type ShownAccount =
       isDefaultAccountPending: boolean;
       isParamIgnored: boolean;
     }>
-  | Readonly<{ kind: 'opened'; accountId: string; back: DetailsBack }>;
+  | (OpenedAccountParams & Readonly<{ kind: 'opened'; accountId: string }>);
 
 type SelectedAccountDetailsProps = Readonly<{
   form: AccountDetailsForm;
@@ -78,7 +85,7 @@ type SelectedAccountProps = Readonly<{
   isShownByDefault: boolean;
   isKeptOpenOnDesktop: boolean;
   isMoneyAccountOnly: boolean;
-  back: DetailsBack | undefined;
+  opened: OpenedAccountParams | undefined;
   baseCurrency: string;
   isOnlyAccount: boolean;
   dictionaries: AccountingDictionaries | undefined;
@@ -142,18 +149,16 @@ function AccountForm({
 function writeShownAccount({
   searchParams,
   accountId,
-  isOpened,
+  opened,
 }: Readonly<{
   searchParams: URLSearchParams;
   accountId: string | undefined;
-  isOpened: boolean;
+  opened: OpenedAccountParams | undefined;
 }>): URLSearchParams {
-  const shownSearchParams = isOpened
-    ? writeSelectedEntry({
-        searchParams,
-        entry: accountId === undefined ? undefined : { kind: 'account', id: accountId },
-      })
-    : writeSelectedAccount({ searchParams, accountId });
+  const shownSearchParams =
+    opened === undefined
+      ? writeSelectedAccount({ searchParams, accountId })
+      : opened.writeAccount({ searchParams, accountId });
   return shownSearchParams;
 }
 
@@ -163,7 +168,7 @@ function SelectedAccount({
   isShownByDefault,
   isKeptOpenOnDesktop,
   isMoneyAccountOnly,
-  back,
+  opened,
   baseCurrency,
   isOnlyAccount,
   dictionaries,
@@ -195,7 +200,7 @@ function SelectedAccount({
     hasCategories: account?.kind === 'EXPENSE',
     isFailureThrown: false,
   });
-  const isOpened = back !== undefined;
+  const isOpened = opened !== undefined;
   const isAccountRevealEnabled = !isOpened && (isDesktop || !isShownByDefault);
   useEffect(() => {
     if (isAccountRevealEnabled && accountId !== undefined) {
@@ -215,7 +220,7 @@ function SelectedAccount({
     return (
       <Navigate
         to={{
-          search: writeShownAccount({ searchParams, accountId: undefined, isOpened }).toString(),
+          search: writeShownAccount({ searchParams, accountId: undefined, opened }).toString(),
         }}
         replace
       />
@@ -243,7 +248,7 @@ function SelectedAccount({
   }
 
   function dropSelectedAccount({ isReplaced }: Readonly<{ isReplaced: boolean }>) {
-    setSearchParams(writeShownAccount({ searchParams, accountId: undefined, isOpened }), {
+    setSearchParams(writeShownAccount({ searchParams, accountId: undefined, opened }), {
       preventScrollReset: true,
       replace: isReplaced,
     });
@@ -277,7 +282,7 @@ function SelectedAccount({
         relatedQueryKeys={relatedQueryKeys}
         isShownByDefault={isShownByDefault}
         isKeptOpenOnDesktop={isKeptOpenOnDesktop}
-        back={back}
+        back={opened?.back}
         onEdit={() => {
           setEditedAccountId(accountId);
         }}
@@ -293,8 +298,8 @@ function SelectedAccount({
           );
         }}
         onClose={() => {
-          if (isOpened) {
-            setSearchParams(writeClosedEntry(searchParams), { preventScrollReset: true });
+          if (opened !== undefined) {
+            setSearchParams(opened.writeClosed(searchParams), { preventScrollReset: true });
           } else {
             dropSelectedAccount({ isReplaced: false });
           }
@@ -304,7 +309,7 @@ function SelectedAccount({
             return;
           }
 
-          setSearchParams(writeShownAccount({ searchParams, accountId, isOpened }), {
+          setSearchParams(writeShownAccount({ searchParams, accountId, opened }), {
             preventScrollReset: true,
             replace: true,
           });
@@ -387,7 +392,7 @@ export function SelectedAccountDetails({
       isShownByDefault={isShownByDefault}
       isKeptOpenOnDesktop={isKeptOpenOnDesktop}
       isMoneyAccountOnly={isMoneyAccountOnly}
-      back={shownAccount.kind === 'opened' ? shownAccount.back : undefined}
+      opened={shownAccount.kind === 'opened' ? shownAccount : undefined}
       baseCurrency={baseCurrency}
       isOnlyAccount={accountCount === 1}
       dictionaries={dictionaries}

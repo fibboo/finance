@@ -42,7 +42,7 @@
   --font-size-heading: 1.25rem;
   --font-size-calculation: 1.1875rem;
   --font-size-heading-lg: 1.375rem;
-  --font-size-tile-amount: 1.0625rem;
+  --font-size-type-amount-sm: 1.1875rem;
   --font-size-2xl: 1.5rem;
   --font-size-3xl: 1.75rem;
   --font-size-detail-amount: 2.25rem;
@@ -61,6 +61,7 @@
   --line-height-sub: 1.35;
   --letter-spacing-title: -0.02em;
   --letter-spacing-amount: -0.01em;
+  --letter-spacing-tile-amount: -0.025em;
   --letter-spacing-display: -0.03em;
   --letter-spacing-label: 0.04em;
   --letter-spacing-display-lg: -0.035em;
@@ -183,9 +184,12 @@
   --size-stat-tile: 6.5rem;
   --size-empty-state: 8.25rem;
   --size-empty-state-lg: 10rem;
+  --size-type-tile-sm: 10.5rem;
+  --size-type-tile: 10.75rem;
+  --size-share-bar: 0.25rem;
+  --size-type-accounts: 14rem;
+  --size-type-panel-share: 55%;
   --size-balance-field: 10rem;
-  --size-account-tile-sm: 9rem;
-  --size-account-tile: 13.125rem;
   --size-more-menu: 13.5rem;
   --size-sidebar-collapsed: 4.25rem;
   --size-sidebar: 14.5rem;
@@ -220,6 +224,7 @@
   --duration-shimmer: 1.4s;
   --duration-progress: 1.3s;
   --duration-sheet: 0.25s;
+  --duration-disclosure: 0.28s;
   --mix-selected-row: 10%;
   --account-mark-tint-light: 13%;
   --account-mark-tint-dark: 20%;
@@ -228,6 +233,7 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --duration-sheet: 0s;
+    --duration-disclosure: 0s;
   }
 }
 

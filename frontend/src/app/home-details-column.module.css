@@ -1,0 +1,12 @@
+@import '@/styles/media.css';
+
+.typeDetails {
+  display: contents;
+}
+
+@media (--desktop) {
+  .typeDetails {
+    --details-panel-flex: none;
+    --details-panel-max-height: var(--size-type-panel-share);
+  }
+}

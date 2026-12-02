@@ -135,38 +135,40 @@ export function TransactionOverview({
   const baseMinorUnits = readMinorUnits({ currencyMinorUnits, currency: baseCurrency });
   return (
     <article aria-labelledby={titleId} className={styles['transactionOverview']}>
-      <div className={styles['header']} data-sheet-drag-area>
-        <div className={styles['heading']}>
-          <span className={styles['meta']}>
-            {readTypeLabel({ transaction, transactionTypes })} ·{' '}
-            {readWeekdayDateText(transaction.transaction_date)}
-          </span>
-          <h2 id={titleId} className={styles['title']}>
-            <TransactionTextParts text={view.title} />
-          </h2>
+      <div className={styles['pinned']}>
+        <div className={styles['header']} data-sheet-drag-area>
+          <div className={styles['heading']}>
+            <span className={styles['meta']}>
+              {readTypeLabel({ transaction, transactionTypes })} ·{' '}
+              {readWeekdayDateText(transaction.transaction_date)}
+            </span>
+            <h2 id={titleId} className={styles['title']}>
+              <TransactionTextParts text={view.title} />
+            </h2>
+          </div>
+          {closeButton}
         </div>
-        {closeButton}
-      </div>
-      <div className={styles['amounts']}>
-        <span className={styles['amount']}>
-          {formatMoney({
-            amount: view.amount,
-            currency: view.currency,
-            minorUnits: readMinorUnits({ currencyMinorUnits, currency: view.currency }),
-            signDisplay: view.signDisplay,
-          })}
-        </span>
-        {view.currency !== baseCurrency && baseAmount !== undefined && (
-          <span className={styles['baseAmount']}>
-            ≈{' '}
+        <div className={styles['amounts']}>
+          <span className={styles['amount']}>
             {formatMoney({
-              amount: baseAmount,
-              currency: baseCurrency,
-              minorUnits: baseMinorUnits,
+              amount: view.amount,
+              currency: view.currency,
+              minorUnits: readMinorUnits({ currencyMinorUnits, currency: view.currency }),
               signDisplay: view.signDisplay,
             })}
           </span>
-        )}
+          {view.currency !== baseCurrency && baseAmount !== undefined && (
+            <span className={styles['baseAmount']}>
+              ≈{' '}
+              {formatMoney({
+                amount: baseAmount,
+                currency: baseCurrency,
+                minorUnits: baseMinorUnits,
+                signDisplay: view.signDisplay,
+              })}
+            </span>
+          )}
+        </div>
       </div>
       {readTransactionEntries(transaction).map((entry) => (
         <TransactionEntryBlock

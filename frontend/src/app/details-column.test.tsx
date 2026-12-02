@@ -98,7 +98,7 @@ function ShownDetailsColumn() {
       isDefaultTransactionPending={false}
       omittedAccountIds={undefined}
       omittedLocationIds={undefined}
-      shownAccount={undefined}
+      leadingDetails={undefined}
     />
   );
 }
@@ -665,7 +665,7 @@ test('shows the page entry of a transaction as plain text', async () => {
       isDefaultTransactionPending={false}
       omittedAccountIds={[groceries.id]}
       omittedLocationIds={undefined}
-      shownAccount={undefined}
+      leadingDetails={undefined}
     />,
     { initialEntries: [`/categories?account=${groceries.id}&transaction=${expense.id}`] },
   );
