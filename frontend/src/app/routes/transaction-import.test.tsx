@@ -2265,3 +2265,280 @@ test('keeps Confirm import disabled when the preview adds no transactions', asyn
   ).toBeVisible();
   expect(screen.getByRole('button', { name: 'Confirm import' })).toBeDisabled();
 });
+
+const reconciliationDictionaries = {
+  ...matchDictionaries,
+  currencies: [
+    { key: 'EUR', label: 'Euro', minor_units: 2 },
+    { key: 'USD', label: 'US Dollar', minor_units: 2 },
+  ],
+};
+const travelCardKey = 'existing:9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
+const reconciledImport = {
+  ...previewedImport,
+  balance_decisions: [
+    { account_key: travelCardKey, real_balance: '-480.00', base_currency_amount: null },
+  ],
+  preview: {
+    ...readyPreview,
+    adjustment_count: 1,
+    balances: readyPreview.balances.map((balance) => ({
+      ...balance,
+      balance_after: '-480.00',
+      balance_change: '-395.00',
+      real_balance: '-480.00',
+      adjustment_amount: '17.00',
+      adjustment_base_currency_amount: '14.68',
+    })),
+  },
+} satisfies components['schemas']['TransactionImport'];
+
+test('shows a saved real balance, its adjustment and no form for a deleted account', async () => {
+  // arrange
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () =>
+      HttpResponse.json({
+        ...reconciledImport,
+        preview: {
+          ...reconciledImport.preview,
+          balances: [
+            ...reconciledImport.preview.balances,
+            ...readyPreview.balances.map((balance) => ({
+              ...balance,
+              account_id: '5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f',
+              account_key: 'existing:5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f',
+              name: 'Old savings',
+              is_active: false,
+            })),
+          ],
+        },
+      } satisfies components['schemas']['TransactionImport']),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(reconciliationDictionaries),
+    ),
+  );
+
+  // act
+  render(<Component />, {
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
+  });
+
+  // assert
+  expect(await screen.findByRole('textbox', { name: 'Real balance · USD' })).toHaveValue('-480.00');
+  expect(screen.getByRole('button', { name: 'Reconcile Travel card' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  expect(screen.getByText('Adjustment +$17.00')).toBeVisible();
+  expect(screen.getByText(/Adjustments are dated 29\.11\.2026\./)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Reconcile Old savings' })).toBeNull();
+  const summary = screen.getByRole('region', { name: 'Preview' });
+  expect(within(summary).getByText('Balance adjustments').nextSibling).toHaveTextContent('1');
+  expect(
+    within(summary).getByText(
+      'Check the adjustment and the resulting balance. Nothing is written until you confirm.',
+    ),
+  ).toBeVisible();
+  expect(within(summary).getByRole('button', { name: 'Confirm import' })).toBeEnabled();
+});
+
+test('shows the adjustment of a typed balance before it is saved', async () => {
+  // arrange
+  const user = userEvent.setup();
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () => HttpResponse.json(previewedImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(reconciliationDictionaries),
+    ),
+  );
+  render(<Component />, {
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
+  });
+  const disclosure = await screen.findByRole('button', { name: 'Reconcile Travel card' });
+  expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+  await user.click(disclosure);
+
+  // act
+  await user.type(screen.getByRole('textbox', { name: 'Real balance · USD' }), '-500');
+
+  // assert
+  expect(screen.getByText('Adjustment -$3.00')).toBeVisible();
+  expect(screen.getByText('Run Preview again to check the new balance.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Save balances and preview' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Confirm import' })).toBeDisabled();
+});
+
+test.each([
+  {
+    typed: '-490',
+    balances: [{ account_key: travelCardKey, real_balance: '-490.00', base_currency_amount: null }],
+  },
+  {
+    typed: '0',
+    balances: [{ account_key: travelCardKey, real_balance: '0.00', base_currency_amount: null }],
+  },
+  { typed: '', balances: [] },
+])(
+  'saves the real balance "$typed" with the other decisions and previews again',
+  async ({ typed, balances }) => {
+    // arrange
+    const user = userEvent.setup();
+    const requests: unknown[] = [];
+    server.use(
+      http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+      http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+      http.get(`${importUrl}/${firstImport.id}`, () => HttpResponse.json(reconciledImport)),
+      http.get('http://localhost/api/dictionaries/accounting', () =>
+        HttpResponse.json(reconciliationDictionaries),
+      ),
+      http.put(`${importUrl}/${firstImport.id}/decisions`, async ({ request }) => {
+        requests.push(await request.json());
+        return HttpResponse.json({ ...reconciledImport, preview: null });
+      }),
+      http.post(`${importUrl}/${firstImport.id}/preview`, () => {
+        requests.push('preview');
+        return HttpResponse.json({ ...reconciledImport, status: 'PREVIEWING', preview: null });
+      }),
+    );
+    render(<Component />, {
+      initialEntries: [`/import?import=${firstImport.id}&step=preview`],
+    });
+    const field = await screen.findByRole('textbox', { name: 'Real balance · USD' });
+    await user.clear(field);
+    if (typed !== '') {
+      await user.type(field, typed);
+    }
+
+    // act
+    await user.click(screen.getByRole('button', { name: 'Save balances and preview' }));
+
+    // assert
+    await waitFor(() => {
+      expect(requests).toEqual([{ entities: [], duplicates: [], balances }, 'preview']);
+    });
+  },
+);
+
+test.each([
+  { baseAmount: '', baseCurrencyAmount: undefined },
+  { baseAmount: '14.68', baseCurrencyAmount: '14.68' },
+])(
+  'asks for the value of an adjustment without a rate: "$baseAmount"',
+  async ({ baseAmount, baseCurrencyAmount }) => {
+    // arrange
+    const user = userEvent.setup();
+    const requests: unknown[] = [];
+    server.use(
+      http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+      http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+      http.get(`${importUrl}/${firstImport.id}`, () =>
+        HttpResponse.json({
+          ...previewedImport,
+          preview: {
+            ...readyPreview,
+            balances: readyPreview.balances.map((balance) => ({
+              ...balance,
+              needs_base_currency_amount: true,
+            })),
+          },
+        } satisfies components['schemas']['TransactionImport']),
+      ),
+      http.get('http://localhost/api/dictionaries/accounting', () =>
+        HttpResponse.json(reconciliationDictionaries),
+      ),
+      http.put(`${importUrl}/${firstImport.id}/decisions`, async ({ request }) => {
+        requests.push(await request.json());
+        return HttpResponse.json({ ...previewedImport, preview: null });
+      }),
+      http.post(`${importUrl}/${firstImport.id}/preview`, () => {
+        requests.push('preview');
+        return HttpResponse.json({ ...previewedImport, status: 'PREVIEWING', preview: null });
+      }),
+    );
+    render(<Component />, {
+      initialEntries: [`/import?import=${firstImport.id}&step=preview`],
+    });
+    await user.click(await screen.findByRole('button', { name: 'Reconcile Travel card' }));
+    await user.type(screen.getByRole('textbox', { name: 'Real balance · USD' }), '-480');
+    expect(
+      screen.getByText(
+        'Travel card has no rate on this date. Enter what this adjustment is worth in EUR, not the whole balance.',
+      ),
+    ).toBeVisible();
+    if (baseAmount !== '') {
+      await user.type(screen.getByRole('textbox', { name: 'Adjustment value · EUR' }), baseAmount);
+    }
+
+    // act
+    await user.click(screen.getByRole('button', { name: 'Save balances and preview' }));
+
+    // assert
+    if (baseCurrencyAmount === undefined) {
+      expect(await screen.findByText('Enter the positive value of the adjustment.')).toBeVisible();
+      expect(screen.getByRole('textbox', { name: 'Real balance · USD' })).toHaveValue('-480.00');
+      expect(requests).toEqual([]);
+    } else {
+      await waitFor(() => {
+        expect(requests).toEqual([
+          {
+            entities: [],
+            duplicates: [],
+            balances: [
+              {
+                account_key: travelCardKey,
+                real_balance: '-480.00',
+                base_currency_amount: baseCurrencyAmount,
+              },
+            ],
+          },
+          'preview',
+        ]);
+      });
+    }
+  },
+);
+
+test('keeps the typed balance and does not preview when saving it fails', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const requests: string[] = [];
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () => HttpResponse.json(previewedImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(reconciliationDictionaries),
+    ),
+    http.put(`${importUrl}/${firstImport.id}/decisions`, () =>
+      HttpResponse.json(
+        { error_code: 'IMPORT_DECISIONS_INVALID', message: 'The account is no longer in Preview.' },
+        { status: 422 },
+      ),
+    ),
+    http.post(`${importUrl}/${firstImport.id}/preview`, () => {
+      requests.push('preview');
+      return HttpResponse.json({ ...previewedImport, status: 'PREVIEWING', preview: null });
+    }),
+  );
+  render(<Component />, {
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
+  });
+  await user.click(await screen.findByRole('button', { name: 'Reconcile Travel card' }));
+  await user.type(screen.getByRole('textbox', { name: 'Real balance · USD' }), '-480');
+
+  // act
+  await user.click(screen.getByRole('button', { name: 'Save balances and preview' }));
+
+  // assert
+  expect(
+    await screen.findByText('The balances were not saved: The account is no longer in Preview.'),
+  ).toBeVisible();
+  expect(screen.getByRole('textbox', { name: 'Real balance · USD' })).toHaveValue('-480.00');
+  expect(screen.getByRole('button', { name: 'Confirm import' })).toBeDisabled();
+  expect(requests).toEqual([]);
+});

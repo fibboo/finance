@@ -1,15 +1,26 @@
+import type { SubmitEventHandler } from 'react';
+
 import type { components } from '@/lib/api-schema';
+import { toDateText } from '@/lib/format-date';
 import { type CurrencyMinorUnits, formatMoney, readMinorUnits } from '@/lib/format-money';
 
-import controls from './import-controls.module.css';
+import type { BalanceAccount } from '../schemas/balance-decisions';
 import styles from './balance-changes.module.css';
+import { BalanceReconciliation } from './balance-reconciliation';
+import controls from './import-controls.module.css';
 
 type ImportBalanceChange = components['schemas']['ImportBalanceChange'];
 
 type BalanceChangesProps = Readonly<{
   balances: readonly ImportBalanceChange[];
+  accounts: readonly BalanceAccount[];
+  adjustmentDate: string | null;
   baseCurrency: string;
   currencyMinorUnits: CurrencyMinorUnits;
+  isChanged: boolean;
+  isSaving: boolean;
+  saveError: string | undefined;
+  onSave: SubmitEventHandler<HTMLFormElement>;
 }>;
 
 function readBaseAfter({
@@ -35,8 +46,14 @@ function readBaseAfter({
 
 export function BalanceChanges({
   balances,
+  accounts,
+  adjustmentDate,
   baseCurrency,
   currencyMinorUnits,
+  isChanged,
+  isSaving,
+  saveError,
+  onSave,
 }: BalanceChangesProps) {
   const baseMinorUnits = readMinorUnits({ currencyMinorUnits, currency: baseCurrency });
   return (
@@ -47,6 +64,13 @@ export function BalanceChanges({
       >
         Balances after the import
       </h2>
+      {accounts.length > 0 && (
+        <p className={controls['text']}>
+          Optionally enter a real balance in the account currency. Leave it blank to keep the
+          imported balance.
+          {adjustmentDate !== null && ` Adjustments are dated ${toDateText(adjustmentDate)}.`}
+        </p>
+      )}
       <div className={styles['scroll']}>
         <table className={styles['table']}>
           <thead>
@@ -68,7 +92,7 @@ export function BalanceChanges({
               const isForeign = balance.currency !== baseCurrency;
               const minorUnits = readMinorUnits({ currencyMinorUnits, currency: balance.currency });
               return (
-                <tr key={balance.account_id ?? `new:${balance.name}:${balance.currency}`}>
+                <tr key={balance.account_key}>
                   <th scope="row">
                     <span className={styles['name']}>
                       {balance.name}
@@ -94,7 +118,7 @@ export function BalanceChanges({
                   </td>
                   <td className={`${styles['number'] ?? ''} ${styles['change'] ?? ''}`}>
                     {formatMoney({
-                      amount: Number(balance.balance_change),
+                      amount: Number(balance.balance_after_import) - Number(balance.balance_before),
                       currency: balance.currency,
                       minorUnits,
                       signDisplay: 'exceptZero',
@@ -103,7 +127,7 @@ export function BalanceChanges({
                   <td className={styles['number']}>
                     <strong>
                       {formatMoney({
-                        amount: Number(balance.balance_after),
+                        amount: Number(balance.balance_after_import),
                         currency: balance.currency,
                         minorUnits,
                       })}
@@ -120,6 +144,33 @@ export function BalanceChanges({
           </tbody>
         </table>
       </div>
+      {accounts.length > 0 && (
+        <form className={styles['form']} noValidate onSubmit={onSave}>
+          {accounts.map((account) => (
+            <BalanceReconciliation
+              key={account.balance.account_key}
+              account={account}
+              baseCurrency={baseCurrency}
+              baseMinorUnits={baseMinorUnits}
+            />
+          ))}
+          {isChanged && (
+            <div className={styles['save']}>
+              <p className={styles['changed']}>
+                Balances changed. Run Preview again before confirming.
+              </p>
+              <button type="submit" className={controls['primaryButton']} disabled={isSaving}>
+                Save balances and preview
+              </button>
+            </div>
+          )}
+          {saveError !== undefined && (
+            <p role="alert" className={styles['saveError']}>
+              The balances were not saved: {saveError}
+            </p>
+          )}
+        </form>
+      )}
     </section>
   );
 }
