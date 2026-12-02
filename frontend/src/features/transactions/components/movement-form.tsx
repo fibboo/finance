@@ -29,7 +29,7 @@ import {
   readAccountCurrency,
 } from '../schemas/transaction-form';
 import { AmountField } from './amount-field';
-import { readAmountInputProps } from './amount-input';
+import { readAmountInputProps } from '@/lib/amount-input-props';
 import { CalendarButton } from './calendar-button';
 import { readDateInputProps } from './date-input';
 import { ExpenseExtraRows } from './expense-extra-rows';

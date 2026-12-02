@@ -10,7 +10,7 @@ import { formatAmountText } from '@/lib/amount-input';
 import type { TransactionFilters } from '../api/transaction-filters';
 import { createAmountFilterFormSchema } from '../schemas/transaction-filter-forms';
 import styles from './amount-filter.module.css';
-import { readAmountInputProps } from './amount-input';
+import { readAmountInputProps } from '@/lib/amount-input-props';
 import { FilterField } from './filter-field';
 import type { PendingFilter } from './pending-filter';
 

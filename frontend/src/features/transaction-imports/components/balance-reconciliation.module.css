@@ -1,0 +1,60 @@
+@import '@/styles/media.css';
+
+.reconciliation {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.editor {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.editor[hidden] {
+  display: none;
+}
+
+.label {
+  font-size: var(--font-size-base);
+}
+
+.input {
+  width: 100%;
+  min-height: var(--size-touch);
+  padding: var(--space-2) var(--space-3);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  background: var(--color-ground);
+  color: var(--color-ink);
+}
+
+.input::placeholder {
+  color: var(--color-muted);
+}
+
+.input:focus-visible {
+  outline: var(--size-focus) solid var(--color-accent);
+  outline-offset: var(--size-focus);
+}
+
+.adjustment {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+@media (--desktop) {
+  .input {
+    width: var(--size-balance-field);
+  }
+}
