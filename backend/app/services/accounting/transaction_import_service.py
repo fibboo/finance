@@ -23,6 +23,7 @@ from app.crud.accounting.classification import classification_crud
 from app.crud.accounting.currency import currency_crud
 from app.crud.accounting.location import location_crud
 from app.crud.accounting.posting import posting_crud
+from app.crud.accounting.transaction import transaction_crud
 from app.crud.accounting.transaction_import import (
     ImportTransactionKey,
     transaction_import_crud,
@@ -47,6 +48,7 @@ from app.schemas.accounting.transaction import MovementRequest, TRANSACTION_TYPE
 from app.schemas.accounting.transaction_import import (
     IMPORT_COLUMN_HEADERS,
     ImportBalanceChange,
+    ImportBalanceDecision,
     ImportColumn,
     ImportDecisionsRequest,
     ImportDuplicateDecision,
@@ -65,7 +67,7 @@ from app.schemas.accounting.transaction_import import (
     TransactionImportRowsRequest,
     TransactionImportStatus,
 )
-from app.schemas.base import AMOUNT_MAX_DIGITS, CurrencyCode, TransactionComment
+from app.schemas.base import AMOUNT_MAX_DIGITS, CurrencyCode, EntityStatusType, TransactionComment
 from app.schemas.error_response import ErrorCodeType
 from app.services.accounting import (
     account_service,
@@ -258,6 +260,7 @@ async def save_decisions(
     review: _ImportReview = await _review_import(db=db, import_db=import_db, rows=rows, request=request)
     saved = ImportDecisionsRequest(
         entities=request.entities,
+        balances=review.balance_decisions,
         duplicates=[
             ImportDuplicateDecision(
                 row_number=row.row_number,
@@ -398,15 +401,12 @@ async def start_apply(*, db: AsyncSession, user_id: UUID, import_id: UUID) -> Tr
     if import_db.status != TransactionImportStatus.REVIEW:
         raise ImportInProgress(logger=logger)
 
-    preview: StoredImportPreview | None = None
-    if import_db.preview is not None:
-        preview = StoredImportPreview.model_validate(import_db.preview)
-
+    preview: StoredImportPreview | None = _get_stored_preview(import_db=import_db)
     review: _ImportReview = await _review_import(db=db, import_db=import_db)
     is_ready_to_apply: bool = (
         _is_review_clean(review=review)
         and preview is not None
-        and preview.added_count > 0
+        and preview.added_count + preview.adjustment_count > 0
         and preview.error_row_count == 0
         and len(preview.import_errors) == 0
     )
@@ -443,14 +443,14 @@ async def run_apply(*, import_id: UUID) -> None:
             if import_db is None:
                 return
 
-            confirmed: StoredImportPreview = StoredImportPreview.model_validate(import_db.preview)
+            confirmed: StoredImportPreview | None = _get_stored_preview(import_db=import_db)
             base_currency: Currency = await currency_service.get_base_currency(db=db, user_id=user_id)
             review: _ImportReview = await _review_import(db=db, import_db=import_db)
             skipped_count: int = sum(row.is_kept is False for row in review.rows)
             is_review_clean: bool = _is_review_clean(review=review)
             run: _ImportRun | None = None
             is_confirmed: bool = False
-            if is_review_clean:
+            if is_review_clean and confirmed is not None:
                 savepoint: AsyncSessionTransaction = await db.begin_nested()
                 run = await _write_import(
                     db=db, user_id=user_id, review=review, base_currency=base_currency, import_id=import_id
@@ -465,7 +465,7 @@ async def run_apply(*, import_id: UUID) -> None:
                 if is_confirmed:
                     await savepoint.commit()
                     result = ImportResult(
-                        transaction_count=run.added_count,
+                        transaction_count=run.added_count + run.adjustment_count,
                         created_entity_count=run.created_entity_count,
                         date_from=min(run.transaction_dates),
                         date_to=max(run.transaction_dates),
@@ -545,6 +545,10 @@ async def _write_import(
         account_db.id: (account_db.balance, account_db.base_balance) for account_db in money_accounts_db
     }
     account_names: dict[UUID, str] = {account_db.id: account_db.name for account_db in money_accounts_db}
+    account_keys: dict[UUID, str] = {
+        account_db.id: _AccountBalance.get_key(identity=account_db.id, currency=account_db.currency)
+        for account_db in money_accounts_db
+    }
 
     created_ids: dict[EntityIdentity, UUID] = {}
     entity_failures: dict[EntityIdentity, AppBaseException] = {}
@@ -573,6 +577,7 @@ async def _write_import(
         created_ids[identity] = created.id
         if entity_kind == ImportEntityKind.MONEY_ACCOUNT:
             account_names[created.id] = new_entity.name
+            account_keys[created.id] = _AccountBalance.get_key(identity=identity, currency=new_entity.currency)
 
     kept_rows: list[TransactionImportRow] = sorted(
         (row for row in review.rows if row.is_kept is not False),
@@ -667,25 +672,187 @@ async def _write_import(
     accounts_after_db: dict[UUID, AccountModel] = await account_crud.get_locked_by_ids(
         db=db, ids=list(account_names), user_id=user_id
     )
+    balances_after_import: dict[UUID, Decimal] = {
+        account_id: account_db.balance for account_id, account_db in accounts_after_db.items()
+    }
+    affected_ids: set[UUID] = set(earliest_dates) | set(new_account_ids)
+    matched_ids: set[UUID] = {
+        identity for identity in review.matches.assignments.values() if isinstance(identity, UUID)
+    }
+    for account_id, account_db in accounts_after_db.items():
+        before: tuple[Decimal, Decimal] = balances_before.get(account_id, (Decimal(0), Decimal(0)))
+        if account_id in matched_ids or before != (account_db.balance, account_db.base_balance):
+            affected_ids.add(account_id)
+
+    adjustment_date: date | None = max(
+        (row.transaction_date for row in review.rows if row.transaction_date is not None), default=None
+    )
+    decisions_by_key: dict[str, ImportBalanceDecision] = {
+        decision.account_key: decision for decision in review.balance_decisions
+    }
+    eligible_keys: set[str] = {
+        account_keys[account_id]
+        for account_id in affected_ids
+        if account_id in accounts_after_db and accounts_after_db[account_id].status == EntityStatusType.ACTIVE
+    }
+    for decision in review.balance_decisions:
+        if decision.account_key not in eligible_keys:
+            import_errors.append(
+                ImportProblem(
+                    code=ErrorCodeType.IMPORT_NOT_READY,
+                    message="A balance decision no longer refers to an active account in Preview. Update the decisions.",
+                    account_id=None,
+                )
+            )
+
+    needs_base_amount: dict[UUID, bool] = {}
+    adjustment_amounts: dict[UUID, Decimal] = {}
+    adjustment_base_amounts: dict[UUID, Decimal] = {}
+    adjustment_ids: dict[UUID, UUID] = {}
+    adjustment_dates: list[dict[UUID, date]] = []
+    can_reconcile: bool = len(import_errors) == 0 and len(row_errors) == 0 and adjustment_date is not None
+    for account_id in sorted(affected_ids):
+        account_db: AccountModel | None = accounts_after_db.get(account_id)
+        if account_db is None or account_db.status != EntityStatusType.ACTIVE or adjustment_date is None:
+            continue
+
+        balance_on_date, base_balance_on_date = await ledger_service.get_balances_at_date(
+            db=db, account_db=account_db, transaction_date=adjustment_date
+        )
+        has_rate: bool = ledger_service.has_base_currency_rate(
+            currency=account_db.currency,
+            balance=balance_on_date,
+            base_balance=base_balance_on_date,
+            base_currency=base_currency.code,
+        )
+        needs_base_amount[account_id] = not has_rate
+        decision: ImportBalanceDecision | None = decisions_by_key.get(account_keys[account_id])
+        if decision is None:
+            continue
+
+        difference: Decimal = decision.real_balance - balances_after_import[account_id]
+        adjustment_amounts[account_id] = difference
+        if difference == 0:
+            needs_base_amount[account_id] = False
+            if decision.base_currency_amount is not None:
+                import_errors.append(
+                    ImportProblem(
+                        code=ErrorCodeType.BASE_CURRENCY_AMOUNT_NOT_ALLOWED,
+                        message=f"{account_db.name}: a zero adjustment takes no base currency amount.",
+                        account_id=account_id if account_id in balances_before else None,
+                    )
+                )
+
+            continue
+
+        if not can_reconcile:
+            continue
+
+        processor: TransactionProcessor = factory.get_processor(
+            db=db, user_id=user_id, transaction_type=TransactionType.ADJUSTMENT
+        )
+        try:
+            async with db.begin_nested():
+                currency_db: Currency = await currency_service.get_currency(db=db, code=account_db.currency)
+                currency_service.validate_amount_precision(
+                    field="real_balance",
+                    amount=decision.real_balance,
+                    currency=currency_db.code,
+                    minor_units=currency_db.minor_units,
+                )
+                adjustment = AdjustmentCreate(
+                    account_id=account_id,
+                    transaction_date=adjustment_date,
+                    amount=difference,
+                    base_currency_amount=decision.base_currency_amount,
+                )
+                adjustment_id, adjusted_dates = await processor.add(data=adjustment, import_id=import_id)
+
+        except AppBaseException as exc:
+            import_errors.append(
+                ImportProblem(
+                    code=exc.error_code or ErrorCodeType.IMPORT_NOT_READY,
+                    message=f"{account_names[account_id]}: {exc.message}",
+                    account_id=account_id if account_id in balances_before else None,
+                )
+            )
+            continue
+
+        except ValidationError:
+            import_errors.append(
+                ImportProblem(
+                    code=ErrorCodeType.IMPORT_NOT_READY,
+                    message=f"{account_names[account_id]}: the adjustment exceeds the supported amount precision.",
+                    account_id=account_id if account_id in balances_before else None,
+                )
+            )
+            continue
+
+        adjustment_dates.append(adjusted_dates)
+        adjustment_ids[account_id] = adjustment_id
+
+    if len(adjustment_dates) > 0:
+        try:
+            async with db.begin_nested():
+                await ledger_service.recalculate_accounts(
+                    db=db,
+                    account_dates=ledger_service.get_earliest_account_dates(account_dates=adjustment_dates),
+                    base_currency=base_currency.code,
+                    base_minor_units=base_currency.minor_units,
+                )
+
+        except AppBaseException as exc:
+            import_errors.append(
+                ImportProblem(
+                    code=exc.error_code or ErrorCodeType.IMPORT_NOT_READY, message=exc.message, account_id=None
+                )
+            )
+
+        accounts_after_db = await account_crud.get_locked_by_ids(db=db, ids=list(account_names), user_id=user_id)
+        for account_id, adjustment_id in adjustment_ids.items():
+            adjusted_transaction = await transaction_crud.get_refreshed(db=db, transaction_id=adjustment_id)
+            adjustment_base_amounts[account_id] = adjusted_transaction.base_currency_amount
+
     unvalued_sums: list[Row] = await posting_crud.get_unvalued_sums(db=db, account_ids=list(account_names))
     unvalued_amounts: dict[UUID, Decimal] = {unvalued.account_id: unvalued.amount for unvalued in unvalued_sums}
     balances: list[_AccountBalance] = []
     for account_id, account_db in accounts_after_db.items():
         balance_before, base_balance_before = balances_before.get(account_id, (Decimal("0"), Decimal("0")))
-        is_affected: bool = (
-            account_id in earliest_dates
-            or account_id in new_account_ids
-            or (balance_before, base_balance_before) != (account_db.balance, account_db.base_balance)
+        is_affected: bool = account_id in affected_ids or (balance_before, base_balance_before) != (
+            account_db.balance,
+            account_db.base_balance,
         )
         if is_affected:
+            decision: ImportBalanceDecision | None = decisions_by_key.get(account_keys[account_id])
+            if (
+                can_reconcile
+                and len(import_errors) == 0
+                and decision is not None
+                and account_db.balance != decision.real_balance
+            ):
+                import_errors.append(
+                    ImportProblem(
+                        code=ErrorCodeType.IMPORT_NOT_READY,
+                        message=f"{account_db.name}: recalculating later transactions changed the requested balance. Review the history before reconciling.",
+                        account_id=account_id if account_id in balances_before else None,
+                    )
+                )
+
             balances.append(
                 _AccountBalance(
                     account_id=account_id if account_id in balances_before else None,
+                    account_key=account_keys[account_id],
                     name=account_db.name,
                     currency=account_db.currency,
+                    is_active=account_db.status == EntityStatusType.ACTIVE,
                     balance_before=balance_before,
                     base_balance_before=base_balance_before,
+                    balance_after_import=balances_after_import[account_id],
                     balance_after=account_db.balance,
+                    real_balance=decision.real_balance if decision is not None else None,
+                    adjustment_amount=adjustment_amounts.get(account_id),
+                    adjustment_base_currency_amount=adjustment_base_amounts.get(account_id),
+                    needs_base_currency_amount=needs_base_amount.get(account_id, False),
                     base_balance_after=account_db.base_balance,
                     unvalued_amount=unvalued_amounts.get(account_id),
                 )
@@ -693,7 +860,10 @@ async def _write_import(
 
     result = _ImportRun(
         added_count=sum(row_number not in row_errors for row_number in added_ids),
-        transaction_dates=[row.transaction_date for row in kept_rows if row.row_number in added_ids],
+        adjustment_count=len(adjustment_dates),
+        adjustment_date=adjustment_date,
+        transaction_dates=[row.transaction_date for row in kept_rows if row.row_number in added_ids]
+        + [adjustment_date for _ in adjustment_dates],
         created_entity_count=len(created_ids),
         row_errors=[
             ImportRowErrors(row_number=row_number, errors=errors) for row_number, errors in sorted(row_errors.items())
@@ -766,12 +936,19 @@ def _build_preview(
         balances.append(
             ImportBalanceChange(
                 account_id=balance.account_id,
+                account_key=balance.account_key,
                 name=balance.name,
                 currency=balance.currency,
                 is_new=balance.account_id is None,
+                is_active=balance.is_active,
                 balance_before=balance.balance_before,
                 balance_change=balance.balance_after - balance.balance_before,
+                balance_after_import=balance.balance_after_import,
                 balance_after=balance.balance_after,
+                real_balance=balance.real_balance,
+                adjustment_amount=balance.adjustment_amount,
+                adjustment_base_currency_amount=balance.adjustment_base_currency_amount,
+                needs_base_currency_amount=balance.needs_base_currency_amount,
                 base_currency_balance_before=utils.round_to_minor_units(
                     amount=balance.base_balance_before, minor_units=base_minor_units
                 ),
@@ -782,6 +959,8 @@ def _build_preview(
 
     preview = StoredImportPreview(
         added_count=run.added_count,
+        adjustment_count=run.adjustment_count,
+        adjustment_date=run.adjustment_date,
         skipped_count=skipped_count,
         error_row_count=len(run.row_errors),
         created_entity_count=run.created_entity_count,
@@ -790,6 +969,14 @@ def _build_preview(
         computed_at=datetime.now(UTC),
         row_errors=run.row_errors,
     )
+    return preview
+
+
+def _get_stored_preview(*, import_db: ImportModel) -> StoredImportPreview | None:
+    preview: StoredImportPreview | None = None
+    if import_db.preview is not None and "adjustment_count" in import_db.preview:
+        preview = StoredImportPreview.model_validate(import_db.preview)
+
     return preview
 
 
@@ -834,8 +1021,9 @@ async def _serialize_import(
     duplicates: list[TransactionImportRow] = [row for row in review.rows if _is_duplicate(row=row)]
     undecided_duplicate_count: int = sum(row.is_kept is None for row in duplicates)
     is_ready_for_preview: bool = import_db.status == TransactionImportStatus.REVIEW and _is_review_clean(review=review)
+    stored_preview: StoredImportPreview | None = _get_stored_preview(import_db=import_db)
     preview: ImportPreview | None = None
-    if import_db.preview is not None:
+    if stored_preview is not None:
         preview = ImportPreview.model_validate(import_db.preview)
 
     result: ImportResult | None = None
@@ -852,6 +1040,7 @@ async def _serialize_import(
         file_format=import_db.file_format,
         row_count=len(review.rows),
         entities=review.matches.groups,
+        balance_decisions=review.balance_decisions,
         duplicate_row_count=len(duplicates),
         undecided_duplicate_count=undecided_duplicate_count,
         is_ready_for_preview=is_ready_for_preview,
@@ -872,6 +1061,7 @@ async def _serialize_import(
 class _ImportReview:
     rows: list[TransactionImportRow]
     matches: EntityMatches
+    balance_decisions: list[ImportBalanceDecision]
     review_error_row_count: int
     file_error_row_count: int
 
@@ -879,18 +1069,38 @@ class _ImportReview:
 @dataclass(frozen=True)
 class _AccountBalance:
     account_id: UUID | None
+    account_key: str
     name: str
     currency: CurrencyCode
+    is_active: bool
     balance_before: Decimal
     base_balance_before: Decimal
+    balance_after_import: Decimal
     balance_after: Decimal
+    real_balance: Decimal | None
+    adjustment_amount: Decimal | None
+    adjustment_base_currency_amount: Decimal | None
+    needs_base_currency_amount: bool
     base_balance_after: Decimal
     unvalued_amount: Decimal | None
+
+    @staticmethod
+    def get_key(*, identity: EntityIdentity, currency: CurrencyCode) -> str:
+        if isinstance(identity, UUID):
+            key: str = f"existing:{identity}"
+        else:
+            kind, name, classification_id = identity
+            fingerprint: str = f"{kind}:{name.casefold()}:{classification_id}:{currency}"
+            key: str = f"new:{sha256(fingerprint.encode()).hexdigest()}"
+
+        return key
 
 
 @dataclass(frozen=True)
 class _ImportRun:
     added_count: int
+    adjustment_count: int
+    adjustment_date: date | None
     transaction_dates: list[date]
     created_entity_count: int
     row_errors: list[ImportRowErrors]
@@ -976,8 +1186,67 @@ async def _review_import(
         raise ImportDecisionsInvalid(reason="Duplicate decision refers to a row without a duplicate", logger=logger)
 
     review_error_row_count: int = sum(len(row.errors) > 0 for row in rows)
-    if request is None and import_db.preview is not None:
-        stored_preview: StoredImportPreview = StoredImportPreview.model_validate(import_db.preview)
+    balance_decisions: list[ImportBalanceDecision] = decisions.balances or []
+    stored_preview: StoredImportPreview | None = _get_stored_preview(import_db=import_db)
+    stored_decisions = ImportDecisionsRequest.model_validate(import_db.decisions or {"entities": [], "duplicates": []})
+    if request is not None and request.balances is None:
+        balance_decisions = stored_decisions.balances or []
+
+    if request is not None:
+        eligible_currencies: dict[str, CurrencyCode] = {}
+        account_by_id: dict[UUID, AccountModel] = {account.id: account for account in accounts}
+        matched_identities: set[EntityIdentity] = set(matches.assignments.values()) | set(matches.planned)
+        for identity in matched_identities:
+            if isinstance(identity, UUID):
+                account_db: AccountModel | None = account_by_id.get(identity)
+                if account_db is None or account_db.kind != AccountKind.ASSET:
+                    continue
+
+                if account_db.status != EntityStatusType.ACTIVE:
+                    continue
+
+                currency: CurrencyCode = account_db.currency
+            elif identity[0] == ImportEntityKind.MONEY_ACCOUNT:
+                currency: CurrencyCode = matches.planned[identity].currency
+            else:
+                continue
+
+            key: str = _AccountBalance.get_key(identity=identity, currency=currency)
+            eligible_currencies[key] = currency
+
+        if request.entities == stored_decisions.entities:
+            previous_keys: set[str] = {decision.account_key for decision in stored_decisions.balances or []}
+            if stored_preview is not None:
+                previous_keys.update(balance.account_key for balance in stored_preview.balances)
+
+            for account_db in accounts:
+                key: str = _AccountBalance.get_key(identity=account_db.id, currency=account_db.currency)
+                if (
+                    key in previous_keys
+                    and account_db.kind == AccountKind.ASSET
+                    and account_db.status == EntityStatusType.ACTIVE
+                ):
+                    eligible_currencies[key] = account_db.currency
+
+        decided_keys: set[str] = set()
+        for decision in balance_decisions:
+            if decision.account_key in decided_keys or decision.account_key not in eligible_currencies:
+                raise ImportDecisionsInvalid(
+                    reason="Balance decision refers to an ineligible or repeated account", logger=logger
+                )
+
+            decided_keys.add(decision.account_key)
+            currency_db: Currency = await currency_service.get_currency(
+                db=db, code=eligible_currencies[decision.account_key]
+            )
+            currency_service.validate_amount_precision(
+                field="real_balance",
+                amount=decision.real_balance,
+                currency=currency_db.code,
+                minor_units=currency_db.minor_units,
+            )
+
+    if request is None and stored_preview is not None:
         rows_by_number: dict[int, TransactionImportRow] = {row.row_number: row for row in rows}
         for row_errors in stored_preview.row_errors:
             rows_by_number[row_errors.row_number].errors.extend(row_errors.errors)
@@ -985,6 +1254,7 @@ async def _review_import(
     result = _ImportReview(
         rows=rows,
         matches=matches,
+        balance_decisions=balance_decisions,
         review_error_row_count=review_error_row_count,
         file_error_row_count=file_error_row_count,
     )

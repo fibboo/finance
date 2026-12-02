@@ -1,15 +1,15 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi_pagination import Params
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.accounting.account import AccountName, CategoryPurpose
 from app.schemas.accounting.transaction import TransactionType
-from app.schemas.base import CurrencyCode
+from app.schemas.base import AMOUNT_MAX_DIGITS, CurrencyCode, RequestAmount
 from app.schemas.error_response import ErrorCodeType
 
 TRANSACTIONS_SHEET: str = "Transactions"
@@ -136,9 +136,16 @@ class ImportDuplicateDecision(BaseModel):
     duplicate_transaction_id: UUID
 
 
+class ImportBalanceDecision(BaseModel):
+    account_key: str
+    real_balance: Annotated[Decimal, Field(max_digits=AMOUNT_MAX_DIGITS)]
+    base_currency_amount: RequestAmount | None = None
+
+
 class ImportDecisionsRequest(BaseModel):
     entities: list[ImportEntityDecision]
     duplicates: list[ImportDuplicateDecision]
+    balances: list[ImportBalanceDecision] | None = None
 
 
 class ImportRowErrorCode(StrEnum):
@@ -170,12 +177,19 @@ class ImportRowErrors(BaseModel):
 
 class ImportBalanceChange(BaseModel):
     account_id: UUID | None
+    account_key: str
     name: str
     currency: CurrencyCode
     is_new: bool
+    is_active: bool
     balance_before: Decimal
     balance_change: Decimal
+    balance_after_import: Decimal
     balance_after: Decimal
+    real_balance: Decimal | None
+    adjustment_amount: Decimal | None
+    adjustment_base_currency_amount: Decimal | None
+    needs_base_currency_amount: bool
     base_currency_balance_before: Decimal
     base_currency_balance_after: Decimal
     estimated_base_balance_after: Decimal | None
@@ -189,6 +203,8 @@ class ImportProblem(BaseModel):
 
 class ImportPreview(BaseModel):
     added_count: int
+    adjustment_count: int
+    adjustment_date: date | None
     skipped_count: int
     error_row_count: int
     created_entity_count: int
@@ -249,6 +265,7 @@ class TransactionImport(BaseModel):
     error_row_count: int
     file_error_row_count: int
     entities: list[ImportEntityGroup]
+    balance_decisions: list[ImportBalanceDecision]
     duplicate_row_count: int
     undecided_duplicate_count: int
     is_ready_for_preview: bool
