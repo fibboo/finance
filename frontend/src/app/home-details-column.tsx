@@ -21,6 +21,7 @@ import {
   readSelectedTransactionId,
   SELECTED_TRANSACTION_PARAM,
 } from '@/features/transactions/api/selected-transaction';
+import { useIsDesktop } from '@/hooks/use-is-desktop';
 import type { CurrencyMinorUnitsLoad } from '@/lib/format-money';
 
 import { readBalanceRenderer } from './balance-renderer';
@@ -50,6 +51,8 @@ function readIsOpenedBeforeTransaction({
     keys.indexOf(param) < keys.indexOf(SELECTED_TRANSACTION_PARAM);
   return isOpenedBeforeTransaction;
 }
+
+type TypeDisclosure = Readonly<{ typeId: string; isExpanded: boolean }>;
 
 type LinkedAccountRedirectProps = Readonly<{ accountId: string }>;
 
@@ -82,7 +85,8 @@ export function HomeDetailsColumn({
 }: HomeDetailsColumnProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const locationState: unknown = useLocation().state;
-  const [expandedTypeId, setExpandedTypeId] = useState<string | undefined>(undefined);
+  const isDesktop = useIsDesktop();
+  const [typeDisclosure, setTypeDisclosure] = useState<TypeDisclosure | undefined>(undefined);
   const { data: summary } = useQuery(accountQueries.summary({}));
   const { data: classifications } = useQuery(classificationQueries.list('MONEY_ACCOUNT'));
   const { chosenTypeId, defaultTypeId, isDefaultTypePending, typeAccountId } = shownAccountType;
@@ -151,14 +155,20 @@ export function HomeDetailsColumn({
         baseCurrency={baseCurrency}
         currencyMinorUnitsLoad={currencyMinorUnitsLoad}
         isShownByDefault={chosenTypeId === undefined}
-        isExpanded={shownTypeId !== undefined && expandedTypeId === shownTypeId}
+        isExpanded={
+          typeDisclosure !== undefined && typeDisclosure.typeId === shownTypeId
+            ? typeDisclosure.isExpanded
+            : !isDesktop
+        }
         renderBalance={readBalanceRenderer({
           baseCurrency,
           currencyMinorUnitsLoad,
           isDetailed: true,
         })}
         onExpandedChange={(isExpanded) => {
-          setExpandedTypeId(isExpanded ? shownTypeId : undefined);
+          if (shownTypeId !== undefined) {
+            setTypeDisclosure({ typeId: shownTypeId, isExpanded });
+          }
         }}
         onChoose={() => {
           setSearchParams(writeSelectedAccountType({ searchParams, accountTypeId: shownTypeId }), {

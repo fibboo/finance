@@ -539,6 +539,27 @@ test('opens the account of an old Home link inside its type', async () => {
   );
 });
 
+test('shows the accounts of a type at once on a phone and hides them on request', async () => {
+  // arrange
+  const user = userEvent.setup();
+  vi.stubGlobal('innerWidth', 390);
+  render(<Component />, { initialEntries: [`/?account_type=${cashTypeId}`] });
+  const typeDetails = await screen.findByRole('dialog', { name: 'Account type details' });
+
+  // assert
+  const accounts = await within(typeDetails).findByRole('list', { name: 'Accounts in Cash' });
+  expect(await within(accounts).findByRole('link', { name: 'Wallet' })).toBeInTheDocument();
+
+  // act
+  await user.click(within(typeDetails).getByRole('button', { name: 'Hide accounts' }));
+
+  // assert
+  expect(within(typeDetails).getByRole('button', { name: 'Show 1 account' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+});
+
 test('lists every account of a type past the first page', async () => {
   // arrange
   const user = userEvent.setup();

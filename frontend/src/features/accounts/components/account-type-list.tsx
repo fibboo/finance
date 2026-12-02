@@ -143,12 +143,11 @@ export function AccountTypeList({
   const isDesktop = useIsDesktop();
   const isLoaded =
     summaryQuery.data !== undefined && classifications !== undefined && renderBalance !== undefined;
-  const isShownTypeMarked = isTypeChosen || isDesktop;
   useEffect(() => {
-    if (isLoaded && isShownTypeMarked && shownTypeId !== undefined) {
+    if (isLoaded && isDesktop && shownTypeId !== undefined) {
       revealHorizontally(document.getElementById(readAccountTypeLinkId(shownTypeId)));
     }
-  }, [isLoaded, isShownTypeMarked, shownTypeId]);
+  }, [isLoaded, isDesktop, shownTypeId]);
   const isFailed =
     (summaryQuery.isError && summaryQuery.data === undefined) ||
     (classificationsQuery.isError && classifications === undefined);
