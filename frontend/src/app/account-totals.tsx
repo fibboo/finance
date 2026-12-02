@@ -56,9 +56,9 @@ export function AccountTotals({
       : undefined;
   const total = totalQuery.data?.total;
   const filtered = filteredQuery === undefined ? undefined : filteredSummaryQuery.data?.filtered;
-  const isFailed =
-    (totalQuery.isError && total === undefined) ||
-    (filteredQuery !== undefined && filteredSummaryQuery.isError && filtered === undefined);
+  const isTotalFailed = totalQuery.isError && total === undefined;
+  const isFilteredFailed =
+    filteredQuery !== undefined && filteredSummaryQuery.isError && filtered === undefined;
   if (currencyMinorUnitsLoad.status === 'error') {
     return (
       <section className={styles['totals']} aria-label="Account totals">
@@ -67,16 +67,13 @@ export function AccountTotals({
     );
   }
 
-  if (isFailed) {
+  if (isTotalFailed) {
     return (
       <section className={styles['totals']} aria-label="Account totals">
         <LoadError
           message={LOAD_ERROR_MESSAGE}
           onRetry={() => {
             void totalQuery.refetch();
-            if (filteredQuery !== undefined) {
-              void filteredSummaryQuery.refetch();
-            }
           }}
         />
       </section>
@@ -87,7 +84,10 @@ export function AccountTotals({
     <section
       className={styles['totals']}
       aria-label="Account totals"
-      aria-busy={total === undefined || (filteredQuery !== undefined && filtered === undefined)}
+      aria-busy={
+        total === undefined ||
+        (filteredQuery !== undefined && filtered === undefined && !isFilteredFailed)
+      }
     >
       <div className={styles['total']}>
         <span className={styles['eyebrow']}>Total balance · {baseCurrency}</span>
@@ -125,7 +125,15 @@ export function AccountTotals({
           <AccountBalanceDetails balance={total} baseCurrency={baseCurrency} />
         </div>
       )}
-      {filteredQuery !== undefined && (
+      {isFilteredFailed && (
+        <LoadError
+          message={LOAD_ERROR_MESSAGE}
+          onRetry={() => {
+            void filteredSummaryQuery.refetch();
+          }}
+        />
+      )}
+      {filteredQuery !== undefined && !isFilteredFailed && (
         <div className={styles['filtered']}>
           {filtered === undefined || baseMinorUnits === undefined ? (
             <>

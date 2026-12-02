@@ -14,7 +14,7 @@ const KEY_OWNER_SELECTOR =
 
 const arrowKeySelectionStateSchema = z.object({ isArrowKeySelection: z.literal(true) });
 
-export const ARROW_KEY_SELECTION_STATE = { isArrowKeySelection: true } satisfies z.infer<
+const ARROW_KEY_SELECTION_STATE = { isArrowKeySelection: true } satisfies z.infer<
   typeof arrowKeySelectionStateSchema
 >;
 

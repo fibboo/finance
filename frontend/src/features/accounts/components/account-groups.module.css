@@ -30,8 +30,16 @@
   padding-top: var(--space-1);
 }
 
+.groupAccounts {
+  padding-block: var(--space-1);
+}
+
 .accounts a {
   scroll-margin-top: var(--space-2);
+}
+
+.groupAccounts a {
+  scroll-margin-top: calc(var(--font-size-sm) * var(--line-height-title) + var(--space-2) * 3);
 }
 
 @container (min-width: 40rem) {

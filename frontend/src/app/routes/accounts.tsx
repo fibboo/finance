@@ -91,6 +91,7 @@ export function Component() {
     classificationIds.length > 0 && classificationIds.length < (classifications?.length ?? 0);
   const chosenTypeId =
     hasTypeFilter && classificationIds.length === 1 ? classificationIds[0] : undefined;
+  const stripTypeId = classificationIds.length === 1 ? classificationIds[0] : undefined;
   const isStoredDeletedShown = useStoredIsDeletedShown('accounts');
   const isDeletedShown = readIsDeletedShown({ searchParams, isStoredDeletedShown });
   const filterSummary = readCatalogFilterSummary({
@@ -118,6 +119,7 @@ export function Component() {
   });
   const { data: accountPage } = useQuery({
     ...accountQueries.list({ ...accountQuery, ...accountFilters }),
+    enabled: isFiltered,
     throwOnError: isThrownWithoutData,
   });
   const accountSummaryQuery = useQuery(accountQueries.summary({}));
@@ -228,7 +230,7 @@ export function Component() {
             isOpen={isFiltersOpen}
             triggerRef={filterTriggerRef}
             onOpenChange={setIsFiltersOpen}
-            total={accountPage?.total}
+            total={isFiltered ? accountPage?.total : allAccountPage?.total}
             onChoose={selectClassifications}
             onClear={() => {
               clearFilters(listSearchParams);
@@ -259,8 +261,8 @@ export function Component() {
               baseCurrency={baseCurrency}
               selection={{
                 kind: 'filter',
-                chosenTypeId,
-                isAllChosen: !hasTypeFilter,
+                chosenTypeId: stripTypeId,
+                isAllChosen: !hasTypeFilter && stripTypeId === undefined,
                 listSearchParams,
               }}
               renderBalance={readBalanceRenderer({

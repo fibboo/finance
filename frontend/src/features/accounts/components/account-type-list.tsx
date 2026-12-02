@@ -175,6 +175,7 @@ export function AccountTypeList({ baseCurrency, selection, renderBalance }: Acco
   const isFailed =
     (summaryQuery.isError && summaryQuery.data === undefined) ||
     (classificationsQuery.isError && classifications === undefined);
+  const isStripScrollable = types.length + (selection.kind === 'filter' ? 1 : 0) > 1;
   if (isLoaded && types.length === 0) {
     return null;
   }
@@ -222,7 +223,7 @@ export function AccountTypeList({ baseCurrency, selection, renderBalance }: Acco
         )}
       </div>
       <div className={styles['strip']}>
-        {types.length > 1 && !isFirstInView && (
+        {isStripScrollable && !isFirstInView && (
           <button
             type="button"
             className={styles['previous']}
@@ -327,7 +328,7 @@ export function AccountTypeList({ baseCurrency, selection, renderBalance }: Acco
               );
             })}
         </ul>
-        {types.length > 1 && !isLastInView && (
+        {isStripScrollable && !isLastInView && (
           <button
             type="button"
             className={styles['next']}

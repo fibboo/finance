@@ -123,12 +123,11 @@ export function AccountGroups({
       {isListShown &&
         layout.kind === 'grouped' &&
         layout.groups?.map((group) => (
-          <AccountGroup
-            key={group.typeId}
-            group={group}
-            renderBalance={layout.renderBalance}
-            renderAccount={(account) => renderAccount(account, false)}
-          />
+          <AccountGroup key={group.typeId} group={group} renderBalance={layout.renderBalance}>
+            <ul className={`${styles['accounts'] ?? ''} ${styles['groupAccounts'] ?? ''}`}>
+              {group.accounts.map((account) => renderAccount(account, false))}
+            </ul>
+          </AccountGroup>
         ))}
     </section>
   );

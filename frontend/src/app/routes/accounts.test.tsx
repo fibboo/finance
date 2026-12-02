@@ -2234,3 +2234,64 @@ test('shows the groups without balances while the summary fails', async () => {
   expect(await screen.findByText('Account totals could not be loaded.')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Wallet' })).toBeInTheDocument();
 });
+
+test('keeps the total balance and shows the error in the filtered line while only the filtered summary fails', async () => {
+  // arrange
+  const user = userEvent.setup();
+  serveGroupedAccounts();
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', ({ request }) =>
+      new URL(request.url).searchParams.get('search_term') === 'card'
+        ? HttpResponse.json(null, { status: 500 })
+        : HttpResponse.json(typeSummary),
+    ),
+  );
+  render(<Component />);
+  const totals = await screen.findByRole('region', { name: 'Account totals' });
+  await within(totals).findByText('$4,565.30');
+
+  // act
+  await user.type(screen.getByRole('searchbox', { name: 'Search accounts' }), 'card');
+
+  // assert
+  expect(
+    await within(totals).findByText('Account totals could not be loaded.'),
+  ).toBeInTheDocument();
+  expect(totals).toHaveTextContent('Total balance · USD$4,565.30');
+  expect(totals).not.toHaveTextContent(/matched/);
+});
+
+test('marks the only type as chosen in the strip once it is tapped', async () => {
+  // arrange
+  const user = userEvent.setup();
+  server.use(
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json([
+        { id: defaultMoneyTypeId, name: 'Standard', kind: 'MONEY_ACCOUNT', is_default: true },
+      ] satisfies components['schemas']['Classification'][]),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: [wallet, creditCard],
+        total: 2,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+  );
+  render(<Component />);
+  const types = await screen.findByRole('region', { name: 'Accounts by type' });
+
+  // act
+  await user.click(await within(types).findByRole('link', { name: /^Standard/ }));
+
+  // assert
+  await waitFor(() => {
+    expect(within(types).getByRole('link', { name: /^Standard/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+  });
+  expect(within(types).getByRole('link', { name: /^All/ })).not.toHaveAttribute('aria-current');
+});
