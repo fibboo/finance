@@ -184,10 +184,9 @@
   --size-stat-tile: 6.5rem;
   --size-empty-state: 8.25rem;
   --size-empty-state-lg: 10rem;
-  --size-type-tile-height-sm: 6.75rem;
-  --size-type-tile-height: 7.25rem;
   --size-type-tile-sm: 10.5rem;
-  --size-type-tile: 13.125rem;
+  --size-type-tile: 10.75rem;
+  --size-share-bar: 0.25rem;
   --size-type-accounts: 14rem;
   --size-type-panel-share: 55%;
   --size-more-menu: 13.5rem;

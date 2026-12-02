@@ -289,7 +289,7 @@ test('shows the type of the top transaction beside it while none is chosen', asy
   expect(within(types).getByText('Balances in USD')).toBeInTheDocument();
   const typeLink = within(types).getByRole('link', { name: /^Cash/ });
   expect(typeLink).not.toHaveAttribute('aria-current');
-  expect(typeLink).toHaveTextContent('Cash$412.501 account');
+  expect(typeLink).toHaveTextContent('Cash11 account$412.50100% of assets');
 });
 
 test('shows the framed transaction skeleton before Recent answers and keeps it until the details do', async () => {
@@ -603,7 +603,7 @@ test('shows a partial balance when a type has no complete estimate', async () =>
   // assert
   const types = await screen.findByRole('region', { name: 'Accounts by type' });
   expect(await within(types).findByRole('link', { name: /^Cash/ })).toHaveTextContent(
-    'Cash$100.00 Partial1 account',
+    'Cash11 account$100.00 Partial100% of assets',
   );
   const typeDetails = await screen.findByRole('dialog', { name: 'Account type details' });
   expect(
@@ -612,6 +612,40 @@ test('shows a partial balance when a type has no complete estimate', async () =>
     ),
   ).toBeInTheDocument();
   expect(within(typeDetails).queryByText(/≈/)).not.toBeInTheDocument();
+});
+
+test('shows the share of the assets each type holds or owes', async () => {
+  // arrange
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json({
+        ...accountSummary,
+        types: [
+          { ...cashBalance, total_balance: '300.00', classification_id: cashTypeId },
+          {
+            ...cashBalance,
+            total_balance: '-100.00',
+            estimated_total_balance: '-1.00',
+            classification_id: cardsTypeId,
+          },
+        ],
+      } satisfies components['schemas']['AccountSummary']),
+    ),
+  );
+
+  // act
+  render(<Component />);
+
+  // assert
+  const types = await screen.findByRole('region', { name: 'Accounts by type' });
+  // the share is of the types with a positive balance, and the estimate counts where there is one
+  expect(await within(types).findByRole('link', { name: /^Cash/ })).toHaveTextContent(
+    '100% of assets',
+  );
+  expect(within(types).getByRole('link', { name: /^Cards/ })).toHaveTextContent(
+    '<1% of assets owed',
+  );
+  expect(within(types).getByRole('link', { name: 'All' })).toHaveAttribute('href', '/accounts');
 });
 
 test('shows the type strip once a failed summary loads on retry and keeps the feed meanwhile', async () => {

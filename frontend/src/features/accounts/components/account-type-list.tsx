@@ -15,6 +15,7 @@ import { classificationQueries } from '../api/classification-queries';
 import { readAccountTypeLinkId, writeSelectedAccountType } from '../api/selected-account-type';
 import { useStripEdges } from '../hooks/use-strip-edges';
 import { readAccountCountText } from './account-count';
+import { readAccountTypeShare } from './account-type-share';
 import styles from './account-type-list.module.css';
 
 type AccountTypeBalance = components['schemas']['AccountTypeBalance'];
@@ -189,6 +190,9 @@ export function AccountTypeList({
           Accounts by type
         </h2>
         <small className={styles['baseCurrency']}>Balances in {baseCurrency}</small>
+        <Link to="/accounts" className={styles['allLink']}>
+          All
+        </Link>
       </div>
       <div className={styles['strip']}>
         {types.length > 1 && !isFirstInView && (
@@ -217,6 +221,7 @@ export function AccountTypeList({
           {isLoaded &&
             types.map((type, index) => {
               const isShown = type.classification_id === shownTypeId;
+              const share = readAccountTypeShare({ typeBalance: type, typeBalances: types });
               return (
                 <li
                   key={type.classification_id}
@@ -244,10 +249,24 @@ export function AccountTypeList({
                     className={readTypeClassName({ isShown, isTypeChosen })}
                   >
                     <span className={styles['name']}>{type.name}</span>
-                    <span className={styles['amount']}>{renderBalance(type)}</span>
                     <span className={styles['count']}>
-                      {readAccountCountText(type.account_count)}
+                      <span aria-hidden="true">{type.account_count}</span>
+                      <span className="visually-hidden">
+                        {readAccountCountText(type.account_count)}
+                      </span>
                     </span>
+                    <span className={styles['amount']}>{renderBalance(type)}</span>
+                    {share !== undefined && (
+                      <span className={styles['share']}>
+                        <span className={styles['shareTrack']} aria-hidden="true">
+                          <span
+                            className={share.isOwed ? styles['owedBar'] : styles['shareBar']}
+                            style={{ width: `${String(Math.min(share.percent, 100))}%` }}
+                          />
+                        </span>
+                        <span className={styles['shareText']}>{share.text}</span>
+                      </span>
+                    )}
                   </Link>
                 </li>
               );
