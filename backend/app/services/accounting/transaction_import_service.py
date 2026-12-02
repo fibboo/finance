@@ -37,6 +37,7 @@ from app.exceptions.forbidden_403 import DeletedAccountTransactionForbidden
 from app.exceptions.not_fount_404 import EntityNotFound
 from app.exceptions.unprocessable_422 import ImportDecisionsInvalid, ImportFileInvalid
 from app.models.accounting.account import Account as AccountModel
+from app.models.accounting.transaction import Transaction as TransactionModel
 from app.models.accounting.transaction_import import (
     TransactionImport as ImportModel,
     TransactionImportRow as ImportRowModel,
@@ -695,15 +696,26 @@ async def _write_import(
         for account_id in affected_ids
         if account_id in accounts_after_db and accounts_after_db[account_id].status == EntityStatusType.ACTIVE
     }
+    account_ids_by_key: dict[str, UUID] = {key: account_id for account_id, key in account_keys.items()}
     for decision in review.balance_decisions:
-        if decision.account_key not in eligible_keys:
-            import_errors.append(
-                ImportProblem(
-                    code=ErrorCodeType.IMPORT_NOT_READY,
-                    message="A balance decision no longer refers to an active account in Preview. Update the decisions.",
-                    account_id=None,
-                )
+        if decision.account_key in eligible_keys:
+            continue
+
+        stale_id: UUID | None = account_ids_by_key.get(decision.account_key)
+        if stale_id is None:
+            message: str = "A balance decision no longer refers to an active account in Preview. Update the decisions."
+        else:
+            message: str = (
+                f"{account_names[stale_id]}: the balance decision no longer refers to an active account in Preview. Update the decisions."
             )
+
+        import_errors.append(
+            ImportProblem(
+                code=ErrorCodeType.IMPORT_NOT_READY,
+                message=message,
+                account_id=stale_id if stale_id in balances_before else None,
+            )
+        )
 
     needs_base_amount: dict[UUID, bool] = {}
     adjustment_amounts: dict[UUID, Decimal] = {}
@@ -810,7 +822,9 @@ async def _write_import(
 
         accounts_after_db = await account_crud.get_locked_by_ids(db=db, ids=list(account_names), user_id=user_id)
         for account_id, adjustment_id in adjustment_ids.items():
-            adjusted_transaction = await transaction_crud.get_refreshed(db=db, transaction_id=adjustment_id)
+            adjusted_transaction: TransactionModel = await transaction_crud.get_refreshed(
+                db=db, transaction_id=adjustment_id
+            )
             adjustment_base_amounts[account_id] = adjusted_transaction.base_currency_amount
 
     unvalued_sums: list[Row] = await posting_crud.get_unvalued_sums(db=db, account_ids=list(account_names))
@@ -1188,11 +1202,13 @@ async def _review_import(
     review_error_row_count: int = sum(len(row.errors) > 0 for row in rows)
     balance_decisions: list[ImportBalanceDecision] = decisions.balances or []
     stored_preview: StoredImportPreview | None = _get_stored_preview(import_db=import_db)
-    stored_decisions = ImportDecisionsRequest.model_validate(import_db.decisions or {"entities": [], "duplicates": []})
+    stored_decisions: ImportDecisionsRequest = ImportDecisionsRequest.model_validate(
+        import_db.decisions or {"entities": [], "duplicates": []}
+    )
     if request is not None and request.balances is None:
         balance_decisions = stored_decisions.balances or []
 
-    if request is not None:
+    if request is not None and request.balances is not None:
         eligible_currencies: dict[str, CurrencyCode] = {}
         account_by_id: dict[UUID, AccountModel] = {account.id: account for account in accounts}
         matched_identities: set[EntityIdentity] = set(matches.assignments.values()) | set(matches.planned)
@@ -1214,7 +1230,9 @@ async def _review_import(
             key: str = _AccountBalance.get_key(identity=identity, currency=currency)
             eligible_currencies[key] = currency
 
-        if request.entities == stored_decisions.entities:
+        requested_entities: set[str] = {entity.model_dump_json() for entity in request.entities}
+        stored_entities: set[str] = {entity.model_dump_json() for entity in stored_decisions.entities}
+        if requested_entities == stored_entities:
             previous_keys: set[str] = {decision.account_key for decision in stored_decisions.balances or []}
             if stored_preview is not None:
                 previous_keys.update(balance.account_key for balance in stored_preview.balances)
