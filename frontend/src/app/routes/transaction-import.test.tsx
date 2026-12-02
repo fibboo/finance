@@ -19,6 +19,7 @@ const firstImport = {
   error_row_count: 2,
   file_error_row_count: 2,
   entities: [],
+  balance_decisions: [],
   duplicate_row_count: 0,
   undecided_duplicate_count: 0,
   is_ready_for_preview: false,
@@ -1622,6 +1623,8 @@ const signedInUser = {
 
 const readyPreview = {
   added_count: 2,
+  adjustment_count: 0,
+  adjustment_date: '2026-11-29',
   skipped_count: 1,
   error_row_count: 0,
   created_entity_count: 1,
@@ -1629,12 +1632,19 @@ const readyPreview = {
   balances: [
     {
       account_id: '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d',
+      account_key: 'existing:9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d',
       name: 'Travel card',
       currency: 'USD',
       is_new: false,
+      is_active: true,
       balance_before: '-85.00',
       balance_change: '-412.00',
+      balance_after_import: '-497.00',
       balance_after: '-497.00',
+      real_balance: null,
+      adjustment_amount: null,
+      adjustment_base_currency_amount: null,
+      needs_base_currency_amount: false,
       base_currency_balance_before: '-73.40',
       base_currency_balance_after: '-73.40',
       estimated_base_balance_after: '-429.10',

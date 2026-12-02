@@ -20,11 +20,12 @@ from app.crud.user.refresh_token import refresh_token_crud
 from app.crud.user.user import user_crud
 from app.exceptions.conflict_409 import ImportInProgress, ImportNotReady
 from app.exceptions.not_fount_404 import EntityNotFound
-from app.exceptions.unprocessable_422 import ImportDecisionsInvalid, ImportFileInvalid
+from app.exceptions.unprocessable_422 import AmountPrecisionExceeded, ImportDecisionsInvalid, ImportFileInvalid
 from app.schemas.accounting.account import AccountKind, AdjustmentCreate
 from app.schemas.accounting.transaction import MovementRequest, TransactionType
 from app.schemas.accounting.transaction_import import (
     IMPORT_COLUMN_HEADERS,
+    ImportBalanceDecision,
     ImportColumn,
     ImportDecisionsRequest,
     ImportDuplicateDecision,
@@ -66,6 +67,8 @@ from app.services.accounting.transaction_processor.factory import get_processor
 
 PREVIEW_OK: dict = {
     "added_count": 1,
+    "adjustment_count": 0,
+    "adjustment_date": None,
     "skipped_count": 0,
     "error_row_count": 0,
     "created_entity_count": 0,
@@ -74,6 +77,774 @@ PREVIEW_OK: dict = {
     "computed_at": "2026-11-28T10:00:00Z",
     "row_errors": [],
 }
+
+
+@pytest.mark.parametrize(
+    ("currency", "balance", "base_balance", "real_balance", "base_amount", "expected_error"),
+    [
+        ("USD", "100", "100", "90", None, None),
+        ("USD", "100", "100", "120", None, None),
+        ("USD", "100", "100", "0", None, None),
+        ("USD", "100", "100", "110", None, None),
+        ("USD", "100", "100", None, None, None),
+        ("USD", "100", "100", "110", "1", ErrorCodeType.BASE_CURRENCY_AMOUNT_NOT_ALLOWED),
+        ("USD", "100", "100", "120", "1", ErrorCodeType.BASE_CURRENCY_AMOUNT_NOT_ALLOWED),
+        ("EUR", "100", "200", "90", None, None),
+        ("EUR", "0", "0", "0", "9", None),
+        ("EUR", "0", "0", "-20", "8", None),
+        ("EUR", "0", "0", "-20", None, ErrorCodeType.NO_ACCOUNT_BASE_CURRENCY_RATE),
+        ("EUR", "0", "0", "-10", None, None),
+        ("EUR", "0", "0", "-20", "0.001", ErrorCodeType.AMOUNT_PRECISION),
+    ],
+)
+async def test_reconciliation_preview_uses_the_ledger_and_rolls_back(
+    db,
+    db_transaction_factory,
+    import_user_id,
+    monkeypatch,
+    httpx_mock,
+    currency,
+    balance,
+    base_balance,
+    real_balance,
+    base_amount,
+    expected_error,
+):
+    # arrange
+    monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
+    if currency == "EUR" and balance == "0":
+        httpx_mock.add_response(url="https://open.er-api.test/v6/latest/USD", status_code=503)
+    wallet = await account_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "name": "Wallet",
+            "kind": AccountKind.ASSET,
+            "currency": currency,
+            "balance": Decimal(balance),
+            "base_balance": Decimal(base_balance),
+        },
+    )
+    await account_crud.create(
+        db=db,
+        commit=True,
+        obj_in={"user_id": import_user_id, "name": "Adjustments", "kind": AccountKind.EQUITY},
+    )
+    decisions = (
+        []
+        if real_balance is None
+        else [
+            {
+                "account_key": f"existing:{wallet.id}",
+                "real_balance": real_balance,
+                "base_currency_amount": base_amount,
+            }
+        ]
+    )
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.PREVIEWING,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "b" * 64,
+            "ignored_columns": [],
+            "decisions": {"entities": [], "duplicates": [], "balances": decisions},
+        },
+    )
+    if currency == "EUR" and balance == "0":
+        row = {
+            "transaction_type": TransactionType.EXPENSE,
+            "to_name": "Food",
+            "to_amount": Decimal(10),
+            "to_currency": "EUR",
+            "amount": Decimal(10),
+        }
+        after_import = Decimal(-10)
+    else:
+        row = {"transaction_type": TransactionType.ADJUSTMENT, "amount": Decimal(10)}
+        after_import = Decimal(balance) + 10
+
+    await transaction_import_row_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            **row,
+            "import_id": imported.id,
+            "row_number": 2,
+            "transaction_date": date(2025, 3, 1),
+            "from_name": "Wallet",
+            "currency": currency,
+            "errors": [],
+        },
+    )
+
+    # act
+    await run_preview(import_id=imported.id)
+
+    # assert
+    await db.refresh(imported)
+    previewed = await get_import(db=db, user_id=import_user_id, import_id=imported.id)
+    assert previewed.failure is None
+    assert previewed.preview is not None
+    preview = previewed.preview
+    assert preview.added_count == 1
+    assert preview.adjustment_date == date(2025, 3, 1)
+    assert [problem.code for problem in preview.import_errors] == ([] if expected_error is None else [expected_error])
+    account = next(account for account in preview.balances if account.account_id == wallet.id)
+    assert account.balance_after_import == after_import
+    assert account.real_balance == (None if real_balance is None else Decimal(real_balance))
+    difference = None if real_balance is None else Decimal(real_balance) - after_import
+    assert account.adjustment_amount == difference
+    has_adjustment = difference is not None and difference != 0 and expected_error is None
+    assert preview.adjustment_count == int(has_adjustment)
+    assert account.balance_after == (Decimal(real_balance) if has_adjustment else after_import)
+    assert account.balance_change == account.balance_after - Decimal(balance)
+    assert account.needs_base_currency_amount == (currency == "EUR" and balance == "0" and difference != 0)
+    if has_adjustment:
+        expected_base = (
+            Decimal(base_amount)
+            if base_amount is not None
+            else abs(difference) * Decimal(base_balance) / Decimal(balance)
+        )
+        assert account.adjustment_base_currency_amount == expected_base
+
+    assert await transaction_crud.get_batch(db=db, user_id=import_user_id) == []
+    await db.refresh(wallet)
+    assert (wallet.balance, wallet.base_balance) == (Decimal(balance), Decimal(base_balance))
+
+
+@pytest.mark.parametrize("is_ledger_changed", [False, True])
+async def test_reconciliation_apply_commits_all_accounts_or_returns_a_new_preview(
+    db,
+    db_transaction_factory,
+    import_user_id,
+    monkeypatch,
+    is_ledger_changed,
+):
+    # arrange
+    monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
+    accounts = await account_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {
+                "user_id": import_user_id,
+                "name": name,
+                "kind": AccountKind.ASSET,
+                "currency": currency,
+                "balance": Decimal(100),
+                "base_balance": Decimal(100),
+            }
+            for name, currency in [("Wallet", "USD"), ("Card", "EUR")]
+        ],
+    )
+    await account_crud.create(
+        db=db,
+        commit=True,
+        obj_in={"user_id": import_user_id, "name": "Adjustments", "kind": AccountKind.EQUITY},
+    )
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.PREVIEWING,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "c" * 64,
+            "ignored_columns": [],
+            "decisions": {
+                "entities": [],
+                "duplicates": [],
+                "balances": [
+                    {"account_key": f"existing:{account.id}", "real_balance": "80", "base_currency_amount": None}
+                    for account in accounts
+                ],
+            },
+        },
+    )
+    await transaction_import_row_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {
+                "import_id": imported.id,
+                "row_number": row_number,
+                "transaction_type": TransactionType.ADJUSTMENT,
+                "transaction_date": transaction_date,
+                "from_name": account.name,
+                "currency": account.currency,
+                "amount": Decimal(10),
+                "errors": [],
+            }
+            for row_number, account, transaction_date in [
+                (2, accounts[0], date(2025, 3, 1)),
+                (3, accounts[1], date(2025, 3, 3)),
+            ]
+        ],
+    )
+    await run_preview(import_id=imported.id)
+    if is_ledger_changed:
+        async with db_transaction_factory.begin() as session:
+            await get_processor(db=session, user_id=import_user_id, transaction_type=TransactionType.ADJUSTMENT).create(
+                data=AdjustmentCreate(account_id=accounts[0].id, transaction_date=date(2025, 4, 1), amount=Decimal(5)),
+            )
+
+    await transaction_import_crud.update_orm(
+        db=db,
+        commit=True,
+        id=imported.id,
+        obj_in={"status": TransactionImportStatus.APPLYING},
+    )
+
+    # act
+    await run_apply(import_id=imported.id)
+
+    # assert
+    await db.refresh(imported)
+    transactions = await transaction_crud.get_batch(db=db, import_id=imported.id)
+    if is_ledger_changed:
+        assert (imported.status, imported.failure, imported.result) == (
+            TransactionImportStatus.REVIEW,
+            LEDGER_CHANGED,
+            None,
+        )
+        assert transactions == []
+        assert imported.preview["adjustment_count"] == 2
+        assert [Decimal(balance["balance_after"]) for balance in imported.preview["balances"]] == [
+            Decimal(80),
+            Decimal(80),
+        ]
+    else:
+        assert (imported.status, imported.failure) == (TransactionImportStatus.APPLIED, None)
+        assert imported.result["transaction_count"] == 4
+        assert (imported.result["date_from"], imported.result["date_to"]) == ("2025-03-01", "2025-03-03")
+        assert len(transactions) == 4
+        corrections = [transaction for transaction in transactions if transaction.base_currency_amount == Decimal(30)]
+        assert len(corrections) == 2
+        assert {transaction.transaction_date for transaction in corrections} == {date(2025, 3, 3)}
+
+    for index, account in enumerate(accounts):
+        await db.refresh(account)
+        expected_balance = Decimal(105) if is_ledger_changed and index == 0 else Decimal(100)
+        assert account.balance == (expected_balance if is_ledger_changed else Decimal(80))
+
+
+@pytest.mark.parametrize("balance_update", [None, [], "replacement"])
+async def test_balance_decisions_survive_reload_and_omitted_updates(
+    db,
+    db_transaction,
+    import_user_id,
+    balance_update,
+):
+    # arrange
+    wallet = await account_crud.create(
+        db=db,
+        commit=True,
+        obj_in={"user_id": import_user_id, "name": "Wallet", "kind": AccountKind.ASSET, "currency": "USD"},
+    )
+    original = ImportBalanceDecision(account_key=f"existing:{wallet.id}", real_balance=Decimal(0))
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.REVIEW,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "d" * 64,
+            "ignored_columns": [],
+            "preview": PREVIEW_OK,
+            "decisions": {"entities": [], "duplicates": [], "balances": [original.model_dump(mode="json")]},
+        },
+    )
+    await transaction_import_row_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "import_id": imported.id,
+            "row_number": 2,
+            "transaction_type": TransactionType.ADJUSTMENT,
+            "transaction_date": date(2025, 3, 1),
+            "from_name": "Wallet",
+            "currency": "USD",
+            "amount": Decimal(10),
+            "errors": [],
+        },
+    )
+    balances = balance_update
+    if balance_update == "replacement":
+        balances = [ImportBalanceDecision(account_key=original.account_key, real_balance=Decimal(-5))]
+
+    # act
+    saved = await save_decisions(
+        db=db_transaction,
+        user_id=import_user_id,
+        import_id=imported.id,
+        request=ImportDecisionsRequest(entities=[], duplicates=[], balances=balances),
+    )
+    await db_transaction.commit()
+
+    # assert
+    expected = [original] if balance_update is None else balances
+    assert saved.balance_decisions == expected
+    assert saved.preview is None
+    await db.refresh(imported)
+    reloaded = await get_import(db=db, user_id=import_user_id, import_id=imported.id)
+    assert reloaded.balance_decisions == expected
+    assert reloaded.preview is None
+
+
+async def test_save_decisions_keeps_a_stale_balance_decision_it_did_not_receive(db, db_transaction, import_user_id):
+    # arrange
+    wallet, other = await account_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {"user_id": import_user_id, "name": name, "kind": AccountKind.ASSET, "currency": "USD"}
+            for name in ("Wallet", "Other")
+        ],
+    )
+    # the decision was saved while the file's rows still went to Other
+    stale = ImportBalanceDecision(account_key=f"existing:{other.id}", real_balance=Decimal(5))
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.REVIEW,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+            "decisions": {"entities": [], "duplicates": [], "balances": [stale.model_dump(mode="json")]},
+        },
+    )
+    await transaction_import_row_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "import_id": imported.id,
+            "row_number": 2,
+            "transaction_type": TransactionType.ADJUSTMENT,
+            "transaction_date": date(2025, 3, 1),
+            "from_name": "Wallet",
+            "currency": "USD",
+            "amount": Decimal(10),
+            "errors": [],
+        },
+    )
+
+    # act
+    saved = await save_decisions(
+        db=db_transaction,
+        user_id=import_user_id,
+        import_id=imported.id,
+        request=ImportDecisionsRequest(entities=[], duplicates=[]),
+    )
+    await db_transaction.commit()
+
+    # assert
+    assert saved.balance_decisions == [stale]
+    await db.refresh(imported)
+    assert imported.decisions["balances"] == [stale.model_dump(mode="json")]
+
+
+async def test_save_decisions_accepts_a_balance_of_a_previewed_account_whatever_the_order_of_entity_decisions(
+    db, db_transaction, import_user_id
+):
+    # arrange
+    visa, wallet, savings = await account_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {"user_id": import_user_id, "name": name, "kind": AccountKind.ASSET, "currency": "USD"}
+            for name in ("Visa", "Wallet", "Savings")
+        ],
+    )
+    selections = [
+        ImportEntityDecision(
+            kind=ImportEntityKind.MONEY_ACCOUNT,
+            name=name,
+            currency="USD",
+            action=ImportEntityAction.USE_EXISTING,
+            entity_id=account.id,
+        )
+        for name, account in (("Card", visa), ("Cash", wallet))
+    ]
+    # Savings is in the preview only because the recalculation reached it, no row names it
+    savings_key = f"existing:{savings.id}"
+    savings_balance = {
+        "account_id": str(savings.id),
+        "account_key": savings_key,
+        "name": "Savings",
+        "currency": "USD",
+        "is_new": False,
+        "is_active": True,
+        "balance_before": "0",
+        "balance_change": "0",
+        "balance_after_import": "0",
+        "balance_after": "0",
+        "real_balance": None,
+        "adjustment_amount": None,
+        "adjustment_base_currency_amount": None,
+        "needs_base_currency_amount": False,
+        "base_currency_balance_before": "0",
+        "base_currency_balance_after": "1",
+        "estimated_base_balance_after": None,
+    }
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.REVIEW,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+            "decisions": ImportDecisionsRequest(entities=selections, duplicates=[]).model_dump(mode="json"),
+            "preview": {**PREVIEW_OK, "balances": [savings_balance]},
+        },
+    )
+    await transaction_import_row_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {
+                "import_id": imported.id,
+                "row_number": row_number,
+                "transaction_type": TransactionType.ADJUSTMENT,
+                "transaction_date": date(2025, 3, 1),
+                "from_name": from_name,
+                "currency": "USD",
+                "amount": Decimal(10),
+                "errors": [],
+            }
+            for row_number, from_name in ((2, "Card"), (3, "Cash"))
+        ],
+    )
+    decision = ImportBalanceDecision(account_key=savings_key, real_balance=Decimal(5))
+
+    # act
+    saved = await save_decisions(
+        db=db_transaction,
+        user_id=import_user_id,
+        import_id=imported.id,
+        request=ImportDecisionsRequest(entities=selections[::-1], duplicates=[], balances=[decision]),
+    )
+    await db_transaction.commit()
+
+    # assert
+    assert saved.balance_decisions == [decision]
+
+
+async def test_reconciliation_preview_names_the_account_of_a_stale_balance_decision(
+    db, db_transaction_factory, import_user_id, monkeypatch
+):
+    # arrange
+    monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
+    wallet, other = await account_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {"user_id": import_user_id, "name": name, "kind": AccountKind.ASSET, "currency": "USD"}
+            for name in ("Wallet", "Other")
+        ],
+    )
+    await account_crud.create(
+        db=db, commit=True, obj_in={"user_id": import_user_id, "name": "Adjustments", "kind": AccountKind.EQUITY}
+    )
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.PREVIEWING,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+            "decisions": {
+                "entities": [],
+                "duplicates": [],
+                "balances": [
+                    {"account_key": f"existing:{other.id}", "real_balance": "5", "base_currency_amount": None},
+                    {"account_key": "new:gone", "real_balance": "5", "base_currency_amount": None},
+                ],
+            },
+        },
+    )
+    await transaction_import_row_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "import_id": imported.id,
+            "row_number": 2,
+            "transaction_type": TransactionType.ADJUSTMENT,
+            "transaction_date": date(2025, 3, 1),
+            "from_name": "Wallet",
+            "currency": "USD",
+            "amount": Decimal(10),
+            "errors": [],
+        },
+    )
+
+    # act
+    await run_preview(import_id=imported.id)
+
+    # assert
+    await db.refresh(imported)
+    previewed = await get_import(db=db, user_id=import_user_id, import_id=imported.id)
+    assert [(problem.code, problem.account_id) for problem in previewed.preview.import_errors] == [
+        (ErrorCodeType.IMPORT_NOT_READY, other.id),
+        (ErrorCodeType.IMPORT_NOT_READY, None),
+    ]
+    assert previewed.preview.import_errors[0].message.startswith("Other: ")
+    assert previewed.preview.adjustment_count == 0
+
+
+@pytest.mark.parametrize("invalid_decision", ["unknown", "foreign", "unaffected", "deleted", "duplicate", "precision"])
+async def test_balance_decisions_reject_ineligible_accounts_and_precision(
+    db,
+    db_transaction,
+    import_user_id,
+    invalid_decision,
+):
+    # arrange
+    accounts = await account_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {"user_id": import_user_id, "name": name, "kind": AccountKind.ASSET, "currency": "JPY", "status": status}
+            for name, status in [
+                ("Wallet", EntityStatusType.ACTIVE),
+                ("Other", EntityStatusType.ACTIVE),
+                ("Deleted", EntityStatusType.DELETED),
+            ]
+        ],
+    )
+    other_user = await user_crud.create(
+        db=db,
+        commit=True,
+        obj_in=UserCreate(
+            username="other-reconciler", registration_provider=ProviderType.TELEGRAM, base_currency="USD"
+        ),
+    )
+    foreign = await account_crud.create(
+        db=db,
+        commit=True,
+        obj_in={"user_id": other_user.id, "name": "Wallet", "kind": AccountKind.ASSET, "currency": "JPY"},
+    )
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.REVIEW,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "e" * 64,
+            "ignored_columns": [],
+        },
+    )
+    await transaction_import_row_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "import_id": imported.id,
+            "row_number": 2,
+            "transaction_type": TransactionType.ADJUSTMENT,
+            "transaction_date": date(2025, 3, 1),
+            "from_name": "Wallet",
+            "currency": "JPY",
+            "amount": Decimal(10),
+            "errors": [],
+        },
+    )
+    selected_id = {
+        "unknown": uuid4(),
+        "foreign": foreign.id,
+        "unaffected": accounts[1].id,
+        "deleted": accounts[2].id,
+    }.get(invalid_decision, accounts[0].id)
+    decision = ImportBalanceDecision(
+        account_key=f"existing:{selected_id}",
+        real_balance=Decimal("1.1" if invalid_decision == "precision" else "0"),
+    )
+    balances = [decision, decision] if invalid_decision == "duplicate" else [decision]
+
+    # act / assert
+    expected_exception = ImportDecisionsInvalid if invalid_decision != "precision" else AmountPrecisionExceeded
+    with pytest.raises(expected_exception):
+        await save_decisions(
+            db=db_transaction,
+            user_id=import_user_id,
+            import_id=imported.id,
+            request=ImportDecisionsRequest(entities=[], duplicates=[], balances=balances),
+        )
+
+    await db.refresh(imported)
+    assert imported.decisions is None
+
+
+async def test_reconciliation_preview_dates_adjustments_on_the_last_file_date_and_reconciles_a_new_account(
+    db, db_transaction_factory, import_user_id, monkeypatch
+):
+    # arrange
+    monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
+    wallet = await account_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "name": "Wallet",
+            "kind": AccountKind.ASSET,
+            "currency": "USD",
+            "balance": Decimal(100),
+            "base_balance": Decimal(100),
+        },
+    )
+    await account_crud.create(
+        db=db, commit=True, obj_in={"user_id": import_user_id, "name": "Adjustments", "kind": AccountKind.EQUITY}
+    )
+    # the duplicate of the file's last row, and a transaction later than the whole file
+    async with db_transaction_factory.begin() as session:
+        processor = get_processor(db=session, user_id=import_user_id, transaction_type=TransactionType.ADJUSTMENT)
+        duplicate = await processor.create(
+            data=AdjustmentCreate(account_id=wallet.id, transaction_date=date(2025, 3, 5), amount=Decimal(7))
+        )
+        await processor.create(
+            data=AdjustmentCreate(account_id=wallet.id, transaction_date=date(2025, 4, 1), amount=Decimal(3))
+        )
+
+    new_account = ImportEntityDecision(
+        kind=ImportEntityKind.MONEY_ACCOUNT,
+        name="Cash",
+        currency="USD",
+        action=ImportEntityAction.CREATE,
+        new_entity=ImportNewEntity(name="Cash", currency="USD", classification_id=None),
+    )
+    skipped = ImportDuplicateDecision(row_number=4, duplicate_transaction_id=duplicate.id, is_kept=False)
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.PREVIEWING,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "f" * 64,
+            "ignored_columns": [],
+            "decisions": ImportDecisionsRequest(entities=[new_account], duplicates=[skipped]).model_dump(mode="json"),
+        },
+    )
+    await transaction_import_row_crud.create_batch(
+        db=db,
+        commit=True,
+        objs_in=[
+            {
+                "import_id": imported.id,
+                "row_number": row_number,
+                "transaction_type": TransactionType.ADJUSTMENT,
+                "transaction_date": transaction_date,
+                "from_name": from_name,
+                "currency": "USD",
+                "amount": Decimal(amount),
+                "errors": [],
+            }
+            for row_number, from_name, transaction_date, amount in [
+                (2, "Wallet", date(2025, 3, 1), 10),
+                (3, "Cash", date(2025, 3, 2), 5),
+                (4, "Wallet", date(2025, 3, 5), 7),
+            ]
+        ],
+    )
+    # the keys of the accounts come from a first preview, as the client reads them
+    await run_preview(import_id=imported.id)
+    await db.refresh(imported)
+    first = await get_import(db=db, user_id=import_user_id, import_id=imported.id)
+    keys = {balance.name: balance.account_key for balance in first.preview.balances}
+    async with db_transaction_factory.begin() as session:
+        await save_decisions(
+            db=session,
+            user_id=import_user_id,
+            import_id=imported.id,
+            request=ImportDecisionsRequest(
+                entities=[new_account],
+                duplicates=[skipped],
+                balances=[
+                    ImportBalanceDecision(account_key=keys["Wallet"], real_balance=Decimal(150)),
+                    ImportBalanceDecision(account_key=keys["Cash"], real_balance=Decimal(20)),
+                ],
+            ),
+        )
+
+    await transaction_import_crud.update_orm(
+        db=db, commit=True, id=imported.id, obj_in={"status": TransactionImportStatus.PREVIEWING}
+    )
+
+    # act
+    await run_preview(import_id=imported.id)
+
+    # assert
+    await db.refresh(imported)
+    previewed = await get_import(db=db, user_id=import_user_id, import_id=imported.id)
+    preview = previewed.preview
+    assert (preview.added_count, preview.skipped_count, preview.adjustment_count) == (2, 1, 2)
+    assert preview.adjustment_date == date(2025, 3, 5)
+    assert preview.import_errors == []
+    balances = {
+        balance.name: (
+            balance.is_new,
+            balance.balance_before,
+            balance.balance_after_import,
+            balance.real_balance,
+            balance.adjustment_amount,
+            balance.balance_after,
+            balance.balance_change,
+        )
+        for balance in preview.balances
+    }
+    assert balances == {
+        "Wallet": (False, Decimal(110), Decimal(120), Decimal(150), Decimal(30), Decimal(150), Decimal(40)),
+        "Cash": (True, Decimal(0), Decimal(5), Decimal(20), Decimal(15), Decimal(20), Decimal(20)),
+    }
+    assert len(await transaction_crud.get_batch(db=db, user_id=import_user_id)) == 2
+    await db.refresh(wallet)
+    assert wallet.balance == Decimal(110)
+    accounts = await account_crud.get_user_accounts(db=db, user_id=import_user_id)
+    assert sorted(account.name for account in accounts) == ["Adjustments", "Wallet"]
+
+
+async def test_get_import_reads_decisions_and_a_preview_stored_before_reconciliation(db, import_user_id):
+    # arrange
+    imported = await transaction_import_crud.create(
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "status": TransactionImportStatus.REVIEW,
+            "file_name": "bank.csv",
+            "file_format": "CSV",
+            "file_hash": "a" * 64,
+            "ignored_columns": [],
+            "decisions": {"entities": [], "duplicates": []},
+            "preview": {
+                key: value for key, value in PREVIEW_OK.items() if key not in {"adjustment_count", "adjustment_date"}
+            },
+        },
+    )
+
+    # act
+    loaded = await get_import(db=db, user_id=import_user_id, import_id=imported.id)
+
+    # assert
+    assert (loaded.balance_decisions, loaded.preview) == ([], None)
 
 
 @pytest.mark.parametrize(
@@ -1157,7 +1928,7 @@ async def test_create_decisions_validate_account_fields_and_can_plan_a_new_entit
     assert saved.entities[0].decisions == [new_account]
     assert (saved.duplicate_row_count, saved.undecided_duplicate_count) == (0, 0)
     await db.refresh(imported)
-    assert imported.decisions == request.model_dump(mode="json")
+    assert imported.decisions == {**request.model_dump(mode="json"), "balances": []}
     assert await account_crud.get_user_accounts(db=db, user_id=import_user_id) == []
 
 
@@ -1979,6 +2750,12 @@ async def test_start_apply_starts_once_and_answers_a_started_import_as_it_is(
         (
             TransactionImportStatus.REVIEW,
             {**PREVIEW_OK, "import_errors": [{"code": "ENTITY_NOT_FOUND", "message": "Not found", "account_id": None}]},
+            ImportNotReady,
+        ),
+        # a preview stored before reconciliation has to run again
+        (
+            TransactionImportStatus.REVIEW,
+            {key: value for key, value in PREVIEW_OK.items() if key not in {"adjustment_count", "adjustment_date"}},
             ImportNotReady,
         ),
         (TransactionImportStatus.PREVIEWING, PREVIEW_OK, ImportInProgress),

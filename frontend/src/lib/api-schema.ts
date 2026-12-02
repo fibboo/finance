@@ -1059,24 +1059,56 @@ export interface components {
         ImportBalanceChange: {
             /** Account Id */
             account_id: string | null;
+            /** Account Key */
+            account_key: string;
             /** Name */
             name: string;
             /** Currency */
             currency: string;
             /** Is New */
             is_new: boolean;
+            /** Is Active */
+            is_active: boolean;
             /** Balance Before */
             balance_before: string;
             /** Balance Change */
             balance_change: string;
+            /** Balance After Import */
+            balance_after_import: string;
             /** Balance After */
             balance_after: string;
+            /** Real Balance */
+            real_balance: string | null;
+            /** Adjustment Amount */
+            adjustment_amount: string | null;
+            /** Adjustment Base Currency Amount */
+            adjustment_base_currency_amount: string | null;
+            /** Needs Base Currency Amount */
+            needs_base_currency_amount: boolean;
             /** Base Currency Balance Before */
             base_currency_balance_before: string;
             /** Base Currency Balance After */
             base_currency_balance_after: string;
             /** Estimated Base Balance After */
             estimated_base_balance_after: string | null;
+        };
+        /** ImportBalanceDecision */
+        "ImportBalanceDecision-Input": {
+            /** Account Key */
+            account_key: string;
+            /** Real Balance */
+            real_balance: number | string;
+            /** Base Currency Amount */
+            base_currency_amount?: number | string | null;
+        };
+        /** ImportBalanceDecision */
+        "ImportBalanceDecision-Output": {
+            /** Account Key */
+            account_key: string;
+            /** Real Balance */
+            real_balance: string;
+            /** Base Currency Amount */
+            base_currency_amount?: string | null;
         };
         /**
          * ImportColumn
@@ -1089,6 +1121,8 @@ export interface components {
             entities: components["schemas"]["ImportEntityDecision"][];
             /** Duplicates */
             duplicates: components["schemas"]["ImportDuplicateDecision"][];
+            /** Balances */
+            balances?: components["schemas"]["ImportBalanceDecision-Input"][] | null;
         };
         /** ImportDuplicateDecision */
         ImportDuplicateDecision: {
@@ -1167,6 +1201,10 @@ export interface components {
         ImportPreview: {
             /** Added Count */
             added_count: number;
+            /** Adjustment Count */
+            adjustment_count: number;
+            /** Adjustment Date */
+            adjustment_date: string | null;
             /** Skipped Count */
             skipped_count: number;
             /** Error Row Count */
@@ -1574,6 +1612,8 @@ export interface components {
             file_error_row_count: number;
             /** Entities */
             entities: components["schemas"]["ImportEntityGroup"][];
+            /** Balance Decisions */
+            balance_decisions: components["schemas"]["ImportBalanceDecision-Output"][];
             /** Duplicate Row Count */
             duplicate_row_count: number;
             /** Undecided Duplicate Count */
