@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { FormProvider, useForm } from 'react-hook-form';
+import { FormProvider, useForm, useWatch } from 'react-hook-form';
 
 import { LoadError } from '@/components/load-error/load-error';
 import { accountMutations } from '@/features/accounts/api/account-mutations';
@@ -20,6 +20,7 @@ import {
   type BalanceDecisions,
   type BalanceDecisionsInput,
   createBalanceDecisionsSchema,
+  hasBalanceChanges,
   readBalanceDecisionValues,
 } from '@/features/transaction-imports/schemas/balance-decisions';
 import { ApiError } from '@/lib/api-error';
@@ -105,7 +106,14 @@ export function ImportPreviewStep({
     }),
     resetOptions: { keepDirtyValues: true },
   });
-  const hasChangedBalances = form.formState.isDirty;
+  const balanceValues = useWatch({ control: form.control, name: 'balances' });
+  const hasChangedBalances =
+    currencyMinorUnits !== undefined &&
+    hasBalanceChanges({
+      accounts,
+      values: balanceValues,
+      decisions: transactionImport.balance_decisions,
+    });
   const isSaving =
     saveBalances.isPending || isPreviewPending || duplicates === undefined || status !== 'REVIEW';
 
@@ -173,6 +181,14 @@ export function ImportPreviewStep({
         )}
         {currencyMinorUnitsLoad.status === 'error' && (
           <LoadError message={CURRENCIES_LOAD_ERROR} onRetry={currencyMinorUnitsLoad.retry} />
+        )}
+        {duplicatesQuery.isError && duplicates === undefined && (
+          <LoadError
+            message="The possible duplicates could not be loaded."
+            onRetry={() => {
+              void duplicatesQuery.refetch();
+            }}
+          />
         )}
         {baseCurrency !== undefined && currencyMinorUnits !== undefined && (
           <FormProvider {...form}>

@@ -156,3 +156,47 @@ export function readBalanceDecisionValues({
   const values = { balances };
   return values;
 }
+
+function isSameAmount({
+  amountText,
+  savedAmount,
+}: Readonly<{ amountText: string; savedAmount: string | null }>): boolean {
+  const plainAmount = readPlainAmount(amountText);
+  const isSame =
+    plainAmount === ''
+      ? savedAmount === null
+      : savedAmount !== null && Number(plainAmount) === Number(savedAmount);
+  return isSame;
+}
+
+export function hasBalanceChanges({
+  accounts,
+  values,
+  decisions,
+}: Readonly<{
+  accounts: readonly BalanceAccount[];
+  values: Readonly<BalanceDecisionsInput['balances']>;
+  decisions: readonly ImportBalanceDecision[];
+}>): boolean {
+  const accountKeys = new Set(accounts.map(({ balance }) => balance.account_key));
+  const hasStaleDecision = decisions.some(({ account_key }) => !accountKeys.has(account_key));
+  const decisionsByKey = new Map(decisions.map((decision) => [decision.account_key, decision]));
+  const hasChangedAccount = accounts.some((account) => {
+    const fields = values[account.balance.account_key];
+    const decision = decisionsByKey.get(account.balance.account_key);
+    const realBalanceText = fields?.real_balance ?? '';
+    const isRealBalanceSame = isSameAmount({
+      amountText: realBalanceText,
+      savedAmount: decision?.real_balance ?? null,
+    });
+    const isBaseAmountSame =
+      !isBaseAmountNeeded({ realBalanceText, account }) ||
+      isSameAmount({
+        amountText: fields?.base_currency_amount ?? '',
+        savedAmount: decision?.base_currency_amount ?? null,
+      });
+    return !isRealBalanceSame || !isBaseAmountSame;
+  });
+  const isChanged = hasStaleDecision || hasChangedAccount;
+  return isChanged;
+}

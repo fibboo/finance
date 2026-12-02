@@ -57,20 +57,29 @@ export function BalanceReconciliation({
   const realBalanceError = errors?.real_balance?.message;
   const baseAmountError = errors?.base_currency_amount?.message;
   const { name, currency } = account.balance;
+  const isExpanded = isOpen || errors !== undefined;
   return (
     <div className={styles['reconciliation']}>
       <button
         type="button"
         className={controls['secondaryButton']}
-        aria-expanded={isOpen}
+        aria-expanded={isExpanded}
         aria-controls={editorId}
         onClick={() => {
-          setIsOpen(!isOpen);
+          setIsOpen(!isExpanded);
         }}
       >
         Reconcile {name}
       </button>
-      <div id={editorId} className={styles['editor']} hidden={!isOpen}>
+      <div id={editorId} className={styles['editor']} hidden={!isExpanded}>
+        <p className={styles['adjustment']}>
+          After the imported rows{' '}
+          {formatMoney({
+            amount: Number(account.balance.balance_after_import),
+            currency,
+            minorUnits: account.minorUnits,
+          })}
+        </p>
         <label htmlFor={realBalanceId} className={styles['label']}>
           Real balance · {currency}
         </label>

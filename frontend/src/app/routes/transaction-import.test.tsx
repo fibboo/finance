@@ -2542,3 +2542,139 @@ test('keeps the typed balance and does not preview when saving it fails', async 
   expect(screen.getByRole('button', { name: 'Confirm import' })).toBeDisabled();
   expect(requests).toEqual([]);
 });
+
+test('treats a balance typed back to its saved value as unchanged', async () => {
+  // arrange
+  const user = userEvent.setup();
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () => HttpResponse.json(reconciledImport)),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(reconciliationDictionaries),
+    ),
+  );
+  render(<Component />, {
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
+  });
+  const field = await screen.findByRole('textbox', { name: 'Real balance · USD' });
+  await user.clear(field);
+  await user.type(field, '-490');
+  expect(screen.getByRole('button', { name: 'Confirm import' })).toBeDisabled();
+
+  // act
+  await user.clear(field);
+  await user.type(field, '-480');
+
+  // assert
+  expect(screen.queryByRole('button', { name: 'Save balances and preview' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Confirm import' })).toBeEnabled();
+});
+
+test('drops a saved balance of an account that left Preview', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const requests: unknown[] = [];
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () =>
+      HttpResponse.json({
+        ...previewedImport,
+        balance_decisions: [
+          {
+            account_key: 'existing:5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f',
+            real_balance: '10.00',
+            base_currency_amount: null,
+          },
+        ],
+      } satisfies components['schemas']['TransactionImport']),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(reconciliationDictionaries),
+    ),
+    http.put(`${importUrl}/${firstImport.id}/decisions`, async ({ request }) => {
+      requests.push(await request.json());
+      return HttpResponse.json({ ...previewedImport, preview: null });
+    }),
+    http.post(`${importUrl}/${firstImport.id}/preview`, () => {
+      requests.push('preview');
+      return HttpResponse.json({ ...previewedImport, status: 'PREVIEWING', preview: null });
+    }),
+  );
+  render(<Component />, {
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
+  });
+
+  // act
+  await user.click(await screen.findByRole('button', { name: 'Save balances and preview' }));
+
+  // assert
+  await waitFor(() => {
+    expect(requests).toEqual([{ entities: [], duplicates: [], balances: [] }, 'preview']);
+  });
+});
+
+test('opens a collapsed reconciliation that has an error', async () => {
+  // arrange
+  const user = userEvent.setup();
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () =>
+      HttpResponse.json({
+        ...previewedImport,
+        preview: {
+          ...readyPreview,
+          balances: readyPreview.balances.map((balance) => ({
+            ...balance,
+            needs_base_currency_amount: true,
+          })),
+        },
+      } satisfies components['schemas']['TransactionImport']),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(reconciliationDictionaries),
+    ),
+  );
+  render(<Component />, {
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
+  });
+  const disclosure = await screen.findByRole('button', { name: 'Reconcile Travel card' });
+  await user.click(disclosure);
+  await user.type(screen.getByRole('textbox', { name: 'Real balance · USD' }), '-480');
+  await user.click(disclosure);
+  expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+
+  // act
+  await user.click(screen.getByRole('button', { name: 'Save balances and preview' }));
+
+  // assert
+  expect(await screen.findByText('Enter the positive value of the adjustment.')).toBeVisible();
+  expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('offers to load the duplicates again when they fail to load', async () => {
+  // arrange
+  server.use(
+    http.get('http://localhost/api/user/me', () => HttpResponse.json(signedInUser)),
+    http.get(`${importUrl}/current`, () => new HttpResponse(null, { status: 404 })),
+    http.get(`${importUrl}/${firstImport.id}`, () =>
+      HttpResponse.json({ ...previewedImport, duplicate_row_count: 1 }),
+    ),
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(reconciliationDictionaries),
+    ),
+    http.get(`${importUrl}/${firstImport.id}/rows`, () =>
+      HttpResponse.json({ error_code: 'INTERNAL', message: 'Failed' }, { status: 500 }),
+    ),
+  );
+
+  // act
+  render(<Component />, {
+    initialEntries: [`/import?import=${firstImport.id}&step=preview`],
+  });
+
+  // assert
+  expect(await screen.findByText('The possible duplicates could not be loaded.')).toBeVisible();
+});

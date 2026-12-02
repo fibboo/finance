@@ -118,7 +118,7 @@ export function BalanceChanges({
                   </td>
                   <td className={`${styles['number'] ?? ''} ${styles['change'] ?? ''}`}>
                     {formatMoney({
-                      amount: Number(balance.balance_after_import) - Number(balance.balance_before),
+                      amount: Number(balance.balance_change),
                       currency: balance.currency,
                       minorUnits,
                       signDisplay: 'exceptZero',
@@ -127,7 +127,7 @@ export function BalanceChanges({
                   <td className={styles['number']}>
                     <strong>
                       {formatMoney({
-                        amount: Number(balance.balance_after_import),
+                        amount: Number(balance.balance_after),
                         currency: balance.currency,
                         minorUnits,
                       })}
@@ -144,7 +144,7 @@ export function BalanceChanges({
           </tbody>
         </table>
       </div>
-      {accounts.length > 0 && (
+      {(accounts.length > 0 || isChanged) && (
         <form className={styles['form']} noValidate onSubmit={onSave}>
           {accounts.map((account) => (
             <BalanceReconciliation
