@@ -6,6 +6,7 @@
 
 @media (--desktop) {
   .typeDetails {
+    --details-panel-flex: none;
     --details-panel-max-height: var(--size-type-panel-share);
   }
 }

@@ -77,7 +77,7 @@ export function useShownAccountType({
   const isShownTransactionPending =
     (shownTransactionId === undefined && isDefaultTransactionPending) ||
     (shownTransactionId !== undefined && shownTransaction === undefined);
-  const accountTypeId = transactionTypeId ?? lastTransactionTypeId;
+  const accountTypeId = shownTransaction === undefined ? lastTransactionTypeId : transactionTypeId;
   const firstTypeId = isShownTransactionPending ? undefined : typeIds?.[0];
   const defaultTypeId =
     accountTypeId !== undefined && typeIds?.includes(accountTypeId) === true

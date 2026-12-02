@@ -136,20 +136,32 @@ export function AccountTypeDetails({
   const name = classificationsQuery.data?.find(
     (classification) => classification.id === typeId,
   )?.name;
+  const isTypeMissing =
+    typeId !== undefined &&
+    summaryQuery.data !== undefined &&
+    classificationsQuery.data !== undefined &&
+    (typeBalance === undefined || name === undefined);
+  const isCurrenciesFailed = currencyMinorUnitsLoad.status === 'error';
   return (
     <DetailsPanel
       label="Account type details"
       isLoaded={typeBalance !== undefined && name !== undefined && renderBalance !== undefined}
-      isError={summaryQuery.isError || classificationsQuery.isError}
+      isError={
+        summaryQuery.isError || classificationsQuery.isError || isTypeMissing || isCurrenciesFailed
+      }
       isFetching={summaryQuery.isFetching || classificationsQuery.isFetching}
       isReplacing={false}
       isShownByDefault={isShownByDefault}
       isKeptOpenOnDesktop
-      errorMessage={LOAD_ERROR_MESSAGE}
+      errorMessage={isCurrenciesFailed ? CURRENCIES_LOAD_ERROR : LOAD_ERROR_MESSAGE}
       returnFocusId={readAccountTypeLinkId(typeId ?? '')}
       arrowKeyList={undefined}
       back={undefined}
       onRetry={() => {
+        if (currencyMinorUnitsLoad.status === 'error') {
+          currencyMinorUnitsLoad.retry();
+        }
+
         void summaryQuery.refetch();
         void classificationsQuery.refetch();
       }}

@@ -21,6 +21,7 @@ type AccountTypeBalance = components['schemas']['AccountTypeBalance'];
 const TYPE_SKELETON_COUNT = 3;
 const STRIP_PAGE_SHARE = 0.8;
 const WHEEL_LINE_PIXELS = 16;
+const SCROLL_EDGE_TOLERANCE = 1;
 const LOAD_ERROR_MESSAGE = 'Account types could not be loaded.';
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
@@ -84,8 +85,17 @@ function scrollByWheel(element: HTMLElement | null): (() => void) | undefined {
   function handleWheel(event: WheelEvent) {
     const isVertical = Math.abs(event.deltaY) > Math.abs(event.deltaX);
     const maxScrollLeft = strip.scrollWidth - strip.clientWidth;
-    const isAtEdge = event.deltaY < 0 ? strip.scrollLeft <= 0 : strip.scrollLeft >= maxScrollLeft;
-    if (event.shiftKey || event.ctrlKey || !isVertical || maxScrollLeft <= 0 || isAtEdge) {
+    const isAtEdge =
+      event.deltaY < 0
+        ? strip.scrollLeft <= SCROLL_EDGE_TOLERANCE
+        : strip.scrollLeft >= maxScrollLeft - SCROLL_EDGE_TOLERANCE;
+    if (
+      event.shiftKey ||
+      event.ctrlKey ||
+      !isVertical ||
+      maxScrollLeft <= SCROLL_EDGE_TOLERANCE ||
+      isAtEdge
+    ) {
       return;
     }
 

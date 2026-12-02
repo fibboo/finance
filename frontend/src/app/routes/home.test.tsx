@@ -250,6 +250,8 @@ test('shows the amounts once a failed accounting dictionary loads on retry', asy
   // the type strip, the month and the recent transactions
   expect(screen.getAllByText("Couldn't load the currencies").length).toBeGreaterThanOrEqual(3);
   expect(screen.queryByRole('region', { name: 'Accounts by type' })).not.toBeInTheDocument();
+  const typeDetails = screen.getByRole('dialog', { name: 'Account type details' });
+  expect(await within(typeDetails).findByText("Couldn't load the currencies")).toBeInTheDocument();
   isDictionaryFailed = false;
 
   // act
@@ -478,7 +480,10 @@ test('starts every type collapsed and follows the type of a chosen transaction',
       HttpResponse.json(cardExpense),
     ),
   );
-  render(<Component />, { initialEntries: [`/?account_type=${cashTypeId}`] });
+  const { router } = render(<Component />, {
+    initialEntries: [`/?account_type=${cashTypeId}&type_account=${wallet.id}`],
+  });
+  await user.click(await screen.findByRole('link', { name: 'Cash' }));
   const typeDetails = await screen.findByRole('dialog', { name: 'Account type details' });
   await user.click(await within(typeDetails).findByRole('button', { name: 'Show 1 account' }));
   const types = screen.getByRole('region', { name: 'Accounts by type' });
@@ -508,6 +513,8 @@ test('starts every type collapsed and follows the type of a chosen transaction',
   ).toBeInTheDocument();
   expect(within(types).getByRole('link', { name: /^Cards/ })).not.toHaveAttribute('aria-current');
   expect(within(types).getByRole('link', { name: /^Cash/ })).not.toHaveAttribute('aria-current');
+  // choosing the transaction drops the chosen type, so closing it leaves no type account behind
+  expect(router.state.location.search).toBe(`?transaction=${expense.id}`);
 });
 
 test('opens the account of an old Home link inside its type', async () => {

@@ -13,7 +13,9 @@
   inset: auto 0 0;
   z-index: 2;
   max-height: calc(100dvh - var(--space-6));
-  padding: var(--space-2) var(--space-4) var(--space-4);
+  --details-panel-inset-top: var(--space-2);
+
+  padding: var(--details-panel-inset-top) var(--space-4) var(--space-4);
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -33,7 +35,7 @@
 
 .content {
   position: relative;
-  flex: 1 1 auto;
+  flex: 1 var(--details-content-shrink, 1) auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -193,12 +195,14 @@
     animation: none;
     position: static;
     z-index: auto;
-    flex: none;
+    flex: var(--details-panel-flex, none);
     grid-row: var(--details-panel-row, auto);
     contain: var(--details-panel-contain, none);
     align-self: var(--details-panel-align, flex-start);
     width: var(--details-panel-width, var(--size-details));
     max-height: var(--details-panel-max-height, 100%);
+    --details-panel-inset-top: var(--details-panel-padding, var(--space-5));
+
     padding: var(--details-panel-padding, var(--space-5));
     border-radius: var(--radius-bar);
     box-shadow: none;

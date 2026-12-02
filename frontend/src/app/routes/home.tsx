@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 
+import { readBalanceRenderer } from '@/app/balance-renderer';
 import { TRANSACTION_FULL_MENU_MIN_WIDTH } from '@/app/details-column';
 import { HomeDetailsColumn } from '@/app/home-details-column';
 import { useBaseCurrency } from '@/app/use-base-currency';
@@ -10,12 +11,11 @@ import { Page } from '@/components/page/page';
 import { accountQueries } from '@/features/accounts/api/account-queries';
 import { AccountTypeList } from '@/features/accounts/components/account-type-list';
 import { dictionaryQueries } from '@/features/dictionaries/api/dictionary-queries';
-import { AccountBalanceSummary } from '@/features/summary/components/account-balance-summary';
 import { MonthSummary } from '@/features/summary/components/month-summary';
 import { readTopTransactionId } from '@/features/transactions/components/feed-transactions';
 import { RecentTransactions } from '@/features/transactions/components/recent-transactions';
 import { useTransactionFeed } from '@/features/transactions/hooks/use-transaction-feed';
-import { CURRENCIES_LOAD_ERROR, readMinorUnits } from '@/lib/format-money';
+import { CURRENCIES_LOAD_ERROR } from '@/lib/format-money';
 
 import styles from './home.module.css';
 
@@ -53,21 +53,11 @@ export function Component() {
                 baseCurrency={baseCurrency}
                 shownTypeId={shownAccountType.chosenTypeId ?? shownAccountType.defaultTypeId}
                 isTypeChosen={shownAccountType.chosenTypeId !== undefined}
-                renderBalance={
-                  currencyMinorUnitsLoad.status === 'success'
-                    ? (typeBalance) => (
-                        <AccountBalanceSummary
-                          balance={typeBalance}
-                          baseCurrency={baseCurrency}
-                          baseMinorUnits={readMinorUnits({
-                            currencyMinorUnits: currencyMinorUnitsLoad.currencyMinorUnits,
-                            currency: baseCurrency,
-                          })}
-                          isDetailed={false}
-                        />
-                      )
-                    : undefined
-                }
+                renderBalance={readBalanceRenderer({
+                  baseCurrency,
+                  currencyMinorUnitsLoad,
+                  isDetailed: false,
+                })}
               />
             )}
             <MonthSummary

@@ -37,6 +37,8 @@
 
   .details {
     --details-content-min-height: 0;
+    --details-panel-flex: 0 1 auto;
+    --details-content-shrink: 0;
 
     grid-column: 2;
     grid-row: 1 / -1;

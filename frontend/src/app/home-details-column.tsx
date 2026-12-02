@@ -1,22 +1,29 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Navigate, useSearchParams } from 'react-router';
+import { Navigate, useLocation, useSearchParams } from 'react-router';
 
 import { accountQueries } from '@/features/accounts/api/account-queries';
 import { classificationQueries } from '@/features/accounts/api/classification-queries';
 import {
   readSelectedAccountId,
+  SELECTED_ACCOUNT_PARAM,
   writeSelectedAccount,
 } from '@/features/accounts/api/selected-account';
 import {
+  readSelectedAccountTypeId,
   readTypeAccountLinkId,
+  SELECTED_ACCOUNT_TYPE_PARAM,
   writeSelectedAccountType,
   writeTypeAccount,
 } from '@/features/accounts/api/selected-account-type';
 import { AccountTypeDetails } from '@/features/accounts/components/account-type-details';
-import { AccountBalanceSummary } from '@/features/summary/components/account-balance-summary';
-import { type CurrencyMinorUnitsLoad, readMinorUnits } from '@/lib/format-money';
+import {
+  readSelectedTransactionId,
+  SELECTED_TRANSACTION_PARAM,
+} from '@/features/transactions/api/selected-transaction';
+import type { CurrencyMinorUnitsLoad } from '@/lib/format-money';
 
+import { readBalanceRenderer } from './balance-renderer';
 import { DetailsColumn } from './details-column';
 import styles from './home-details-column.module.css';
 import { SelectedAccountDetails } from './selected-account-details';
@@ -32,6 +39,18 @@ type HomeDetailsColumnProps = Readonly<{
   shownAccountType: ShownAccountType;
 }>;
 
+function readIsOpenedBeforeTransaction({
+  searchParams,
+  param,
+}: Readonly<{ searchParams: URLSearchParams; param: string }>): boolean {
+  const keys = [...searchParams.keys()];
+  const isOpenedBeforeTransaction =
+    readSelectedTransactionId(searchParams) !== undefined &&
+    keys.includes(param) &&
+    keys.indexOf(param) < keys.indexOf(SELECTED_TRANSACTION_PARAM);
+  return isOpenedBeforeTransaction;
+}
+
 type LinkedAccountRedirectProps = Readonly<{ accountId: string }>;
 
 function LinkedAccountRedirect({ accountId }: LinkedAccountRedirectProps) {
@@ -43,8 +62,12 @@ function LinkedAccountRedirect({ accountId }: LinkedAccountRedirectProps) {
 
   const unlinkedSearchParams = writeSelectedAccount({ searchParams, accountId: undefined });
   const typeId = account?.kind === 'ASSET' ? account.classification_id : null;
+  const isTransactionOpenedLast = readIsOpenedBeforeTransaction({
+    searchParams,
+    param: SELECTED_ACCOUNT_PARAM,
+  });
   const redirectedSearchParams =
-    typeId === null || typeId === undefined
+    typeId === null || typeId === undefined || isTransactionOpenedLast
       ? unlinkedSearchParams
       : writeTypeAccount({ searchParams: unlinkedSearchParams, accountTypeId: typeId, accountId });
   return <Navigate to={{ search: redirectedSearchParams.toString() }} replace />;
@@ -58,6 +81,7 @@ export function HomeDetailsColumn({
   shownAccountType,
 }: HomeDetailsColumnProps) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const locationState: unknown = useLocation().state;
   const [expandedTypeId, setExpandedTypeId] = useState<string | undefined>(undefined);
   const { data: summary } = useQuery(accountQueries.summary({}));
   const { data: classifications } = useQuery(classificationQueries.list('MONEY_ACCOUNT'));
@@ -66,6 +90,21 @@ export function HomeDetailsColumn({
   const linkedAccountId = readSelectedAccountId(searchParams);
   if (linkedAccountId !== undefined) {
     return <LinkedAccountRedirect accountId={linkedAccountId} />;
+  }
+
+  const isTypeReplacedByTransaction =
+    readSelectedAccountTypeId(searchParams) !== undefined &&
+    readIsOpenedBeforeTransaction({ searchParams, param: SELECTED_ACCOUNT_TYPE_PARAM });
+  if (isTypeReplacedByTransaction) {
+    return (
+      <Navigate
+        to={{
+          search: writeSelectedAccountType({ searchParams, accountTypeId: undefined }).toString(),
+        }}
+        replace
+        state={locationState}
+      />
+    );
   }
 
   const typeName = classifications?.find(
@@ -113,21 +152,11 @@ export function HomeDetailsColumn({
         currencyMinorUnitsLoad={currencyMinorUnitsLoad}
         isShownByDefault={chosenTypeId === undefined}
         isExpanded={shownTypeId !== undefined && expandedTypeId === shownTypeId}
-        renderBalance={
-          currencyMinorUnitsLoad.status === 'success'
-            ? (typeBalance) => (
-                <AccountBalanceSummary
-                  balance={typeBalance}
-                  baseCurrency={baseCurrency}
-                  baseMinorUnits={readMinorUnits({
-                    currencyMinorUnits: currencyMinorUnitsLoad.currencyMinorUnits,
-                    currency: baseCurrency,
-                  })}
-                  isDetailed
-                />
-              )
-            : undefined
-        }
+        renderBalance={readBalanceRenderer({
+          baseCurrency,
+          currencyMinorUnitsLoad,
+          isDetailed: true,
+        })}
         onExpandedChange={(isExpanded) => {
           setExpandedTypeId(isExpanded ? shownTypeId : undefined);
         }}
