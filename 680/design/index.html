@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0c0e">
+  <title>Finance · Account types prototype</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="live-styles.css">
+  <link rel="stylesheet" href="prototype.css">
+  <script src="snapshot.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header id="prototype-bar" class="prototype-bar" aria-label="Управление макетом">
+    <span class="prototype-label">FINANCE <span>макет</span></span>
+    <div class="variant-switch" role="group" aria-label="Экран макета">
+      <button data-scene="home">Главная</button>
+      <button data-scene="accounts">Счета</button>
+    </div>
+    <div class="prototype-options">
+      <button id="device-toggle" aria-pressed="false" title="Показать в размере телефона">Телефон</button>
+      <span class="source-note">demo-user · вымышленные данные</span>
+      <button id="theme-toggle" title="Сменить тему" aria-label="Сменить тему"></button>
+      <button id="help-toggle" title="Что проверить" aria-label="Что проверить">?</button>
+    </div>
+  </header>
+  <div id="stage"><div id="app"></div></div>
+  <div id="overlay-root"></div>
+  <div id="announcer" class="sr-only" role="status" aria-live="polite"></div>
+</body>
+</html>
