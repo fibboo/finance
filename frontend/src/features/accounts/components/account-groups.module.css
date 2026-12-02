@@ -39,7 +39,7 @@
 }
 
 .groupAccounts a {
-  scroll-margin-top: calc(var(--font-size-sm) * var(--line-height-title) + var(--space-2) * 3);
+  scroll-margin-top: calc(var(--size-group-heading) + var(--space-2));
 }
 
 @container (min-width: 40rem) {

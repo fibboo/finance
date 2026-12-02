@@ -2255,7 +2255,7 @@ test('keeps the total balance and shows the error in the filtered line while onl
 
   // assert
   expect(
-    await within(totals).findByText('Account totals could not be loaded.'),
+    await within(totals).findByText('Filtered total could not be loaded.'),
   ).toBeInTheDocument();
   expect(totals).toHaveTextContent('Total balance · USD$4,565.30');
   expect(totals).not.toHaveTextContent(/matched/);
@@ -2294,4 +2294,57 @@ test('marks the only type as chosen in the strip once it is tapped', async () =>
     );
   });
   expect(within(types).getByRole('link', { name: /^All/ })).not.toHaveAttribute('aria-current');
+});
+
+test('keeps the filtered total and shows the error in the total line while only the total summary fails', async () => {
+  // arrange
+  const user = userEvent.setup();
+  serveGroupedAccounts();
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', ({ request }) =>
+      new URL(request.url).searchParams.get('search_term') === 'card'
+        ? HttpResponse.json({
+            ...typeSummary,
+            filtered: { ...balanceSummary, account_count: 2, total_balance: '3152.80' },
+          })
+        : HttpResponse.json(null, { status: 500 }),
+    ),
+  );
+  render(<Component />);
+  const totals = await screen.findByRole('region', { name: 'Account totals' });
+  await within(totals).findByText('Account totals could not be loaded.');
+
+  // act
+  await user.type(screen.getByRole('searchbox', { name: 'Search accounts' }), 'card');
+
+  // assert
+  expect(await within(totals).findByText('2 accounts matched')).toBeInTheDocument();
+  expect(totals).toHaveTextContent('Total balance could not be loaded.');
+  expect(totals).not.toHaveTextContent('Total balance · USD');
+});
+
+test('retries both summaries from one error while both fail', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const searchTerms: (string | null)[] = [];
+  serveGroupedAccounts();
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', ({ request }) => {
+      searchTerms.push(new URL(request.url).searchParams.get('search_term'));
+      return HttpResponse.json(null, { status: 500 });
+    }),
+  );
+  render(<Component />, { initialEntries: ['/?search=card'] });
+  const totals = await screen.findByRole('region', { name: 'Account totals' });
+  await within(totals).findByText('Account totals could not be loaded.');
+  searchTerms.length = 0;
+
+  // act
+  await user.click(within(totals).getByRole('button', { name: 'Try again' }));
+
+  // assert
+  await waitFor(() => {
+    expect(searchTerms).toEqual(expect.arrayContaining([null, 'card']));
+  });
+  expect(within(totals).getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
 });

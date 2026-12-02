@@ -25,6 +25,8 @@ type AccountSummaryQuery = NonNullable<
 
 const CHEVRON_ICON_PATH = 'm6 9 6 6 6-6';
 const LOAD_ERROR_MESSAGE = 'Account totals could not be loaded.';
+const TOTAL_LOAD_ERROR_MESSAGE = 'Total balance could not be loaded.';
+const FILTERED_LOAD_ERROR_MESSAGE = 'Filtered total could not be loaded.';
 const FILTERED_ESTIMATE_NOTE = 'The filtered total also includes the estimated balance.';
 
 type AccountTotalsProps = Readonly<{
@@ -67,13 +69,16 @@ export function AccountTotals({
     );
   }
 
-  if (isTotalFailed) {
+  if (isTotalFailed && (filteredQuery === undefined || isFilteredFailed)) {
     return (
       <section className={styles['totals']} aria-label="Account totals">
         <LoadError
           message={LOAD_ERROR_MESSAGE}
           onRetry={() => {
             void totalQuery.refetch();
+            if (isFilteredFailed) {
+              void filteredSummaryQuery.refetch();
+            }
           }}
         />
       </section>
@@ -85,41 +90,51 @@ export function AccountTotals({
       className={styles['totals']}
       aria-label="Account totals"
       aria-busy={
-        total === undefined ||
+        (total === undefined && !isTotalFailed) ||
         (filteredQuery !== undefined && filtered === undefined && !isFilteredFailed)
       }
     >
-      <div className={styles['total']}>
-        <span className={styles['eyebrow']}>Total balance · {baseCurrency}</span>
-        {total === undefined || baseMinorUnits === undefined ? (
-          <Skeleton className={styles['totalSkeleton']} />
-        ) : (
-          <span className={styles['totalAmount']}>
-            <AccountBalanceSummary
-              balance={total}
-              baseCurrency={baseCurrency}
-              baseMinorUnits={baseMinorUnits}
-              isDetailed={false}
-            />
-          </span>
-        )}
-        {total !== undefined && readHasBalanceDetails(total) && (
-          <button
-            type="button"
-            className={styles['detailsToggle']}
-            aria-label="Applied exchange rates"
-            aria-expanded={isDetailsOpen}
-            aria-controls={isDetailsOpen ? detailsId : undefined}
-            onClick={() => {
-              setIsDetailsOpen(!isDetailsOpen);
-            }}
-          >
-            <svg className={styles['chevron']} aria-hidden="true" viewBox="0 0 24 24">
-              <path d={CHEVRON_ICON_PATH} />
-            </svg>
-          </button>
-        )}
-      </div>
+      {isTotalFailed && (
+        <LoadError
+          message={TOTAL_LOAD_ERROR_MESSAGE}
+          onRetry={() => {
+            void totalQuery.refetch();
+          }}
+        />
+      )}
+      {!isTotalFailed && (
+        <div className={styles['total']}>
+          <span className={styles['eyebrow']}>Total balance · {baseCurrency}</span>
+          {total === undefined || baseMinorUnits === undefined ? (
+            <Skeleton className={styles['totalSkeleton']} />
+          ) : (
+            <span className={styles['totalAmount']}>
+              <AccountBalanceSummary
+                balance={total}
+                baseCurrency={baseCurrency}
+                baseMinorUnits={baseMinorUnits}
+                isDetailed={false}
+              />
+            </span>
+          )}
+          {total !== undefined && readHasBalanceDetails(total) && (
+            <button
+              type="button"
+              className={styles['detailsToggle']}
+              aria-label="Applied exchange rates"
+              aria-expanded={isDetailsOpen}
+              aria-controls={isDetailsOpen ? detailsId : undefined}
+              onClick={() => {
+                setIsDetailsOpen(!isDetailsOpen);
+              }}
+            >
+              <svg className={styles['chevron']} aria-hidden="true" viewBox="0 0 24 24">
+                <path d={CHEVRON_ICON_PATH} />
+              </svg>
+            </button>
+          )}
+        </div>
+      )}
       {isDetailsOpen && total !== undefined && (
         <div id={detailsId} className={styles['details']}>
           <AccountBalanceDetails balance={total} baseCurrency={baseCurrency} />
@@ -127,7 +142,7 @@ export function AccountTotals({
       )}
       {isFilteredFailed && (
         <LoadError
-          message={LOAD_ERROR_MESSAGE}
+          message={FILTERED_LOAD_ERROR_MESSAGE}
           onRetry={() => {
             void filteredSummaryQuery.refetch();
           }}
