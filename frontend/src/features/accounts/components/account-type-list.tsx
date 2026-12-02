@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { LoadError } from '@/components/load-error/load-error';
@@ -13,6 +13,7 @@ import { revealHorizontally } from '@/lib/reveal-horizontally';
 import { accountQueries } from '../api/account-queries';
 import { classificationQueries } from '../api/classification-queries';
 import { readAccountTypeLinkId, writeSelectedAccountType } from '../api/selected-account-type';
+import { useDisplayedTypeIds } from '../hooks/use-displayed-type-ids';
 import { useStripEdges } from '../hooks/use-strip-edges';
 import { readAccountCountText } from './account-count';
 import { readAccountTypeShare } from './account-type-share';
@@ -33,21 +34,6 @@ type AccountTypeListProps = Readonly<{
   isTypeChosen: boolean;
   renderBalance: ((typeBalance: Readonly<AccountTypeBalance>) => ReactNode) | undefined;
 }>;
-
-function readDisplayedTypeIds({
-  displayedTypeIds,
-  serverTypeIds,
-}: Readonly<{
-  displayedTypeIds: readonly string[];
-  serverTypeIds: readonly string[];
-}>): readonly string[] {
-  const keptTypeIds = displayedTypeIds.filter((typeId) => serverTypeIds.includes(typeId));
-  const nextTypeIds = [
-    ...keptTypeIds,
-    ...serverTypeIds.filter((typeId) => !keptTypeIds.includes(typeId)),
-  ];
-  return nextTypeIds;
-}
 
 function readTypeClassName({
   isShown,
@@ -128,14 +114,10 @@ export function AccountTypeList({
     isFocusRequired: false,
   });
   const { observeFirst, observeLast, isFirstInView, isLastInView } = useStripEdges();
-  const [displayedTypeIds, setDisplayedTypeIds] = useState<readonly string[]>([]);
-  const serverTypeIds = summaryQuery.data?.types.map((type) => type.classification_id) ?? [];
-  const nextDisplayedTypeIds = readDisplayedTypeIds({ displayedTypeIds, serverTypeIds });
-  if (nextDisplayedTypeIds.join() !== displayedTypeIds.join()) {
-    setDisplayedTypeIds(nextDisplayedTypeIds);
-  }
-
-  const types = nextDisplayedTypeIds.flatMap((typeId) => {
+  const displayedTypeIds = useDisplayedTypeIds(
+    summaryQuery.data?.types.map((type) => type.classification_id) ?? [],
+  );
+  const types = displayedTypeIds.flatMap((typeId) => {
     const typeBalance = summaryQuery.data?.types.find((type) => type.classification_id === typeId);
     const name = classifications?.find((classification) => classification.id === typeId)?.name;
     return typeBalance === undefined || name === undefined ? [] : [{ ...typeBalance, name }];

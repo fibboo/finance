@@ -20,6 +20,7 @@ const wallet = {
   base_currency_rate: '1',
   status: 'ACTIVE',
   base_currency_balance: '412.50',
+  classification_id: defaultMoneyTypeId,
 } satisfies components['schemas']['Account'];
 
 const creditCard = {
@@ -41,8 +42,33 @@ const travelCard = {
   base_currency_balance: '0',
 } satisfies components['schemas']['Account'];
 
+const spendingTypeId = '20000000-0000-4000-8000-000000000001';
+
+const balanceSummary = {
+  account_count: 2,
+  total_balance: '94.10',
+  estimated_total_balance: null,
+  has_unvalued_balance: false,
+  estimate_rates: [],
+} satisfies components['schemas']['AccountBalanceSummary'];
+
 beforeEach(() => {
   server.use(
+    // the type of the main card next to the default one
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json([
+        { id: defaultMoneyTypeId, name: 'Standard', kind: 'MONEY_ACCOUNT', is_default: true },
+        { id: spendingTypeId, name: 'Spending', kind: 'MONEY_ACCOUNT', is_default: false },
+      ] satisfies components['schemas']['Classification'][]),
+    ),
+    // the totals and the balance of each type, listed before the account details it would match
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json({
+        total: balanceSummary,
+        filtered: balanceSummary,
+        types: [{ ...balanceSummary, classification_id: defaultMoneyTypeId }],
+      } satisfies components['schemas']['AccountSummary']),
+    ),
     http.get('http://localhost/api/user/me', () =>
       HttpResponse.json({
         id: '0b5c1f0e-1d7b-4a52-9f3a-2f1a6f0c8d11',
@@ -279,8 +305,9 @@ test('narrows the list to the accounts matching a term of at least 3 characters'
   expect(
     screen.getByRole('heading', { level: 1, name: 'Accounts, 2 accounts' }),
   ).toBeInTheDocument();
-  expect(searchTerms).toEqual([null, 'cre']);
-  expect(orders).toEqual(['recent_use', 'recent_use']);
+  // the active accounts, every page of them for the groups, then the search
+  expect(searchTerms).toEqual([null, null, 'cre']);
+  expect(orders).toEqual(['recent_use', 'recent_use', 'recent_use']);
 });
 
 test('reads the term from the URL and clears it into a focused field when nothing matches', async () => {
@@ -392,7 +419,7 @@ test('requests every checked account type of more than two and repeats it in the
     savingsTypeId,
     defaultMoneyTypeId,
   ]);
-  expect(await screen.findByText('Travel card')).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: 'Travel card' })).toBeInTheDocument();
   expect(requestedQueries.some((query) => query.getAll('classification_ids').length === 3)).toBe(
     false,
   );
@@ -414,7 +441,7 @@ const mainCard = {
   currency: 'EUR',
   color: '#5B6CD9',
   description: 'Salary card, Intesa',
-  classification_id: '20000000-0000-4000-8000-000000000001',
+  classification_id: spendingTypeId,
   base_currency_rate: '0.9161',
   base_currency_balance: '3471.20',
 } satisfies components['schemas']['Account'];
@@ -592,6 +619,8 @@ test('keeps the focus on the rows while the arrow keys move through them and sho
   await user.tab();
   await user.tab();
   await user.tab();
+  await user.tab();
+  expect(screen.getByRole('button', { name: /^Standard/ })).toHaveFocus();
   await user.tab();
   expect(screen.getByRole('link', { name: 'Wallet' })).toHaveFocus();
 
@@ -1845,4 +1874,397 @@ test('keeps a deleted account opened by its link with Deleted off open after Res
   await waitFor(() => {
     expect(within(details).getByRole('link', { name: 'Transactions' })).toHaveFocus();
   });
+});
+
+const savingsTypeId = '20000000-0000-4000-8000-000000000009';
+
+const savingsAccount = {
+  ...wallet,
+  name: 'Savings account',
+  id: '9d1f0e6a-3c2b-4b9e-8c1a-7f0c2f4e1a07',
+  balance: '1000.00',
+  base_currency_balance: '1000.00',
+  classification_id: savingsTypeId,
+} satisfies components['schemas']['Account'];
+
+const groupedMainCard = {
+  ...mainCard,
+  currency: 'USD',
+  balance: '3471.20',
+  base_currency_rate: '1',
+  description: null,
+} satisfies components['schemas']['Account'];
+
+const typeSummary = {
+  total: { ...balanceSummary, account_count: 4, total_balance: '4565.30' },
+  filtered: { ...balanceSummary, account_count: 4, total_balance: '4565.30' },
+  types: [
+    {
+      ...balanceSummary,
+      account_count: 1,
+      total_balance: '3471.20',
+      classification_id: spendingTypeId,
+    },
+    { ...balanceSummary, classification_id: defaultMoneyTypeId },
+    {
+      ...balanceSummary,
+      account_count: 1,
+      total_balance: '1000.00',
+      classification_id: savingsTypeId,
+    },
+  ],
+} satisfies components['schemas']['AccountSummary'];
+
+const groupedAccounts = [wallet, groupedMainCard, creditCard, savingsAccount];
+
+const typeClassifications = [
+  { id: defaultMoneyTypeId, name: 'Standard', kind: 'MONEY_ACCOUNT', is_default: true },
+  { id: spendingTypeId, name: 'Spending', kind: 'MONEY_ACCOUNT', is_default: false },
+  { id: savingsTypeId, name: 'Savings', kind: 'MONEY_ACCOUNT', is_default: false },
+] satisfies components['schemas']['Classification'][];
+
+const collapsedTypesKey = 'collapsed-account-types:0b5c1f0e-1d7b-4a52-9f3a-2f1a6f0c8d11';
+
+test('groups the active accounts by type in the order of the summary with their counts and balances under the total', async () => {
+  // arrange
+  server.use(
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json(typeClassifications),
+    ),
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json(typeSummary),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: groupedAccounts,
+        total: 4,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+  );
+
+  // act
+  render(<Component />);
+
+  // assert
+  const balances = await screen.findByRole('region', { name: 'Account balances' });
+  await within(balances).findByRole('button', { name: /^Spending/ });
+  expect(
+    within(balances)
+      .getAllByRole('button', { expanded: true })
+      .map((toggle) => toggle.textContent),
+  ).toEqual([
+    'Spending1 account$3,471.20',
+    'Standard2 accounts$94.10',
+    'Savings1 account$1,000.00',
+  ]);
+  expect(
+    within(screen.getByRole('region', { name: 'Standard' }))
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+  ).toEqual(['Wallet', 'Credit card']);
+  expect(screen.getByRole('region', { name: 'Standard' })).not.toHaveTextContent('Standard ·');
+  expect(await screen.findByRole('region', { name: 'Account totals' })).toHaveTextContent(
+    'Total balance · USD$4,565.30',
+  );
+});
+
+test('shows a partial total with its notice instead of a complete one', async () => {
+  // arrange
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json({
+        ...typeSummary,
+        total: { ...typeSummary.total, has_unvalued_balance: true },
+      }),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: [wallet, creditCard],
+        total: 2,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+  );
+
+  // act
+  render(<Component />);
+
+  // assert
+  const totals = await screen.findByRole('region', { name: 'Account totals' });
+  expect(await within(totals).findByText('Partial')).toBeInTheDocument();
+  expect(totals).toHaveTextContent(
+    'Estimate unavailable: some balances have no rate yet and are left out of this total.',
+  );
+});
+
+test('shows the matched accounts as one list with their types and total and restores the collapsed groups when the search is cleared', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const summaryTerms: (string | null)[] = [];
+  server.use(
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json(typeClassifications),
+    ),
+    http.get('http://localhost/api/accounting/accounts/summary', ({ request }) => {
+      const searchTerm = new URL(request.url).searchParams.get('search_term');
+      summaryTerms.push(searchTerm);
+      return HttpResponse.json(
+        searchTerm === 'card'
+          ? {
+              ...typeSummary,
+              filtered: {
+                ...balanceSummary,
+                account_count: 2,
+                total_balance: '3152.80',
+                estimated_total_balance: '3152.80',
+              },
+            }
+          : typeSummary,
+      );
+    }),
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const items =
+        new URL(request.url).searchParams.get('search_term') === 'card'
+          ? [groupedMainCard, creditCard]
+          : groupedAccounts;
+      return HttpResponse.json({
+        items,
+        total: items.length,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']);
+    }),
+  );
+  render(<Component />);
+  await user.click(await screen.findByRole('button', { name: /^Spending/ }));
+
+  // act
+  await user.type(screen.getByRole('searchbox', { name: 'Search accounts' }), 'card');
+
+  // assert
+  const totals = screen.getByRole('region', { name: 'Account totals' });
+  expect(await within(totals).findByText('2 accounts matched')).toBeInTheDocument();
+  expect(totals).toHaveTextContent('≈ $3,152.80');
+  expect(totals).toHaveTextContent('The filtered total also includes the estimated balance.');
+  expect(screen.queryByRole('button', { name: /^Standard/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Account balances' })).toHaveTextContent(
+    'Spending · USD',
+  );
+  expect(summaryTerms).toContain('card');
+
+  // the groups come back with Spending still collapsed
+  await user.clear(screen.getByRole('searchbox', { name: 'Search accounts' }));
+  expect(await screen.findByRole('button', { name: /^Spending/ })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  expect(screen.queryByRole('link', { name: 'Main card' })).not.toBeInTheDocument();
+  expect(within(totals).queryByText(/matched/)).not.toBeInTheDocument();
+});
+
+test('keeps the collapsed groups of the user across visits and drops the types that no longer exist', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const removedTypeId = '20000000-0000-4000-8000-00000000000f';
+  localStorage.setItem(collapsedTypesKey, JSON.stringify([removedTypeId, savingsTypeId]));
+  server.use(
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json(typeClassifications),
+    ),
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json(typeSummary),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: groupedAccounts,
+        total: 4,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+  );
+  const { unmount } = render(<Component />);
+  expect(await screen.findByRole('button', { name: /^Savings/ })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+
+  // act
+  await user.click(screen.getByRole('button', { name: /^Spending/ }));
+  unmount();
+  render(<Component />);
+
+  // assert
+  expect(await screen.findByRole('button', { name: /^Spending/ })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  expect(screen.getByRole('button', { name: /^Savings/ })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  expect(screen.getByRole('button', { name: /^Standard/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  expect(screen.queryByRole('link', { name: 'Savings account' })).not.toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem(collapsedTypesKey) ?? '[]')).toEqual([
+    savingsTypeId,
+    spendingTypeId,
+  ]);
+});
+
+test('moves the selection and the focus to the next open group when the group of the chosen account collapses', async () => {
+  // arrange
+  const user = userEvent.setup();
+  server.use(
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json(typeClassifications),
+    ),
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json(typeSummary),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: groupedAccounts,
+        total: 4,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+    http.get(`http://localhost/api/accounting/accounts/${savingsAccount.id}`, () =>
+      HttpResponse.json(savingsAccount),
+    ),
+  );
+  const { router } = render(<Component />, { initialEntries: [`/?account=${creditCard.id}`] });
+  expect(await screen.findByRole('link', { name: 'Credit card' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+
+  // act
+  await user.click(screen.getByRole('button', { name: /^Standard/ }));
+
+  // assert
+  await waitFor(() => {
+    expect(new URLSearchParams(router.state.location.search).get('account')).toBe(
+      savingsAccount.id,
+    );
+  });
+  expect(screen.getByRole('link', { name: 'Savings account' })).toHaveFocus();
+  expect(screen.queryByRole('link', { name: 'Credit card' })).not.toBeInTheDocument();
+});
+
+test('clears the selection and keeps the focus on the toggle when the last open group collapses', async () => {
+  // arrange
+  const user = userEvent.setup();
+  localStorage.setItem(collapsedTypesKey, JSON.stringify([spendingTypeId, savingsTypeId]));
+  server.use(
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json(typeClassifications),
+    ),
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json(typeSummary),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: groupedAccounts,
+        total: 4,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+  );
+  const { router } = render(<Component />, { initialEntries: [`/?account=${wallet.id}`] });
+  await screen.findByRole('link', { name: 'Wallet' });
+
+  // act
+  await user.click(screen.getByRole('button', { name: /^Standard/ }));
+
+  // assert
+  await waitFor(() => {
+    expect(new URLSearchParams(router.state.location.search).has('account')).toBe(false);
+  });
+  expect(screen.getByRole('button', { name: /^Standard/ })).toHaveFocus();
+  expect(
+    screen.getByText('All groups are collapsed. Balances remain visible.'),
+  ).toBeInTheDocument();
+});
+
+test('opens the collapsed group of an account opened by its link', async () => {
+  // arrange
+  localStorage.setItem(collapsedTypesKey, JSON.stringify([defaultMoneyTypeId]));
+  server.use(
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json(typeClassifications),
+    ),
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json(typeSummary),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: groupedAccounts,
+        total: 4,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+  );
+
+  // act
+  render(<Component />, { initialEntries: [`/?account=${creditCard.id}`] });
+
+  // assert
+  expect(await screen.findByRole('link', { name: 'Credit card' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  expect(screen.getByRole('button', { name: /^Standard/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+});
+
+test('lists every account of a type with more than 100 accounts', async () => {
+  // arrange
+  const manyAccounts = Array.from({ length: 150 }, (_, index) => ({
+    ...wallet,
+    name: `Account ${String(index + 1)}`,
+    id: `7f0c2f4e-8c1a-4b9e-9d1f-${String(index).padStart(12, '0')}`,
+  })) satisfies components['schemas']['Account'][];
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json({
+        ...typeSummary,
+        types: [{ ...balanceSummary, account_count: 150, classification_id: defaultMoneyTypeId }],
+      }),
+    ),
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const page = Number(new URL(request.url).searchParams.get('page') ?? '1');
+      return HttpResponse.json({
+        items: manyAccounts.slice((page - 1) * 100, page * 100),
+        total: 150,
+        page,
+        size: 100,
+        pages: 2,
+      } satisfies components['schemas']['Page_Account_']);
+    }),
+  );
+
+  // act
+  render(<Component />);
+
+  // assert
+  expect(await screen.findByRole('link', { name: 'Account 150' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Standard/ })).toHaveTextContent('150 accounts');
 });

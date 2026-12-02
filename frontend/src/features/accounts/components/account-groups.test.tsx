@@ -78,18 +78,21 @@ test('shows account descriptions and types in one list in the order given', () =
   render(
     // in each group neither by balance nor by name, in either direction
     <AccountGroups
-      accounts={[
-        {
-          ...wallet,
-          description: 'Everyday cash',
-          classification_id: '10000000-0000-4000-8000-000000000001',
-        },
-        intesaCredit,
-        mainCard,
-        visaCredit,
-        savings,
-        amexCredit,
-      ]}
+      layout={{
+        kind: 'flat',
+        accounts: [
+          {
+            ...wallet,
+            description: 'Everyday cash',
+            classification_id: '10000000-0000-4000-8000-000000000001',
+          },
+          intesaCredit,
+          mainCard,
+          visaCredit,
+          savings,
+          amexCredit,
+        ],
+      }}
       classifications={[
         {
           name: 'Cash',
@@ -130,17 +133,20 @@ test('shows the estimated balance and rate of an account with unvalued amounts',
   // act
   render(
     <AccountGroups
-      accounts={[
-        wallet,
-        mainCard,
-        {
-          ...intesaCredit,
-          base_currency_rate: '0',
-          base_currency_balance: '0.00',
-          estimated_base_balance: '-1500.00',
-        },
-        visaCredit,
-      ]}
+      layout={{
+        kind: 'flat',
+        accounts: [
+          wallet,
+          mainCard,
+          {
+            ...intesaCredit,
+            base_currency_rate: '0',
+            base_currency_balance: '0.00',
+            estimated_base_balance: '-1500.00',
+          },
+          visaCredit,
+        ],
+      }}
       classifications={undefined}
       topAccountId={undefined}
       baseCurrency="USD"
@@ -160,7 +166,10 @@ test('leaves out the type label when there is one type', () => {
   // act
   render(
     <AccountGroups
-      accounts={[{ ...wallet, classification_id: '10000000-0000-4000-8000-000000000001' }]}
+      layout={{
+        kind: 'flat',
+        accounts: [{ ...wallet, classification_id: '10000000-0000-4000-8000-000000000001' }],
+      }}
       classifications={[
         {
           id: '10000000-0000-4000-8000-000000000001',
@@ -186,7 +195,7 @@ test('shows the list skeleton while the accounts are pending', () => {
   // act
   render(
     <AccountGroups
-      accounts={undefined}
+      layout={{ kind: 'flat', accounts: undefined }}
       classifications={undefined}
       topAccountId={undefined}
       baseCurrency="USD"
@@ -206,7 +215,7 @@ test('moves the selection through the rows with the arrow keys', async () => {
   const user = userEvent.setup();
   render(
     <AccountGroups
-      accounts={[wallet, savings, intesaCredit]}
+      layout={{ kind: 'flat', accounts: [wallet, savings, intesaCredit] }}
       classifications={undefined}
       topAccountId={undefined}
       baseCurrency="USD"
@@ -234,7 +243,7 @@ test('moves the selection from the selected row with the arrow keys while the fo
   const user = userEvent.setup();
   render(
     <AccountGroups
-      accounts={[wallet, savings, intesaCredit]}
+      layout={{ kind: 'flat', accounts: [wallet, savings, intesaCredit] }}
       classifications={undefined}
       topAccountId={undefined}
       baseCurrency="USD"
@@ -266,7 +275,7 @@ test.each([
     const user = userEvent.setup();
     render(
       <AccountGroups
-        accounts={[wallet, savings, intesaCredit]}
+        layout={{ kind: 'flat', accounts: [wallet, savings, intesaCredit] }}
         classifications={undefined}
         topAccountId={topAccountId}
         baseCurrency="USD"
@@ -293,7 +302,7 @@ test.each(['Shift', 'Control', 'Alt', 'Meta'])(
     const user = userEvent.setup();
     render(
       <AccountGroups
-        accounts={[wallet, savings]}
+        layout={{ kind: 'flat', accounts: [wallet, savings] }}
         classifications={undefined}
         topAccountId={undefined}
         baseCurrency="USD"
@@ -317,7 +326,7 @@ test('strikes the name of a deleted account and names it deleted', () => {
   // act
   render(
     <AccountGroups
-      accounts={[{ ...wallet, status: 'DELETED' }, savings]}
+      layout={{ kind: 'flat', accounts: [{ ...wallet, status: 'DELETED' }, savings] }}
       classifications={undefined}
       topAccountId={wallet.id}
       baseCurrency="USD"

@@ -1,0 +1,75 @@
+@import '@/styles/media.css';
+
+.totals {
+  flex: none;
+  margin-bottom: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-6);
+  background: var(--color-panel);
+}
+
+.total {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.eyebrow {
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+}
+
+.filtered {
+  flex: none;
+  padding-left: var(--space-6);
+  border-left: var(--size-border) solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.filteredAmount {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+
+.note {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-note);
+  color: var(--color-muted);
+}
+
+.totalSkeleton {
+  width: var(--size-skeleton-label-lg);
+  height: var(--size-skeleton-balance);
+}
+
+.countSkeleton {
+  width: var(--size-skeleton-label);
+  height: var(--size-skeleton-text);
+}
+
+.filteredSkeleton {
+  width: var(--size-skeleton-amount);
+  height: var(--size-skeleton-text-lg);
+}
+
+@media (--desktop) {
+  .totals {
+    margin-bottom: 0;
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .filteredAmount {
+    font-size: var(--font-size-heading);
+  }
+}
