@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Type cards with top accounts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#0b0c0e;font-family:Inter,system-ui,sans-serif}
+a{color:#4cc38a}a:hover{color:#7dd8ac}
+</style>
+</helmet>
+<div style="width: 1120px; height: 200px; box-sizing: border-box; padding: 12px; background: #0b0c0e; color: #ecedee; font-family: Inter, system-ui, sans-serif">
+<section aria-label="Accounts by type" style="box-sizing: border-box; padding: 16px; border-radius: 20px; background: #17191c; display: flex; flex-direction: column; gap: 12px">
+<div style="padding: 0 4px; display: flex; align-items: center; justify-content: space-between">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Accounts by type</h2>
+<small style="font-size: 13px; color: #9a9ea6">Balances in USD</small>
+</div>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; gap: 8px">
+<sc-for list="{{types}}" as="type" hint-placeholder-count="5">
+<li style="flex: 1 1 0; min-width: 0; display: flex">
+<a href="#" style="{{type.style}}">
+<span style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+<span style="font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{type.name}}</span>
+<span style="font-size: 19px; font-weight: 600; letter-spacing: -0.025em; white-space: nowrap">{{type.amount}}</span>
+</span>
+<span style="display: flex; flex-direction: column; gap: 2px; margin-top: 4px">
+<sc-for list="{{type.accounts}}" as="account" hint-placeholder-count="2">
+<span style="display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #9a9ea6">
+<span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{account.name}}</span>
+<span style="white-space: nowrap">{{account.balance}}</span>
+</span>
+</sc-for>
+<span style="font-size: 12px; color: #9a9ea6">{{type.more}}</span>
+</span>
+</a>
+</li>
+</sc-for>
+</ul>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1120,"height":200}}'>
+class Component extends DCLogic {
+renderVals() {
+const base = 'flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 10px 12px; border-radius: 14px; display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; ';
+const types = [
+{ name: 'Spending', amount: '$4,812', accounts: [{ name: 'Visa Gold', balance: '$2,140' }, { name: 'Cash', balance: '₽118,000' }], more: '+4 more' },
+{ name: 'Business', amount: '$12,930', accounts: [{ name: 'Main account', balance: '$9,800' }, { name: 'Payroll', balance: '$3,130' }], more: '+1 more' },
+{ name: 'Reserve', amount: '$28,451', accounts: [{ name: 'Deposit', balance: '$20,000' }, { name: 'EUR savings', balance: '€7,700' }], more: '+2 more' },
+{ name: 'Loans', amount: '−$3,200', accounts: [{ name: 'Car loan', balance: '−$2,700' }, { name: 'Credit card', balance: '−$500' }], more: '' },
+{ name: 'Fin. experiments', amount: '$1,145', accounts: [{ name: 'Broker', balance: '$900' }, { name: 'Crypto', balance: '$245' }], more: '+3 more' }
+];
+return {
+types: types.map((type, index) => ({
+...type,
+style: base + (index === 0 ? 'border: 1px solid #4cc38a; background: #16241d' : 'border: 1px solid transparent; background: #0b0c0e')
+}))
+};
+}
+}
+</script>
+</body>
+</html>
