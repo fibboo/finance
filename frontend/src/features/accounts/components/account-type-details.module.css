@@ -1,0 +1,131 @@
+@import '@/styles/media.css';
+
+.typeDetails {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.identity {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.eyebrow {
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+}
+
+.name {
+  margin: var(--space-0-5) 0 0;
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.count {
+  flex: none;
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.disclosure,
+.closedDisclosure {
+  margin-top: var(--space-1);
+  border-top: var(--size-border) solid var(--color-border);
+}
+
+.toggle {
+  width: 100%;
+  min-height: var(--size-touch);
+  padding: var(--space-2) var(--space-0-5);
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font: inherit;
+  font-size: var(--font-size-md);
+  color: var(--color-muted);
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+
+.toggle:hover {
+  color: var(--color-ink);
+}
+
+.toggle:focus-visible {
+  outline: var(--size-focus) solid var(--color-ink);
+  outline-offset: calc(var(--size-focus) * -1);
+}
+
+.chevron {
+  flex: none;
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--duration-disclosure) ease;
+}
+
+.closedDisclosure .chevron {
+  transform: rotate(-90deg);
+}
+
+.body {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--duration-disclosure) ease,
+    opacity var(--duration-disclosure) ease;
+}
+
+.closedDisclosure .body {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.accounts {
+  max-height: 50dvh;
+  margin: 0;
+  padding: 0 var(--space-0-5);
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+@media (--desktop) {
+  .typeDetails {
+    gap: var(--space-1-5);
+  }
+
+  .name {
+    font-size: var(--font-size-xl);
+  }
+
+  .accounts {
+    max-height: var(--size-type-accounts);
+  }
+}

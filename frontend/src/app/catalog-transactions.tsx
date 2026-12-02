@@ -162,7 +162,7 @@ export function CatalogTransactions({
             isDefaultTransactionPending={feed.query.isPending}
             omittedAccountIds={entryAccountIds}
             omittedLocationIds={entryLocationIds}
-            shownAccount={undefined}
+            leadingDetails={undefined}
           />
         </div>
       )}

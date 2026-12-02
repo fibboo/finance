@@ -366,7 +366,7 @@ export function Component() {
               isDefaultTransactionPending={feed.query.isPending}
               omittedAccountIds={undefined}
               omittedLocationIds={undefined}
-              shownAccount={undefined}
+              leadingDetails={undefined}
             />
           </div>
         )}

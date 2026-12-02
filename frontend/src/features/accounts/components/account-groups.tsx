@@ -1,29 +1,21 @@
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 
-import { EstimatedAmount } from '@/components/estimated-amount/estimated-amount';
 import { LoadError } from '@/components/load-error/load-error';
-import { Skeleton } from '@/components/skeleton/skeleton';
 import { listSkeletonKeys } from '@/components/skeleton/skeleton-keys';
 import { useArrowKeySelection } from '@/hooks/use-arrow-key-selection';
 import type { components } from '@/lib/api-schema';
 import { readClassificationLabel } from '@/lib/classification-label';
-import {
-  CURRENCIES_LOAD_ERROR,
-  type CurrencyMinorUnitsLoad,
-  formatMoney,
-  readMinorUnits,
-} from '@/lib/format-money';
+import { CURRENCIES_LOAD_ERROR, type CurrencyMinorUnitsLoad } from '@/lib/format-money';
 
 import {
   readAccountLinkId,
   readSelectedAccountId,
   writeSelectedAccount,
 } from '../api/selected-account';
-import { readEstimatedBaseBalance } from './account-estimate';
 import type { Classification } from '../api/classification-queries';
-import { AccountMark } from './account-mark';
 import styles from './account-groups.module.css';
-import { readAccountRateText } from './account-rate';
+import { AccountRow } from './account-row';
+import { AccountRowSkeleton } from './account-row-skeleton';
 
 type Account = components['schemas']['Account'];
 
@@ -38,23 +30,6 @@ type AccountGroupsProps = Readonly<{
   listSearchParams: URLSearchParams;
   isParamIgnored: boolean;
 }>;
-
-function readAccountClassName({
-  account,
-  isSelected,
-  isShownByDefault,
-}: Readonly<{ account: Account; isSelected: boolean; isShownByDefault: boolean }>): string {
-  const accountClassName = [
-    styles['account'],
-    Number(account.balance) < 0 ? styles['debtAccount'] : undefined,
-    account.status === 'DELETED' ? styles['deleted'] : undefined,
-    isSelected ? styles['selected'] : undefined,
-    isShownByDefault ? styles['shownByDefault'] : undefined,
-  ]
-    .filter((className) => className !== undefined)
-    .join(' ');
-  return accountClassName;
-}
 
 export function AccountGroups({
   accounts,
@@ -93,13 +68,7 @@ export function AccountGroups({
       {isLoading && currencyMinorUnitsLoad.status !== 'error' && (
         <ul className={styles['accounts']}>
           {listSkeletonKeys(ACCOUNT_SKELETON_COUNT).map((key) => (
-            <li key={key} className={styles['account']}>
-              <Skeleton className={styles['markSkeleton']} />
-              <span className={styles['identity']}>
-                <Skeleton className={styles['nameSkeleton']} />
-              </span>
-              <Skeleton className={styles['balanceSkeleton']} />
-            </li>
+            <AccountRowSkeleton key={key} />
           ))}
         </ul>
       )}
@@ -107,101 +76,28 @@ export function AccountGroups({
         <ul className={styles['accounts']}>
           {accounts.map((account) => {
             if (account.currency === null) return null;
-            const hasDescription = account.description != null && account.description !== '';
-            const isDeleted = account.status === 'DELETED';
-            const classificationLabel = readClassificationLabel({
-              classifications,
-              classificationId: account.classification_id,
-            });
-            const rateText = readAccountRateText({ account, baseCurrency });
-            const estimatedBaseBalance = readEstimatedBaseBalance(account);
             const isShownByDefault = selectedAccountId === undefined && account.id === topAccountId;
             return (
-              <li
+              <AccountRow
                 key={account.id}
-                className={readAccountClassName({
-                  account,
-                  isSelected: account.id === selectedAccountId,
-                  isShownByDefault,
+                account={{ ...account, currency: account.currency }}
+                baseCurrency={baseCurrency}
+                currencyMinorUnits={currencyMinorUnits}
+                typeLabel={readClassificationLabel({
+                  classifications,
+                  classificationId: account.classification_id,
                 })}
-              >
-                <AccountMark account={account} />
-                <span className={styles['identity']}>
-                  <Link
-                    {...arrowKeySelection}
-                    data-shown-by-default={isShownByDefault ? '' : undefined}
-                    id={readAccountLinkId(account.id)}
-                    to={{
-                      search: writeSelectedAccount({
-                        searchParams: listSearchParams,
-                        accountId: account.id,
-                      }).toString(),
-                    }}
-                    preventScrollReset
-                    aria-current={account.id === selectedAccountId ? 'true' : undefined}
-                    aria-label={
-                      hasDescription
-                        ? isDeleted
-                          ? `${account.name} (deleted)`
-                          : account.name
-                        : undefined
-                    }
-                    className={styles['name']}
-                  >
-                    {isDeleted ? (
-                      <s className={styles['nameLabel']}>{account.name}</s>
-                    ) : (
-                      <span className={styles['nameLabel']}>{account.name}</span>
-                    )}
-                    {hasDescription && (
-                      <span className={styles['description']}> {account.description}</span>
-                    )}
-                    {isDeleted && (
-                      <>
-                        {' '}
-                        <span className="visually-hidden">(deleted)</span>
-                      </>
-                    )}
-                  </Link>
-                  <span className={styles['currency']}>
-                    {classificationLabel !== undefined && (
-                      <span className={styles['typeLabel']}>{classificationLabel}</span>
-                    )}
-                    <span className={styles['currencySuffix']}>
-                      {classificationLabel !== undefined && ' · '}
-                      {account.currency}
-                      {rateText !== undefined && ` · ${rateText}`}
-                    </span>
-                  </span>
-                </span>
-                <span className={styles['balance']}>
-                  {estimatedBaseBalance === null ? (
-                    formatMoney({
-                      amount: Number(account.base_currency_balance),
-                      currency: baseCurrency,
-                      minorUnits: readMinorUnits({ currencyMinorUnits, currency: baseCurrency }),
-                    })
-                  ) : (
-                    <EstimatedAmount
-                      amount={estimatedBaseBalance}
-                      currency={baseCurrency}
-                      minorUnits={readMinorUnits({ currencyMinorUnits, currency: baseCurrency })}
-                    />
-                  )}
-                </span>
-                {account.currency !== baseCurrency && (
-                  <span className={styles['accountBalance']}>
-                    {formatMoney({
-                      amount: Number(account.balance),
-                      currency: account.currency,
-                      minorUnits: readMinorUnits({
-                        currencyMinorUnits,
-                        currency: account.currency,
-                      }),
-                    })}
-                  </span>
-                )}
-              </li>
+                linkId={readAccountLinkId(account.id)}
+                to={{
+                  search: writeSelectedAccount({
+                    searchParams: listSearchParams,
+                    accountId: account.id,
+                  }).toString(),
+                }}
+                isSelected={account.id === selectedAccountId}
+                isShownByDefault={isShownByDefault}
+                arrowKeySelection={arrowKeySelection}
+              />
             );
           })}
         </ul>

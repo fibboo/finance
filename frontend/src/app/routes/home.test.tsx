@@ -9,6 +9,9 @@ import { server } from '@/test/setup';
 
 import { Component } from './home';
 
+const cashTypeId = '4b6f2a1e-3c5d-4e7f-9a0b-1c2d3e4f5a61';
+const cardsTypeId = '4b6f2a1e-3c5d-4e7f-9a0b-1c2d3e4f5a62';
+
 const wallet = {
   name: 'Wallet',
   id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a03',
@@ -20,7 +23,27 @@ const wallet = {
   base_currency_rate: '1',
   status: 'ACTIVE',
   base_currency_balance: '412.50',
+  classification_id: cashTypeId,
 } satisfies components['schemas']['Account'];
+
+const moneyAccountTypes = [
+  { id: cashTypeId, name: 'Cash', kind: 'MONEY_ACCOUNT', is_default: true },
+  { id: cardsTypeId, name: 'Cards', kind: 'MONEY_ACCOUNT', is_default: false },
+] satisfies components['schemas']['Classification'][];
+
+const cashBalance = {
+  account_count: 1,
+  total_balance: '412.50',
+  estimated_total_balance: null,
+  has_unvalued_balance: false,
+  estimate_rates: [],
+} satisfies components['schemas']['AccountBalanceSummary'];
+
+const accountSummary = {
+  total: cashBalance,
+  filtered: cashBalance,
+  types: [{ ...cashBalance, classification_id: cashTypeId }],
+} satisfies components['schemas']['AccountSummary'];
 
 const expense = {
   id: '5a1d9c3e-2b4f-4e6a-8c7d-9e0f1a2b3c40',
@@ -137,6 +160,12 @@ beforeEach(() => {
         transaction_orders: [],
       } satisfies components['schemas']['AccountingDictionaries']),
     ),
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json(accountSummary),
+    ),
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json(moneyAccountTypes),
+    ),
     http.get('http://localhost/api/accounting/accounts', ({ request }) =>
       new URL(request.url).searchParams.get('order') === 'recent_use'
         ? HttpResponse.json({
@@ -216,33 +245,25 @@ test('shows the amounts once a failed accounting dictionary loads on retry', asy
   );
   render(<Component />);
   // every amount waits for the minor units of its currency, which the dictionary gives
-  const accounts = await screen.findByRole('region', { name: 'Accounts' });
-  // the total in the header and the account strip
-  expect(await within(accounts).findAllByText("Couldn't load the currencies")).toHaveLength(2);
-  const recent = screen.getByRole('region', { name: 'Recent transactions' });
-  expect(within(recent).getByText("Couldn't load the currencies")).toBeInTheDocument();
-  expect(screen.getAllByText("Couldn't load the currencies").length).toBeGreaterThanOrEqual(4);
+  const recent = await screen.findByRole('region', { name: 'Recent transactions' });
+  expect(await within(recent).findByText("Couldn't load the currencies")).toBeInTheDocument();
+  // the type strip, the month and the recent transactions
+  expect(screen.getAllByText("Couldn't load the currencies").length).toBeGreaterThanOrEqual(3);
+  expect(screen.queryByRole('region', { name: 'Accounts by type' })).not.toBeInTheDocument();
   isDictionaryFailed = false;
 
   // act
   await user.click(within(recent).getByRole('button', { name: 'Try again' }));
 
   // assert
-  expect(await within(accounts).findByRole('link', { name: /Wallet/ })).toBeInTheDocument();
+  const types = await screen.findByRole('region', { name: 'Accounts by type' });
+  expect(await within(types).findByRole('link', { name: /^Cash/ })).toBeInTheDocument();
   await waitFor(() => {
     expect(screen.queryByText("Couldn't load the currencies")).not.toBeInTheDocument();
   });
 });
 
-test('shows the first account and the top recent transaction while none is chosen', async () => {
-  // arrange
-  const user = userEvent.setup();
-  server.use(
-    http.get(`http://localhost/api/accounting/accounts/${wallet.id}`, () =>
-      HttpResponse.json(wallet),
-    ),
-  );
-
+test('shows the type of the top transaction beside it while none is chosen', async () => {
   // act
   render(<Component />);
 
@@ -252,28 +273,21 @@ test('shows the first account and the top recent transaction while none is chose
     await within(details).findByRole('heading', { level: 2, name: 'Groceries' }),
   ).toBeInTheDocument();
   expect(details).not.toHaveFocus();
-  const accountDetails = await screen.findByRole('dialog', { name: 'Account details' });
+  const typeDetails = await screen.findByRole('dialog', { name: 'Account type details' });
   expect(
-    await within(accountDetails).findByRole('heading', { level: 2, name: 'Wallet' }),
+    await within(typeDetails).findByRole('heading', { level: 2, name: 'Cash' }),
   ).toBeInTheDocument();
-  expect(accountDetails).not.toHaveFocus();
-  expect(within(accountDetails).getByRole('link', { name: 'Adjust balance' })).toHaveAttribute(
-    'href',
-    `/?new_transaction=ADJUSTMENT&new_transaction_account=${wallet.id}`,
+  expect(typeDetails).not.toHaveFocus();
+  expect(within(typeDetails).getByText('$412.50')).toBeInTheDocument();
+  expect(within(typeDetails).getByRole('button', { name: 'Show 1 account' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
   );
-  expect(within(accountDetails).getByRole('link', { name: 'Transactions' })).toHaveAttribute(
-    'href',
-    `/transactions?account_ids=${wallet.id}`,
-  );
-  expect(within(accountDetails).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
-  const deleteButton = within(accountDetails).getByRole('button', { name: 'Delete account' });
-  expect(deleteButton).toHaveAttribute('aria-disabled', 'true');
-  await user.hover(deleteButton);
-  expect(screen.getByRole('tooltip')).toHaveTextContent('Bring the balance to zero to delete.');
-  await user.keyboard('{Escape}');
-  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-  expect(accountDetails).toBeInTheDocument();
-  expect(details).toBeInTheDocument();
+  const types = screen.getByRole('region', { name: 'Accounts by type' });
+  expect(within(types).getByText('Balances in USD')).toBeInTheDocument();
+  const typeLink = within(types).getByRole('link', { name: /^Cash/ });
+  expect(typeLink).not.toHaveAttribute('aria-current');
+  expect(typeLink).toHaveTextContent('Cash$412.501 account');
 });
 
 test('shows the framed transaction skeleton before Recent answers and keeps it until the details do', async () => {
@@ -355,7 +369,7 @@ test('opens the details of a recent transaction on Home', async () => {
   );
 });
 
-test('opens an account from its card on Home and links the strip to the Accounts section', async () => {
+test('opens a type from its card and one of its accounts in place with a way back', async () => {
   // arrange
   const user = userEvent.setup();
   server.use(
@@ -364,22 +378,261 @@ test('opens an account from its card on Home and links the strip to the Accounts
     ),
   );
   render(<Component />);
-  const accounts = await screen.findByRole('region', { name: 'Accounts' });
+  const types = await screen.findByRole('region', { name: 'Accounts by type' });
 
   // act
-  await user.click(await within(accounts).findByRole('link', { name: /^Wallet/ }));
+  await user.click(await within(types).findByRole('link', { name: /^Cash/ }));
 
   // assert
-  const details = await screen.findByRole('dialog', { name: 'Account details' });
-  expect(await within(details).findByRole('heading', { name: 'Wallet' })).toBeInTheDocument();
-  expect(within(accounts).getByRole('link', { name: /^Wallet/ })).toHaveAttribute(
+  expect(within(types).getByRole('link', { name: /^Cash/ })).toHaveAttribute(
     'aria-current',
     'true',
   );
-  expect(within(accounts).getByRole('link', { name: 'All' })).toHaveAttribute('href', '/accounts');
+  const typeDetails = await screen.findByRole('dialog', { name: 'Account type details' });
+
+  // act
+  await user.click(within(typeDetails).getByRole('button', { name: 'Show 1 account' }));
+
+  // assert
+  const accounts = await within(typeDetails).findByRole('list', { name: 'Accounts in Cash' });
+  const accountLink = await within(accounts).findByRole('link', { name: 'Wallet' });
+  expect(accountLink).toHaveAttribute(
+    'href',
+    `/?account_type=${cashTypeId}&type_account=${wallet.id}`,
+  );
+  // the row leaves out the type the panel already names
+  expect(within(accounts).queryByText('Cash')).not.toBeInTheDocument();
+
+  // act
+  await user.click(accountLink);
+
+  // assert
+  const accountDetails = await screen.findByRole('dialog', { name: 'Account details' });
+  expect(
+    await within(accountDetails).findByRole('heading', { level: 2, name: 'Wallet' }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: 'Account type details' })).not.toBeInTheDocument();
+  expect(within(accountDetails).getByRole('link', { name: 'Adjust balance' })).toHaveAttribute(
+    'href',
+    `/?account_type=${cashTypeId}&type_account=${wallet.id}&new_transaction=ADJUSTMENT&new_transaction_account=${wallet.id}`,
+  );
+  expect(within(accountDetails).getByRole('link', { name: 'Transactions' })).toHaveAttribute(
+    'href',
+    `/transactions?account_ids=${wallet.id}`,
+  );
+  expect(within(accountDetails).getByRole('button', { name: 'Delete account' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+
+  // act
+  await user.click(within(accountDetails).getByRole('link', { name: 'Cash' }));
+
+  // assert
+  // the disclosure stays open on the way back
+  const shownTypeDetails = await screen.findByRole('dialog', { name: 'Account type details' });
+  expect(within(shownTypeDetails).getByRole('button', { name: 'Hide accounts' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  expect(await within(shownTypeDetails).findByRole('link', { name: 'Wallet' })).toBeVisible();
 });
 
-test('opens the account of a posting on Home in place of the card under the chosen account', async () => {
+test('starts every type collapsed and follows the type of a chosen transaction', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const card = {
+    ...wallet,
+    name: 'Visa',
+    id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a07',
+    classification_id: cardsTypeId,
+  } satisfies components['schemas']['Account'];
+  const cardExpense = {
+    ...expense,
+    id: '5a1d9c3e-2b4f-4e6a-8c7d-9e0f1a2b3c47',
+    postings: expense.postings.map((posting) => ({
+      ...posting,
+      account: posting.account.kind === 'ASSET' ? card : { ...posting.account, name: 'Fuel' },
+    })),
+  } satisfies components['schemas']['Transaction'];
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json({
+        ...accountSummary,
+        types: [
+          { ...cashBalance, classification_id: cardsTypeId },
+          { ...cashBalance, classification_id: cashTypeId },
+        ],
+      } satisfies components['schemas']['AccountSummary']),
+    ),
+    http.get('http://localhost/api/accounting/transactions', () =>
+      HttpResponse.json({
+        items: [cardExpense, expense],
+        total: 2,
+        page: 1,
+        size: 15,
+        pages: 1,
+      } satisfies components['schemas']['Page_Transaction_']),
+    ),
+    http.get(`http://localhost/api/accounting/transactions/${cardExpense.id}`, () =>
+      HttpResponse.json(cardExpense),
+    ),
+  );
+  render(<Component />, { initialEntries: [`/?account_type=${cashTypeId}`] });
+  const typeDetails = await screen.findByRole('dialog', { name: 'Account type details' });
+  await user.click(await within(typeDetails).findByRole('button', { name: 'Show 1 account' }));
+  const types = screen.getByRole('region', { name: 'Accounts by type' });
+
+  // act
+  await user.click(within(types).getByRole('link', { name: /^Cards/ }));
+
+  // assert
+  const cardsDetails = await screen.findByRole('dialog', { name: 'Account type details' });
+  expect(
+    await within(cardsDetails).findByRole('heading', { level: 2, name: 'Cards' }),
+  ).toBeInTheDocument();
+  expect(within(cardsDetails).getByRole('button', { name: 'Show 1 account' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+
+  // act
+  const recent = screen.getByRole('region', { name: 'Recent transactions' });
+  await user.click(within(recent).getByRole('link', { name: 'Groceries' }));
+
+  // assert
+  // the transaction comes after the type, so the transaction's type shows and none stays chosen
+  const followedDetails = await screen.findByRole('dialog', { name: 'Account type details' });
+  expect(
+    await within(followedDetails).findByRole('heading', { level: 2, name: 'Cash' }),
+  ).toBeInTheDocument();
+  expect(within(types).getByRole('link', { name: /^Cards/ })).not.toHaveAttribute('aria-current');
+  expect(within(types).getByRole('link', { name: /^Cash/ })).not.toHaveAttribute('aria-current');
+});
+
+test('opens the account of an old Home link inside its type', async () => {
+  // arrange
+  server.use(
+    http.get(`http://localhost/api/accounting/accounts/${wallet.id}`, () =>
+      HttpResponse.json(wallet),
+    ),
+  );
+
+  // act
+  const { router } = render(<Component />, { initialEntries: [`/?account=${wallet.id}`] });
+
+  // assert
+  const accountDetails = await screen.findByRole('dialog', { name: 'Account details' });
+  expect(
+    await within(accountDetails).findByRole('heading', { level: 2, name: 'Wallet' }),
+  ).toBeInTheDocument();
+  expect(within(accountDetails).getByRole('link', { name: 'Cash' })).toBeInTheDocument();
+  expect(router.state.location.search).toBe(
+    `?account_type=${cashTypeId}&type_account=${wallet.id}`,
+  );
+});
+
+test('lists every account of a type past the first page', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const accounts = Array.from({ length: 101 }, (_, index) => ({
+    ...wallet,
+    name: `Account ${String(index + 1)}`,
+    id: `7f0c2f4e-8c1a-4b9e-9d1f-${String(index).padStart(12, '0')}`,
+  })) satisfies components['schemas']['Account'][];
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json({
+        ...accountSummary,
+        types: [{ ...cashBalance, account_count: 101, classification_id: cashTypeId }],
+      } satisfies components['schemas']['AccountSummary']),
+    ),
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const searchParams = new URL(request.url).searchParams;
+      const page = Number(searchParams.get('page'));
+      return searchParams.get('classification_ids') === cashTypeId
+        ? HttpResponse.json({
+            items: page === 1 ? accounts.slice(0, 100) : accounts.slice(100),
+            total: 101,
+            page,
+            size: 100,
+            pages: 2,
+          } satisfies components['schemas']['Page_Account_'])
+        : HttpResponse.json(null, { status: 400 });
+    }),
+  );
+  render(<Component />, { initialEntries: [`/?account_type=${cashTypeId}`] });
+  const typeDetails = await screen.findByRole('dialog', { name: 'Account type details' });
+
+  // act
+  await user.click(await within(typeDetails).findByRole('button', { name: 'Show 101 accounts' }));
+
+  // assert
+  const list = await within(typeDetails).findByRole('list', { name: 'Accounts in Cash' });
+  expect(await within(list).findByRole('link', { name: 'Account 101' })).toBeInTheDocument();
+  expect(within(list).getAllByRole('listitem')).toHaveLength(101);
+});
+
+test('shows a partial balance when a type has no complete estimate', async () => {
+  // arrange
+  const partialBalance = {
+    ...cashBalance,
+    total_balance: '100.00',
+    has_unvalued_balance: true,
+  } satisfies components['schemas']['AccountBalanceSummary'];
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json({
+        total: partialBalance,
+        filtered: partialBalance,
+        types: [{ ...partialBalance, classification_id: cashTypeId }],
+      } satisfies components['schemas']['AccountSummary']),
+    ),
+  );
+
+  // act
+  render(<Component />, { initialEntries: [`/?account_type=${cashTypeId}`] });
+
+  // assert
+  const types = await screen.findByRole('region', { name: 'Accounts by type' });
+  expect(await within(types).findByRole('link', { name: /^Cash/ })).toHaveTextContent(
+    'Cash$100.00 Partial1 account',
+  );
+  const typeDetails = await screen.findByRole('dialog', { name: 'Account type details' });
+  expect(
+    await within(typeDetails).findByText(
+      'Estimate unavailable: some balances have no rate yet and are left out of this total.',
+    ),
+  ).toBeInTheDocument();
+  expect(within(typeDetails).queryByText(/≈/)).not.toBeInTheDocument();
+});
+
+test('shows the type strip once a failed summary loads on retry and keeps the feed meanwhile', async () => {
+  // arrange
+  const user = userEvent.setup();
+  let isSummaryFailed = true;
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      isSummaryFailed
+        ? HttpResponse.json(null, { status: 500 })
+        : HttpResponse.json(accountSummary),
+    ),
+  );
+  render(<Component />);
+  const recent = await screen.findByRole('region', { name: 'Recent transactions' });
+  expect(await within(recent).findByRole('link', { name: /^Groceries/ })).toBeInTheDocument();
+  const typesError = await screen.findByText('Account types could not be loaded.');
+  isSummaryFailed = false;
+
+  // act
+  await user.click(within(typesError).getByRole('button', { name: 'Try again' }));
+
+  // assert
+  const types = await screen.findByRole('region', { name: 'Accounts by type' });
+  expect(await within(types).findByRole('link', { name: /^Cash/ })).toBeInTheDocument();
+});
+
+test('opens the account of a posting on Home in place of the transaction under the type', async () => {
   // arrange
   const user = userEvent.setup();
   server.use(
@@ -387,7 +640,7 @@ test('opens the account of a posting on Home in place of the card under the chos
       HttpResponse.json(wallet),
     ),
   );
-  render(<Component />, { initialEntries: [`/?account=${wallet.id}&transaction=${expense.id}`] });
+  render(<Component />, { initialEntries: [`/?transaction=${expense.id}`] });
   const details = await screen.findByRole('dialog', { name: 'Transaction details' });
   const accountLink = await within(details).findByRole('link', { name: 'Wallet' });
 
@@ -397,16 +650,17 @@ test('opens the account of a posting on Home in place of the card under the chos
   // assert
   expect(accountLink).toHaveAttribute(
     'href',
-    `/?account=${wallet.id}&transaction=${expense.id}&entry=account.${wallet.id}`,
+    `/?transaction=${expense.id}&entry=account.${wallet.id}`,
   );
   expect(await screen.findByRole('link', { name: 'Transaction' })).toBeInTheDocument();
-  // the account chosen in the list stays above the account opened from the card
-  expect(screen.getAllByRole('dialog', { name: 'Account details' })).toHaveLength(2);
+  // the type of the transaction stays above the account opened from the card
+  expect(screen.getByRole('dialog', { name: 'Account type details' })).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'Account details' })).toBeInTheDocument();
   expect(screen.queryByRole('dialog', { name: 'Transaction details' })).not.toBeInTheDocument();
 });
 
 test.each([
-  { region: 'Accounts', link: /^Wallet/, panel: 'Account details', heading: 'Wallet' },
+  { region: 'Accounts by type', link: /^Cash/, panel: 'Account type details', heading: 'Cash' },
   {
     region: 'Recent transactions',
     link: /^Groceries/,
@@ -466,20 +720,20 @@ test.each([
 
 test.each([
   {
-    case: 'an account while a transaction is open',
+    case: 'a type while a transaction is open',
     initialEntry: `/?transaction=${expense.id}`,
-    region: 'Accounts',
-    link: /^Wallet/,
-    opened: 'Account details',
+    region: 'Accounts by type',
+    link: /^Cash/,
+    opened: 'Account type details',
     kept: 'Transaction details',
   },
   {
-    case: 'a transaction while an account is open',
-    initialEntry: `/?account=${wallet.id}`,
+    case: 'a transaction while a type is open',
+    initialEntry: `/?account_type=${cashTypeId}`,
     region: 'Recent transactions',
     link: /^Groceries/,
     opened: 'Transaction details',
-    kept: 'Account details',
+    kept: 'Account type details',
   },
 ])('opens $case and keeps both', async ({ initialEntry, region, link, opened, kept }) => {
   // arrange
@@ -719,19 +973,20 @@ test('replaces the estimates with the valued amounts once refreshed data values 
     })),
   } satisfies components['schemas']['Transaction'];
   server.use(
-    http.get('http://localhost/api/accounting/accounts', () =>
-      HttpResponse.json({
-        items: [
-          isValued
-            ? { ...card, base_currency_rate: '0.9434', base_currency_balance: '-318.00' }
-            : { ...card, estimated_base_balance: '-324.00' },
-        ],
-        total: 1,
-        page: 1,
-        size: 100,
-        pages: 1,
-      } satisfies components['schemas']['Page_Account_']),
-    ),
+    http.get('http://localhost/api/accounting/accounts/summary', () => {
+      const cardBalance = {
+        account_count: 1,
+        total_balance: isValued ? '-318.00' : '0.00',
+        estimated_total_balance: isValued ? null : '-324.00',
+        has_unvalued_balance: !isValued,
+        estimate_rates: [],
+      } satisfies components['schemas']['AccountBalanceSummary'];
+      return HttpResponse.json({
+        total: cardBalance,
+        filtered: cardBalance,
+        types: [{ ...cardBalance, classification_id: cashTypeId }],
+      } satisfies components['schemas']['AccountSummary']);
+    }),
     http.get('http://localhost/api/accounting/summary', () =>
       HttpResponse.json({
         month: '2026-10-01',
@@ -760,12 +1015,12 @@ test('replaces the estimates with the valued amounts once refreshed data values 
     ),
   );
   render(<Component />);
-  const accounts = await screen.findByRole('region', { name: 'Accounts' });
+  const accounts = await screen.findByRole('region', { name: 'Accounts by type' });
   const month = screen.getByRole('region', { name: 'This month' });
   const recent = screen.getByRole('region', { name: 'Recent transactions' });
-  // The total, the card, the monthly figures and the row each show an estimate
+  // The type, the monthly figures and the row each show an estimate
   expect(await within(recent).findByText('≈ -$324.00')).toBeInTheDocument();
-  expect(await within(accounts).findAllByText('≈ -$324.00')).toHaveLength(2);
+  expect(await within(accounts).findByText('≈ -$324.00')).toBeInTheDocument();
   expect(within(month).getAllByText('≈ -$324.00')).toHaveLength(3);
   isValued = true;
 
@@ -781,8 +1036,7 @@ test('replaces the estimates with the valued amounts once refreshed data values 
   await waitFor(() => {
     expect(within(accounts).queryByText(/≈/)).not.toBeInTheDocument();
   });
-  // the total and the card
-  expect(within(accounts).getAllByText('-$318.00')).toHaveLength(2);
+  expect(within(accounts).getByText('-$318.00')).toBeInTheDocument();
   expect(within(month).queryByText('Unvalued spending')).not.toBeInTheDocument();
   for (const region of [accounts, month, recent]) {
     expect(within(region).queryByText(/≈/)).not.toBeInTheDocument();

@@ -1,0 +1,174 @@
+@import '@/styles/media.css';
+
+.account {
+  position: relative;
+  isolation: isolate;
+  min-height: var(--size-option-lg);
+  padding: var(--space-2-5) 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'mark identity balance'
+    'mark identity accountBalance';
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+
+.account + .account {
+  border-top: var(--size-border) solid var(--color-border);
+}
+
+.account > :first-child {
+  grid-area: mark;
+}
+
+.identity {
+  grid-area: identity;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  color: inherit;
+  text-decoration: none;
+}
+
+.nameLabel,
+.description,
+.typeLabel,
+.currencySuffix {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.description {
+  flex: 1 1 0;
+}
+
+.currency {
+  display: flex;
+}
+
+.currencySuffix {
+  flex-shrink: 0;
+  max-width: 100%;
+  white-space: pre;
+}
+
+.name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.name:focus-visible {
+  outline: none;
+}
+
+.account:has(.name:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0 calc(var(--space-2) * -1);
+  border-radius: var(--radius-segment);
+  box-shadow: inset 0 0 0 var(--size-focus-row) var(--color-focus-row);
+  pointer-events: none;
+}
+
+.selected::before,
+.shownByDefault::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(var(--space-2) * -1);
+  z-index: -1;
+  border-radius: var(--radius-segment);
+  background: var(--color-selected);
+}
+
+.shownByDefault::before {
+  display: none;
+}
+
+@media (hover: hover) {
+  .account:has(.name:hover) {
+    opacity: var(--opacity-hover);
+  }
+}
+
+.description,
+.currency {
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.balance {
+  grid-area: balance;
+  justify-self: end;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+}
+
+.accountBalance {
+  grid-area: accountBalance;
+  justify-self: end;
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.account:not(:has(.accountBalance)) .balance {
+  grid-row: 1 / -1;
+}
+
+.deleted > :first-child {
+  opacity: var(--opacity-deleted-mark);
+}
+
+.deleted .nameLabel {
+  color: var(--color-muted);
+}
+
+.debtAccount .balance,
+.debtAccount .accountBalance {
+  color: var(--color-danger);
+}
+
+.markSkeleton {
+  grid-area: mark;
+  width: var(--size-account-mark-xs);
+  height: var(--size-account-mark-xs);
+  border-radius: var(--radius-full);
+}
+
+.nameSkeleton {
+  width: var(--size-skeleton-label);
+  height: var(--size-skeleton-text);
+}
+
+.balanceSkeleton {
+  grid-area: balance;
+  grid-row: 1 / -1;
+  width: var(--size-skeleton-amount);
+  height: var(--size-skeleton-text);
+}
+
+@media (--desktop) {
+  .shownByDefault::before {
+    display: block;
+  }
+
+  .markSkeleton {
+    width: var(--size-account-mark-sm);
+    height: var(--size-account-mark-sm);
+    border-radius: var(--radius-segment);
+  }
+}

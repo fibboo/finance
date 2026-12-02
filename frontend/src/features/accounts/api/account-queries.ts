@@ -10,6 +10,10 @@ type AccountPage = components['schemas']['Page_Account_'];
 type AccountListQuery = NonNullable<
   operations['get_accounts_accounting_accounts_get']['parameters']['query']
 >;
+type AccountSummary = components['schemas']['AccountSummary'];
+type AccountSummaryQuery = NonNullable<
+  operations['get_account_summary_accounting_accounts_summary_get']['parameters']['query']
+>;
 
 export const ACCOUNT_PAGE_SIZE = 100;
 
@@ -27,7 +31,15 @@ async function fetchAccount(accountId: string): Promise<Account> {
   return account;
 }
 
+async function fetchAccountSummary(query: Readonly<AccountSummaryQuery>): Promise<AccountSummary> {
+  const accountSummary = readData(
+    await apiClient.GET('/accounting/accounts/summary', { params: { query } }),
+  );
+  return accountSummary;
+}
+
 const ACCOUNTS_KEY = ['accounts'] as const;
+const SUMMARIES_KEY = [...ACCOUNTS_KEY, 'summary'] as const;
 
 export const accountQueries = {
   all() {
@@ -44,6 +56,15 @@ export const accountQueries = {
       queryKey: [...ACCOUNTS_KEY, 'all-pages', query],
       queryFn: () =>
         readAllPages((page) => fetchAccounts({ ...query, page, size: ACCOUNT_PAGE_SIZE })),
+    });
+  },
+  summaries() {
+    return { queryKey: SUMMARIES_KEY };
+  },
+  summary(query: Readonly<AccountSummaryQuery>) {
+    return queryOptions({
+      queryKey: [...SUMMARIES_KEY, query],
+      queryFn: () => fetchAccountSummary(query),
     });
   },
   detail(accountId: string) {

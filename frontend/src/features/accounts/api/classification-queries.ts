@@ -114,14 +114,14 @@ export const classificationMutations = {
   },
 };
 
-function invalidateClassifications({
+async function invalidateClassifications({
   client,
   kind,
 }: Readonly<{ client: QueryClient; kind: ClassificationKind }>): Promise<void> {
-  const invalidation = client.invalidateQueries({
-    queryKey: classificationQueries.list(kind).queryKey,
-  });
-  return invalidation;
+  await Promise.all([
+    client.invalidateQueries({ queryKey: classificationQueries.list(kind).queryKey }),
+    client.invalidateQueries({ queryKey: accountQueries.summaries().queryKey }),
+  ]);
 }
 
 export function readStartingClassificationId({

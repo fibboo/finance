@@ -9,6 +9,7 @@ import { render } from '@/test/render';
 import { server } from '@/test/setup';
 
 import { SelectedAccountDetails } from './selected-account-details';
+import { writeClosedEntry, writeSelectedEntry } from './selected-entry';
 
 const account = {
   id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a03',
@@ -187,6 +188,12 @@ test('keeps a deleted money account opened from a transaction open after Restore
         kind: 'opened',
         accountId: account.id,
         back: { to: '/', label: 'Back to the transaction', returnFocusId: 'transaction-link' },
+        writeAccount: ({ searchParams, accountId }) =>
+          writeSelectedEntry({
+            searchParams,
+            entry: accountId === undefined ? undefined : { kind: 'account', id: accountId },
+          }),
+        writeClosed: writeClosedEntry,
       }}
       isKeptOpenOnDesktop
       isMoneyAccountOnly={false}
