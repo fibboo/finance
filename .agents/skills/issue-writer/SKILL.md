@@ -29,4 +29,4 @@ For the shared workflow's **Mockups** step, prepare the variants and follow `AGE
 
 Apply the shared workflow's **Clarifications** section before using a question tool. When a clarification round is needed, ask its unresolved questions together and keep them self-contained, using concise choices when useful. An asynchronous question returns before the user answers: continue only independent work, and wait for the answer before drafting or performing actions that depend on it. Silence, elapsed time and a preselected option are not answers or approval. If a question tool is unavailable or rejects the request, use chat and wait instead of calling it repeatedly.
 
-Follow the draft approval rule in the shared workflow's **Approval and Body Files** section. The Codex host's command permission prompt is separate from draft approval.
+Follow the draft approval rule in the shared workflow's **Approval and Body Files** section, including the `Approving this draft authorizes:` line that makes the approval consent to the writes it lists. The Codex host's command permission prompt is separate from draft approval: answer it as the host asks.
