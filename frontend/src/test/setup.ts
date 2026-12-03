@@ -96,12 +96,16 @@ beforeAll(() => {
 const ROOT_FONT_SIZE = 16;
 
 function readIsWidthMatched(query: string): boolean {
-  const conditions = [...query.matchAll(/(not )?\(min-width: (\d+(?:\.\d+)?)rem\)/g)];
+  const conditions = [
+    ...query.matchAll(
+      /\((min|max)-width: (?:calc\()?(\d+(?:\.\d+)?)rem(?: - (\d+(?:\.\d+)?)rem\))?\)/g,
+    ),
+  ];
   const isWidthMatched =
     conditions.length > 0 &&
-    conditions.every(([, negation, minWidthRem]) => {
-      const isWideEnough = window.innerWidth >= Number(minWidthRem) * ROOT_FONT_SIZE;
-      return negation === undefined ? isWideEnough : !isWideEnough;
+    conditions.every(([, bound, widthRem, subtractedRem = '0']) => {
+      const width = (Number(widthRem) - Number(subtractedRem)) * ROOT_FONT_SIZE;
+      return bound === 'min' ? window.innerWidth >= width : window.innerWidth <= width;
     });
   return isWidthMatched;
 }

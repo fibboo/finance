@@ -12,11 +12,13 @@ type MenuForm = z.infer<typeof menuFormSchema>;
 
 const STORAGE_KEY = 'menu';
 
+const fullMenuCollapseRangeSchema = z.object({ from: z.string(), to: z.string() });
+
 const fullMenuCollapseRangesSchema = z.object({
-  fullMenuCollapseRanges: z.array(z.object({ from: z.string(), to: z.string() })),
+  fullMenuCollapseRanges: z.array(fullMenuCollapseRangeSchema),
 });
 
-export type FullMenuCollapseRange = Readonly<{ from: string; to: string }>;
+export type FullMenuCollapseRange = Readonly<z.infer<typeof fullMenuCollapseRangeSchema>>;
 
 type UseMenuCollapseParams = Readonly<{
   menuToggleRef: RefObject<HTMLButtonElement | null>;
@@ -49,7 +51,7 @@ function readCollapseQuery(
     fullMenuCollapseRanges === undefined || fullMenuCollapseRanges.length === 0
       ? undefined
       : fullMenuCollapseRanges
-          .map(({ from, to }) => `(min-width: ${from}) and (not (min-width: ${to}))`)
+          .map(({ from, to }) => `(min-width: ${from}) and (max-width: calc(${to} - 0.001rem))`)
           .join(', ');
   return collapseQuery;
 }
