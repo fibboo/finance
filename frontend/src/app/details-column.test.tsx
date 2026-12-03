@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 
 import type { components } from '@/lib/api-schema';
 import { render } from '@/test/render';
@@ -99,6 +99,7 @@ function ShownDetailsColumn() {
       omittedAccountIds={undefined}
       omittedLocationIds={undefined}
       leadingDetails={undefined}
+      isEntryColumnAsked={false}
     />
   );
 }
@@ -656,6 +657,156 @@ test('drops the opened entry when another transaction is chosen', async () => {
   expect(await screen.findByRole('dialog', { name: 'Transaction details' })).toBeInTheDocument();
 });
 
+function ShownEntryColumn() {
+  return (
+    <DetailsColumn
+      baseCurrency="USD"
+      defaultTransactionId={undefined}
+      isDefaultTransactionPending={false}
+      omittedAccountIds={undefined}
+      omittedLocationIds={undefined}
+      leadingDetails={undefined}
+      isEntryColumnAsked
+    />
+  );
+}
+
+test('keeps the From account beside the transaction without writing it on a press', async () => {
+  // arrange
+  vi.stubGlobal('innerWidth', 1440);
+  const user = userEvent.setup();
+  const { router } = render(<ShownEntryColumn />, {
+    initialEntries: [`/transactions?transaction=${expense.id}`],
+  });
+  const details = await screen.findByRole('dialog', { name: 'Account details' });
+  const heading = await within(details).findByRole('heading', { level: 2, name: 'Wallet' });
+
+  // act
+  await user.click(heading);
+
+  // assert
+  expect(router.state.location.search).toBe(`?transaction=${expense.id}`);
+  expect(screen.getByRole('dialog', { name: 'Transaction details' })).toBeInTheDocument();
+  expect(within(details).queryByRole('link', { name: 'Transaction' })).not.toBeInTheDocument();
+});
+
+test('goes back from the opened location to the From account beside the transaction', async () => {
+  // arrange
+  vi.stubGlobal('innerWidth', 1440);
+  const user = userEvent.setup();
+  server.use(
+    http.get(`http://localhost/api/accounting/locations/${spar.id}`, () => HttpResponse.json(spar)),
+  );
+  const { router } = render(<ShownEntryColumn />, {
+    initialEntries: [`/transactions?transaction=${expenseAtSpar.id}&entry=location.${spar.id}`],
+  });
+  const details = await screen.findByRole('dialog', { name: 'Location details' });
+  expect(screen.getByRole('dialog', { name: 'Transaction details' })).toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: 'Account details' })).not.toBeInTheDocument();
+
+  // act
+  await user.click(within(details).getByRole('link', { name: 'Transaction' }));
+
+  // assert
+  const accountDetails = await screen.findByRole('dialog', { name: 'Account details' });
+  expect(
+    await within(accountDetails).findByRole('heading', { level: 2, name: 'Wallet' }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'Transaction details' })).toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: 'Location details' })).not.toBeInTheDocument();
+  expect(router.state.location.search).toBe(`?transaction=${expenseAtSpar.id}`);
+});
+
+test('closes only the entry opened beside the transaction', async () => {
+  // arrange
+  vi.stubGlobal('innerWidth', 1440);
+  const user = userEvent.setup();
+  server.use(
+    http.get(`http://localhost/api/accounting/locations/${spar.id}`, () => HttpResponse.json(spar)),
+  );
+  const { router } = render(<ShownEntryColumn />, {
+    initialEntries: [`/transactions?transaction=${expenseAtSpar.id}`],
+  });
+  const transactionDetails = await screen.findByRole('dialog', { name: 'Transaction details' });
+  await user.click(await within(transactionDetails).findByRole('link', { name: 'Spar' }));
+  const details = await screen.findByRole('dialog', { name: 'Location details' });
+  await user.click(await within(details).findByRole('heading', { level: 2, name: 'Spar' }));
+
+  // act
+  await user.keyboard('{Escape}');
+
+  // assert
+  await waitFor(() => {
+    expect(router.state.location.search).toBe(`?transaction=${expenseAtSpar.id}`);
+  });
+  expect(screen.getByRole('dialog', { name: 'Transaction details' })).toBeInTheDocument();
+  expect(await screen.findByRole('dialog', { name: 'Account details' })).toBeInTheDocument();
+});
+
+test('keeps the URL when the From account beside the transaction is deleted', async () => {
+  // arrange
+  vi.stubGlobal('innerWidth', 1440);
+  const user = userEvent.setup();
+  const emptyWallet = { ...wallet, balance: '0', base_currency_balance: '0' };
+  let account: components['schemas']['Account'] = emptyWallet;
+  server.use(
+    http.get(`http://localhost/api/accounting/accounts/${wallet.id}`, () =>
+      HttpResponse.json(account),
+    ),
+    // a second account keeps Delete available
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: [wallet, { ...wallet, id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a04', name: 'Card' }],
+        total: 2,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+    http.delete(`http://localhost/api/accounting/accounts/${wallet.id}`, () => {
+      account = { ...emptyWallet, status: 'DELETED' };
+      return HttpResponse.json(account);
+    }),
+  );
+  const { router } = render(<ShownEntryColumn />, {
+    initialEntries: [`/transactions?transaction=${expense.id}`],
+  });
+  const details = await screen.findByRole('dialog', { name: 'Account details' });
+  await user.click(await within(details).findByRole('button', { name: 'Delete account' }));
+  const locationKey = router.state.location.key;
+  const confirmation = screen.getByRole('alertdialog', { name: 'Delete this account?' });
+
+  // act
+  await user.click(within(confirmation).getByRole('button', { name: 'Delete' }));
+
+  // assert
+  expect(await within(details).findByText('Deleted')).toBeInTheDocument();
+  expect(router.state.location.key).toBe(locationKey);
+  expect(router.state.location.search).toBe(`?transaction=${expense.id}`);
+});
+
+test('opens the location in place of the card on a narrower desktop', async () => {
+  // arrange
+  // 1280 px fit the transaction details beside a catalog but not a third column
+  vi.stubGlobal('innerWidth', 1280);
+  const user = userEvent.setup();
+  server.use(
+    http.get(`http://localhost/api/accounting/locations/${spar.id}`, () => HttpResponse.json(spar)),
+  );
+  render(<ShownEntryColumn />, {
+    initialEntries: [`/transactions?transaction=${expenseAtSpar.id}`],
+  });
+  const transactionDetails = await screen.findByRole('dialog', { name: 'Transaction details' });
+  expect(screen.queryByRole('dialog', { name: 'Account details' })).not.toBeInTheDocument();
+
+  // act
+  await user.click(await within(transactionDetails).findByRole('link', { name: 'Spar' }));
+
+  // assert
+  expect(await screen.findByRole('dialog', { name: 'Location details' })).toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: 'Transaction details' })).not.toBeInTheDocument();
+});
+
 test('shows the page entry of a transaction as plain text', async () => {
   // act
   render(
@@ -666,6 +817,7 @@ test('shows the page entry of a transaction as plain text', async () => {
       omittedAccountIds={[groceries.id]}
       omittedLocationIds={undefined}
       leadingDetails={undefined}
+      isEntryColumnAsked={false}
     />,
     { initialEntries: [`/categories?account=${groceries.id}&transaction=${expense.id}`] },
   );

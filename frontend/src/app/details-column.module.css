@@ -27,6 +27,10 @@
     scrollbar-width: none;
   }
 
+  .entryBeside {
+    flex-direction: row;
+  }
+
   .detailsColumn:not(:has([data-details])) {
     display: none;
   }

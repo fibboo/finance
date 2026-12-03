@@ -12,15 +12,20 @@ import { LocationRestoreForm } from '@/features/locations/components/location-re
 import { transactionQueries } from '@/features/transactions/api/transaction-queries';
 import { ApiError, NOT_FOUND_STATUS } from '@/lib/api-error';
 
-import { writeClosedEntry, writeSelectedEntry } from './selected-entry';
+import { writeSelectedEntry } from './selected-entry';
 import { readLocationTransactionsLink } from './transactions-link';
 
 type SelectedLocationDetailsProps = Readonly<{
   locationId: string;
   back: DetailsBack;
+  writeClosed: (searchParams: URLSearchParams) => URLSearchParams;
 }>;
 
-export function SelectedLocationDetails({ locationId, back }: SelectedLocationDetailsProps) {
+export function SelectedLocationDetails({
+  locationId,
+  back,
+  writeClosed,
+}: SelectedLocationDetailsProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [editedLocationId, setEditedLocationId] = useState<string | undefined>(undefined);
   const [renamedLocationId, setRenamedLocationId] = useState<string | undefined>(undefined);
@@ -82,7 +87,7 @@ export function SelectedLocationDetails({ locationId, back }: SelectedLocationDe
           setRenamedLocationId(locationId);
         }}
         onClose={() => {
-          setSearchParams(writeClosedEntry(searchParams), { preventScrollReset: true });
+          setSearchParams(writeClosed(searchParams), { preventScrollReset: true });
         }}
         onChoose={() => {
           setSearchParams(

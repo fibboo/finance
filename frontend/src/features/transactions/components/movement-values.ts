@@ -42,8 +42,13 @@ function readMovementPosting({
   return posting;
 }
 
-export function readOwnChoices(transaction: Readonly<Transaction>): OwnChoices {
+export function readFromAccount(transaction: Readonly<Transaction>): Account {
   const fromAccount = readMovementPosting({ postings: transaction.postings, isFrom: true }).account;
+  return fromAccount;
+}
+
+export function readOwnChoices(transaction: Readonly<Transaction>): OwnChoices {
+  const fromAccount = readFromAccount(transaction);
   const toAccount = readMovementPosting({ postings: transaction.postings, isFrom: false }).account;
   const ownChoices = {
     fromAccount: isDeletedAccount(fromAccount) ? undefined : fromAccount,

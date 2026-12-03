@@ -1928,6 +1928,116 @@ test('shows the details of the top row while no transaction is chosen', async ()
   expect(screen.queryByRole('dialog', { name: 'Account details' })).not.toBeInTheDocument();
 });
 
+test.each([
+  { kind: 'an expense', postings: [walletPosting, categoryPosting], transactionType: 'EXPENSE' },
+  {
+    kind: 'a balance adjustment',
+    postings: [
+      {
+        ...categoryPosting,
+        amount: '-12.00',
+        base_amount: '-12.00',
+        account: { ...category, name: 'Adjustments', kind: 'EQUITY' },
+      },
+      { ...walletPosting, amount: '12.00', base_amount: '12.00' },
+    ],
+    transactionType: 'ADJUSTMENT',
+  },
+] as const)(
+  'shows the account of the top row of $kind beside it on a wide desktop',
+  async ({ postings, transactionType }) => {
+    // arrange
+    vi.stubGlobal('innerWidth', 1440);
+    const topTransaction = {
+      ...expense,
+      transaction_type: transactionType,
+      postings: [...postings],
+    } satisfies components['schemas']['Transaction'];
+    server.use(
+      http.get('http://localhost/api/accounting/transactions', () =>
+        HttpResponse.json({
+          items: [topTransaction],
+          total: 1,
+          page: 1,
+          size: 15,
+          pages: 1,
+        } satisfies components['schemas']['Page_Transaction_']),
+      ),
+      http.get(`http://localhost/api/accounting/transactions/${expense.id}`, () =>
+        HttpResponse.json(topTransaction),
+      ),
+    );
+
+    // act
+    const { router } = render(<Component />);
+
+    // assert
+    expect(await screen.findByRole('dialog', { name: 'Transaction details' })).toBeInTheDocument();
+    const accountDetails = await screen.findByRole('dialog', { name: 'Account details' });
+    expect(
+      await within(accountDetails).findByRole('heading', { level: 2, name: 'Wallet' }),
+    ).toBeInTheDocument();
+    expect(
+      within(accountDetails).queryByRole('link', { name: 'Transaction' }),
+    ).not.toBeInTheDocument();
+    expect(router.state.location.search).toBe('');
+  },
+);
+
+test('opens a location of the card beside the transaction on a wide desktop', async () => {
+  // arrange
+  vi.stubGlobal('innerWidth', 1440);
+  const user = userEvent.setup();
+  const spar = {
+    name: 'Spar',
+    description: 'Near home',
+    id: '4a52f0e1-1d7b-4a52-9f3a-0b5c1f0e8d44',
+    user_id: '0b5c1f0e-1d7b-4a52-9f3a-2f1a6f0c8d11',
+    status: 'ACTIVE',
+    created_at: '2026-10-01T09:00:00Z',
+    updated_at: '2026-10-01T09:00:00Z',
+  } satisfies components['schemas']['Location'];
+  const expenseAtSpar = {
+    ...expense,
+    location: spar,
+  } satisfies components['schemas']['Transaction'];
+  server.use(
+    http.get('http://localhost/api/accounting/transactions', () =>
+      HttpResponse.json({
+        items: [expenseAtSpar],
+        total: 1,
+        page: 1,
+        size: 15,
+        pages: 1,
+      } satisfies components['schemas']['Page_Transaction_']),
+    ),
+    http.get(`http://localhost/api/accounting/transactions/${expense.id}`, () =>
+      HttpResponse.json(expenseAtSpar),
+    ),
+    http.get(`http://localhost/api/accounting/locations/${spar.id}`, () => HttpResponse.json(spar)),
+  );
+  const { router } = render(<Component />, {
+    initialEntries: [`/transactions?transaction=${expense.id}`],
+  });
+  const details = await screen.findByRole('dialog', { name: 'Transaction details' });
+  await within(await screen.findByRole('dialog', { name: 'Account details' })).findByRole(
+    'heading',
+    { level: 2, name: 'Wallet' },
+  );
+
+  // act
+  await user.click(await within(details).findByRole('link', { name: 'Spar' }));
+
+  // assert
+  const locationDetails = await screen.findByRole('dialog', { name: 'Location details' });
+  expect(
+    await within(locationDetails).findByRole('heading', { level: 2, name: 'Spar' }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'Transaction details' })).toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: 'Account details' })).not.toBeInTheDocument();
+  expect(router.state.location.search).toBe(`?transaction=${expense.id}&entry=location.${spar.id}`);
+});
+
 test('opens the details of a row and returns to the top row on Close', async () => {
   // arrange
   const user = userEvent.setup();

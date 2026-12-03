@@ -68,6 +68,7 @@ type ShownAccount =
       isDefaultAccountPending: boolean;
       isParamIgnored: boolean;
     }>
+  | Readonly<{ kind: 'default'; accountId: string | undefined; isAccountPending: boolean }>
   | (OpenedAccountParams & Readonly<{ kind: 'opened'; accountId: string }>);
 
 type SelectedAccountDetailsProps = Readonly<{
@@ -85,6 +86,7 @@ type SelectedAccountProps = Readonly<{
   isShownByDefault: boolean;
   isKeptOpenOnDesktop: boolean;
   isMoneyAccountOnly: boolean;
+  isChoiceWritten: boolean;
   opened: OpenedAccountParams | undefined;
   baseCurrency: string;
   isOnlyAccount: boolean;
@@ -146,6 +148,35 @@ function AccountForm({
   );
 }
 
+function readShownAccountLoad({
+  shownAccount,
+  selectedAccountId,
+}: Readonly<{
+  shownAccount: ShownAccount;
+  selectedAccountId: string | undefined;
+}>): Readonly<{ accountId: string | undefined; isPending: boolean }> {
+  switch (shownAccount.kind) {
+    case 'opened': {
+      const openedAccountLoad = { accountId: shownAccount.accountId, isPending: false };
+      return openedAccountLoad;
+    }
+    case 'default': {
+      const defaultAccountLoad = {
+        accountId: shownAccount.accountId,
+        isPending: shownAccount.isAccountPending,
+      };
+      return defaultAccountLoad;
+    }
+    case 'selected': {
+      const selectedAccountLoad = {
+        accountId: selectedAccountId ?? shownAccount.defaultAccountId,
+        isPending: shownAccount.isDefaultAccountPending,
+      };
+      return selectedAccountLoad;
+    }
+  }
+}
+
 function writeShownAccount({
   searchParams,
   accountId,
@@ -168,6 +199,7 @@ function SelectedAccount({
   isShownByDefault,
   isKeptOpenOnDesktop,
   isMoneyAccountOnly,
+  isChoiceWritten,
   opened,
   baseCurrency,
   isOnlyAccount,
@@ -201,7 +233,7 @@ function SelectedAccount({
     isFailureThrown: false,
   });
   const isOpened = opened !== undefined;
-  const isAccountRevealEnabled = !isOpened && (isDesktop || !isShownByDefault);
+  const isAccountRevealEnabled = !isOpened && isChoiceWritten && (isDesktop || !isShownByDefault);
   useEffect(() => {
     if (isAccountRevealEnabled && accountId !== undefined) {
       revealHorizontally(document.getElementById(readAccountLinkId(accountId)));
@@ -248,6 +280,10 @@ function SelectedAccount({
   }
 
   function dropSelectedAccount({ isReplaced }: Readonly<{ isReplaced: boolean }>) {
+    if (!isChoiceWritten) {
+      return;
+    }
+
     setSearchParams(writeShownAccount({ searchParams, accountId: undefined, opened }), {
       preventScrollReset: true,
       replace: isReplaced,
@@ -305,7 +341,7 @@ function SelectedAccount({
           }
         }}
         onChoose={() => {
-          if (accountId === undefined) {
+          if (accountId === undefined || !isChoiceWritten) {
             return;
           }
 
@@ -362,21 +398,18 @@ export function SelectedAccountDetails({
 }: SelectedAccountDetailsProps) {
   const [searchParams] = useSearchParams();
   const selectedAccountId =
-    shownAccount.kind === 'opened' || shownAccount.isParamIgnored
-      ? undefined
-      : readSelectedAccountId(searchParams);
-  const accountId =
-    shownAccount.kind === 'opened'
-      ? shownAccount.accountId
-      : (selectedAccountId ?? shownAccount.defaultAccountId);
-  const isShownByDefault = shownAccount.kind === 'selected' && selectedAccountId === undefined;
+    shownAccount.kind === 'selected' && !shownAccount.isParamIgnored
+      ? readSelectedAccountId(searchParams)
+      : undefined;
+  const shownAccountLoad = readShownAccountLoad({ shownAccount, selectedAccountId });
+  const accountId = shownAccountLoad.accountId;
+  const isShownByDefault =
+    shownAccount.kind === 'default' ||
+    (shownAccount.kind === 'selected' && selectedAccountId === undefined);
   const { data: dictionaries, isError: isDictionaryFailed } = useQuery(
     dictionaryQueries.accounting(),
   );
-  const isAccountPending =
-    accountId === undefined &&
-    shownAccount.kind === 'selected' &&
-    shownAccount.isDefaultAccountPending;
+  const isAccountPending = accountId === undefined && shownAccountLoad.isPending;
   if (isDictionaryFailed && dictionaries === undefined) {
     return null;
   }
@@ -392,6 +425,7 @@ export function SelectedAccountDetails({
       isShownByDefault={isShownByDefault}
       isKeptOpenOnDesktop={isKeptOpenOnDesktop}
       isMoneyAccountOnly={isMoneyAccountOnly}
+      isChoiceWritten={shownAccount.kind !== 'default'}
       opened={shownAccount.kind === 'opened' ? shownAccount : undefined}
       baseCurrency={baseCurrency}
       isOnlyAccount={accountCount === 1}

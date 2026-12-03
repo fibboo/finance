@@ -198,6 +198,7 @@ export function HomeDetailsColumn({
             }
           : undefined
       }
+      isEntryColumnAsked={false}
     />
   );
 }

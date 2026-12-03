@@ -163,6 +163,7 @@ export function CatalogTransactions({
             omittedAccountIds={entryAccountIds}
             omittedLocationIds={entryLocationIds}
             leadingDetails={undefined}
+            isEntryColumnAsked={false}
           />
         </div>
       )}
