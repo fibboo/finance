@@ -52,6 +52,7 @@ PROGRESS_STEP = 500
 SMALL_PERIOD = timedelta(days=60)
 LONG_ACCOUNT_NAME = "Emergency backup savings account"
 LIGHT_PERIOD = timedelta(days=30)
+SCENARIO_PERIOD = timedelta(days=30)
 
 FULL_ACCOUNTS: list[AccountCreateRequest] = [
     AccountCreateRequest(name="Main card", kind=AccountKind.ASSET, currency="EUR", color="#5B6CD9"),
@@ -224,9 +225,10 @@ def _ask_scenarios(*, choices: list[str]) -> list[str]:
     while True:
         answer: str = input(f"Scenarios, separated by commas ({', '.join(choices)}, default none): ").strip().lower()
         names: list[str] = [name.strip() for name in answer.split(SCENARIO_SEPARATOR) if name.strip() != ""]
-        unknown_names: list[str] = [name for name in names if name not in choices]
+        unique_names: list[str] = list(dict.fromkeys(names))
+        unknown_names: list[str] = [name for name in unique_names if name not in choices]
         if len(unknown_names) == 0:
-            return names
+            return unique_names
 
         logger.info(f"Unknown scenarios: {', '.join(unknown_names)}")
 
@@ -635,7 +637,7 @@ def _plan_light_history(*, accounts: dict[str, UUID], locations: dict[str, UUID]
 def _plan_account_types_history(
     *, accounts: dict[str, UUID], locations: dict[str, UUID], today: date
 ) -> list[MovementRequest]:
-    start: date = today - LIGHT_PERIOD
+    start: date = today - SCENARIO_PERIOD
     moves: list[MovementRequest] = [
         _build_move(
             accounts=accounts,
@@ -811,7 +813,7 @@ async def seed(*, db: AsyncSession) -> None:
             db=db,
             accounts=accounts,
             opening_balances=scenario.opening_balances,
-            opening_date=today - LIGHT_PERIOD,
+            opening_date=today - SCENARIO_PERIOD,
             user_id=user_id,
         )
         opening_count += len(scenario.opening_balances)
@@ -829,9 +831,10 @@ async def seed(*, db: AsyncSession) -> None:
     for name in dataset.deleted_location_names:
         await location_service.delete_location(db=db, location_id=locations[name], user_id=user_id)
 
+    scenarios_suffix: str = f" with {', '.join(scenario_names)}" if len(scenario_names) > 0 else ""
     logger.info(
-        f"{created_user_db.username} now has the {dataset_name} dataset"
-        f"{' with ' + ', '.join(scenario_names) if scenario_names else ''} and {len(moves) + opening_count} transactions, "
+        f"{created_user_db.username} now has the {dataset_name} dataset{scenarios_suffix} "
+        f"and {len(moves) + opening_count} transactions, "
         f"sign in through mock-oidc {provider.value.lower()} as {username}"
     )
     db.expire_all()
