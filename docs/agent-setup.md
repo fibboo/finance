@@ -104,7 +104,11 @@ The `issue-writer` skill moves project statuses through the `github-projects` MC
 - **Cloud session:** open the environment's settings on claude.ai, allow the host `api.githubcopilot.com` in its network access and save the token under Network secrets for that host, with the header `Authorization` and the prefix `Bearer`. The session's proxy then puts the secret into every request to that host, whatever `.mcp.json` sends, so the session needs no variable. A session connects MCP servers when it starts, so start a new one after saving the secret.
 - **Local session:** set `GITHUB_PROJECTS_TOKEN` to the token in the environment Claude Code starts in, or leave it unset: the server then shows as failed or needing authentication in `/mcp`, its tools do not work, and the skill uses `gh project` with the `project` scope (**Git and GitHub checks**).
 
-A cloud session refuses GraphQL and the REST paths of projects and Actions. There `gh auth status` reports a working token as invalid, and `gh issue` and `gh project` fail, while `gh api` calls under `repos/fibboo/finance` and `gh api user` work. The skill therefore handles issues through `gh api` and the project through `github-projects`. Codex reads no `.mcp.json` and uses `gh project`.
+A cloud session refuses GraphQL and the REST paths of projects. There `gh auth status` reports a working token as invalid, and `gh issue` and `gh project` fail, while `gh api` calls under `repos/fibboo/finance` and `gh api user` work. The skill therefore handles issues through `gh api` and the project through `github-projects`. The session's auto mode may refuse an issue write even after the developer approved the draft; the developer then allows that call in the session. Codex reads no `.mcp.json` and uses `gh project`.
+
+## GHCR image access
+
+A cloud session pulls the backend test image from GHCR ([Agent workflow](agent-workflow.md#cloud-session)). The environment allows the hosts `ghcr.io` and `pkg-containers.githubusercontent.com`, where GHCR redirects layer downloads. Create a classic personal access token with only the `read:packages` scope and save it under Network secrets for `ghcr.io`, with the header `Authorization`, the prefix `Bearer` and the base64 of the token as its value (`printf %s "<token>" | base64 -w0`). A Basic secret does not work: the proxy writes it over the bearer token Docker sends, and GHCR answers 401 to every `/v2/` request, public images included.
 
 ## Windows sandbox troubleshooting
 
