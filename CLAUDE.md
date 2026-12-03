@@ -138,4 +138,4 @@ See [Git Conventions](docs/agent-workflow.md#git-conventions) for branch, commit
 
 ## Issue Tracking
 
-Issues live in GitHub Issues of `fibboo/finance` and on the GitHub project `fibboo-finace` (owner `fibboo`, number 3). The `issue-writer` skill creates and updates them.
+Issues live in GitHub Issues of `fibboo/finance` and on the GitHub project `fibboo-finace` (owner `fibboo`, number 3). The `issue-writer` skill creates and updates them through `gh api` and moves their statuses through the `github-projects` MCP server, which `.mcp.json` declares and `.claude/settings.json` enables; it needs a classic token of scope `project`, saved as a cloud environment's network secret for `api.githubcopilot.com` or set locally as `GITHUB_PROJECTS_TOKEN` (`docs/agent-setup.md`, GitHub project access).
