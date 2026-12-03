@@ -44,14 +44,45 @@ jobs:
     if: github.event_name == 'push' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Find the test image tag
+        id: image
+        run: echo "tag=$(git log -1 --format=%H -- backend/tests/Dockerfile backend/requirements/)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4.4.1
 
       - name: Build test image
-        run: docker build -t finance-test -f backend/tests/Dockerfile backend
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: backend
+          file: backend/tests/Dockerfile
+          load: true
+          tags: |
+            finance-test
+            ghcr.io/fibboo/finance-test:${{ steps.image.outputs.tag }}
+          cache-from: type=gha,scope=test
+          cache-to: type=gha,mode=max,scope=test
 
       - name: Run tests
         run: docker run --rm finance-test pytest -v -n auto
+
+      - if: github.event_name == 'push'
+        uses: docker/login-action@v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push test image
+        if: github.event_name == 'push'
+        run: docker push ghcr.io/fibboo/finance-test:${{ steps.image.outputs.tag }}
 
   frontend:
     needs: changes
