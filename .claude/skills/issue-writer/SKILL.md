@@ -175,7 +175,7 @@ Project, through the tools of the `github-projects` MCP server (`.mcp.json`):
 - Set its status: `projects_write` with `{"method": "update_project_item", "owner": "fibboo", "project_number": 3, "item_owner": "fibboo", "item_repo": "finance", "issue_number": <number>, "updated_field": {"name": "Status", "value": "<status name>"}}`. The response's `fields` show the status set.
 - Read its status: add the issue as above to get its `item_id`, then `projects_get` with `{"method": "get_project_item", "owner": "fibboo", "project_number": 3, "item_id": <item_id>, "field_names": ["Status"]}` and read the value of the `Status` field.
 
-Where the `github-projects` tools are not in the session, use `gh project`, which needs the `project` scope; on a scope error, tell the user to run `gh auth refresh -h github.com -s project` (in Claude Code: `! gh auth refresh -h github.com -s project`) and retry:
+Where the `github-projects` tools are not in the session or their calls fail, use `gh project`, which needs the `project` scope; on a scope error, tell the user to run `gh auth refresh -h github.com -s project` (in Claude Code: `! gh auth refresh -h github.com -s project`) and retry:
 
 - Add an issue and get its item id: `gh project item-add 3 --owner fibboo --url <issue_url> --format json`, and read `.id`; it returns the existing item for an issue already in the project.
 - Set its status: `gh project item-edit --project-id PVT_kwHOABjdYM4AFY44 --id <item_id> --field-id PVTSSF_lAHOABjdYM4AFY44zgDGv5k --single-select-option-id <option_id>`, with the option id from **Repository and Project**.
@@ -209,7 +209,7 @@ Where those commands are refused too, finish the other steps and end the report 
 
    For a Container, show the parent draft first, then each sub-issue draft in order.
 8. **Wait for approval** under **Approval and Body Files** before running any GitHub write command.
-9. Create the issue (see Commands), assigned to `@me`. Always add it to the project and set the status the approved draft names (see Commands). If creation succeeded but a later step failed, resume from the existing issue rather than creating a duplicate.
+9. Create the issue (see Commands), assigned to the login from `gh api user`. Always add it to the project and set the status the approved draft names (see Commands). If creation succeeded but a later step failed, resume from the existing issue rather than creating a duplicate.
 10. For a Container: create each sub-issue in order using step 9, including assignment, project placement and the status its draft names for every child. Link each child to the Container, then verify the links.
 11. Set every blocker the approved draft lists, for each created issue, after all issues of the request exist, then verify them (see Commands).
 12. For every created issue with a Mockups section: push its PNGs to its folder in the `assets` branch, and its sources to the folder that keeps them, and edit its body to put its number into the links.
