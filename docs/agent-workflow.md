@@ -22,7 +22,16 @@ A request to inspect or discuss work authorizes gathering evidence and reporting
 2. Run isort on changed backend Python files.
 3. Run only the tests affected by the changes. For rules or documentation without corresponding product tests, skip product tests.
 
-Use the [formatting commands](../CLAUDE.md#format) and [test commands](../CLAUDE.md#tests) in `CLAUDE.md`.
+Use the [formatting commands](../CLAUDE.md#format) and [test commands](../CLAUDE.md#tests) in `CLAUDE.md`. A cloud session first gets the backend test image as **Cloud session** describes.
+
+## Cloud session
+
+A cloud session cannot build `backend/tests/Dockerfile`: its proxy refuses plain HTTP and the Debian and PostgreSQL package hosts are not reachable. It runs the backend tests and the local stack from the image that CI publishes on every push to `main`, which needs the environment's [GHCR access](agent-setup.md#ghcr-image-access).
+
+1. Start `dockerd` in the background and wait until `docker info` answers.
+2. When `git diff --quiet origin/main -- backend/tests/Dockerfile backend/requirements/` finds no difference, pull `ghcr.io/fibboo/finance-test:<sha>`, where `<sha>` is `git log -1 --format=%H origin/main -- backend/tests/Dockerfile backend/requirements/`. Tag it `finance-test` for the test commands of `CLAUDE.md`, and with the `backend` image name that `docker compose config --images` prints for the stack.
+3. When the branch changes those paths, or the tag does not exist yet, the session has no image: say so, and leave the backend tests to the pull request's `tests` job.
+4. For the browser check, run `docker compose up -d --no-build postgres mock-oidc backend`. The backend does not start on an empty database, so run `docker compose run --rm --no-deps -T backend alembic upgrade head`, restart `backend` and wait until `GET /dictionaries/user` on port 8000 answers 200 before seeding.
 
 ## Code Review
 
@@ -36,7 +45,7 @@ Use the [formatting commands](../CLAUDE.md#format) and [test commands](../CLAUDE
 
 When the issue diff touches `frontend/`, check whether it changes the UI. If the UI is unaffected, say so and skip the check. Otherwise, start the browser check once the final review result has been shown. When there are proposed fixes, wait for the developer’s decision and push any approved fixes before starting.
 
-- Run headless Chromium through Playwright (`playwright@1.65.0`, installed outside the repository). Run Compose from the issue's checkout and stop a stack from another checkout first. Use `mock-oidc` to sign in as an existing local user, or seed a new username when none exists. In a cloud session, seed the `light` dataset with the scenarios the checked flow needs, never `full`. When the flow needs data that no scenario holds, the issue's PR adds a scenario with only those rows to `backend/scripts/seed.py`. Get developer consent before recreating a user.
+- Run headless Chromium through Playwright (`playwright@1.65.0`, installed outside the repository). Run Compose from the issue's checkout and stop a stack from another checkout first. A cloud session starts the stack as **Cloud session** describes. Use `mock-oidc` to sign in as an existing local user, or seed a new username when none exists. In a cloud session, seed the `light` dataset with the scenarios the checked flow needs, never `full`. When the flow needs data that no scenario holds, the issue's PR adds a scenario with only those rows to `backend/scripts/seed.py`. Get developer consent before recreating a user.
 - Announce the number of smoke scenarios before running them. Group by screen and cover the changed flow and affected loading, empty and error states. Intercepting `/api` is acceptable. When several screens share changed code, use a representative screen and rely on unit coverage for combinations already tested.
 - Run each scenario at 384 × 824 and at 1707 × 940 with device scale factor 1.5 for the desktop viewport. Use dark theme, and use both themes when the change depends on the theme. Run each scenario once unless its script or the product code was fixed.
 - Report what ran, what failed, what changed in the script after a failure, and a proposed fix for each failed scenario. Commit and push approved scenario fixes, using **Before every commit**, then rerun only the failed scenarios without another review round. A later behavior change requested by the developer that is unrelated to a failed scenario goes through review before checking its affected scenarios again.
