@@ -280,6 +280,10 @@ function SelectedAccount({
   }
 
   function dropSelectedAccount({ isReplaced }: Readonly<{ isReplaced: boolean }>) {
+    if (!isChoiceWritten) {
+      return;
+    }
+
     setSearchParams(writeShownAccount({ searchParams, accountId: undefined, opened }), {
       preventScrollReset: true,
       replace: isReplaced,

@@ -717,6 +717,74 @@ test('goes back from the opened location to the From account beside the transact
   expect(router.state.location.search).toBe(`?transaction=${expenseAtSpar.id}`);
 });
 
+test('closes only the entry opened beside the transaction', async () => {
+  // arrange
+  vi.stubGlobal('innerWidth', 1440);
+  const user = userEvent.setup();
+  server.use(
+    http.get(`http://localhost/api/accounting/locations/${spar.id}`, () => HttpResponse.json(spar)),
+  );
+  const { router } = render(<ShownEntryColumn />, {
+    initialEntries: [`/transactions?transaction=${expenseAtSpar.id}`],
+  });
+  const transactionDetails = await screen.findByRole('dialog', { name: 'Transaction details' });
+  await user.click(await within(transactionDetails).findByRole('link', { name: 'Spar' }));
+  const details = await screen.findByRole('dialog', { name: 'Location details' });
+  await user.click(await within(details).findByRole('heading', { level: 2, name: 'Spar' }));
+
+  // act
+  await user.keyboard('{Escape}');
+
+  // assert
+  await waitFor(() => {
+    expect(router.state.location.search).toBe(`?transaction=${expenseAtSpar.id}`);
+  });
+  expect(screen.getByRole('dialog', { name: 'Transaction details' })).toBeInTheDocument();
+  expect(await screen.findByRole('dialog', { name: 'Account details' })).toBeInTheDocument();
+});
+
+test('keeps the URL when the From account beside the transaction is deleted', async () => {
+  // arrange
+  vi.stubGlobal('innerWidth', 1440);
+  const user = userEvent.setup();
+  const emptyWallet = { ...wallet, balance: '0', base_currency_balance: '0' };
+  let account: components['schemas']['Account'] = emptyWallet;
+  server.use(
+    http.get(`http://localhost/api/accounting/accounts/${wallet.id}`, () =>
+      HttpResponse.json(account),
+    ),
+    // a second account keeps Delete available
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: [wallet, { ...wallet, id: '7f0c2f4e-8c1a-4b9e-9d1f-0e6a3c2b1a04', name: 'Card' }],
+        total: 2,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+    http.delete(`http://localhost/api/accounting/accounts/${wallet.id}`, () => {
+      account = { ...emptyWallet, status: 'DELETED' };
+      return HttpResponse.json(account);
+    }),
+  );
+  const { router } = render(<ShownEntryColumn />, {
+    initialEntries: [`/transactions?transaction=${expense.id}`],
+  });
+  const details = await screen.findByRole('dialog', { name: 'Account details' });
+  await user.click(await within(details).findByRole('button', { name: 'Delete account' }));
+  const locationKey = router.state.location.key;
+  const confirmation = screen.getByRole('alertdialog', { name: 'Delete this account?' });
+
+  // act
+  await user.click(within(confirmation).getByRole('button', { name: 'Delete' }));
+
+  // assert
+  expect(await within(details).findByText('Deleted')).toBeInTheDocument();
+  expect(router.state.location.key).toBe(locationKey);
+  expect(router.state.location.search).toBe(`?transaction=${expense.id}`);
+});
+
 test('opens the location in place of the card on a narrower desktop', async () => {
   // arrange
   // 1280 px fit the transaction details beside a catalog but not a third column

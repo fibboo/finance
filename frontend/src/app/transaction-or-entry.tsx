@@ -66,6 +66,11 @@ function isSameEntry({
   return isSame;
 }
 
+function writeDroppedEntry(searchParams: URLSearchParams): URLSearchParams {
+  const droppedSearchParams = writeSelectedEntry({ searchParams, entry: undefined });
+  return droppedSearchParams;
+}
+
 function readFromAccountId(transaction: Readonly<Transaction>): string {
   const fromAccountId =
     transaction.transaction_type === 'ADJUSTMENT'
@@ -117,6 +122,7 @@ export function TransactionOrEntry({
     label: BACK_LABEL,
     returnFocusId: transactionId === undefined ? '' : readTransactionLinkId(transactionId),
   };
+  const writeClosed = isEntryBeside ? writeDroppedEntry : writeClosedEntry;
   const transactionDetails = (
     <>
       {isEntryOfOtherOwner && <Navigate to={back.to} replace state={locationState} />}
@@ -169,7 +175,7 @@ export function TransactionOrEntry({
         />
       )
     ) : shownEntry.kind === 'location' ? (
-      <SelectedLocationDetails locationId={shownEntry.id} back={back} />
+      <SelectedLocationDetails locationId={shownEntry.id} back={back} writeClosed={writeClosed} />
     ) : (
       <SelectedAccountDetails
         form="panel"
@@ -184,7 +190,7 @@ export function TransactionOrEntry({
               searchParams: shownSearchParams,
               entry: accountId === undefined ? undefined : { kind: 'account', id: accountId },
             }),
-          writeClosed: writeClosedEntry,
+          writeClosed,
         }}
         isKeptOpenOnDesktop={false}
         isMoneyAccountOnly={false}
