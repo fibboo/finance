@@ -1,0 +1,6 @@
+{
+  "enabledMcpjsonServers": ["github-projects"],
+  "permissions": {
+    "allow": ["mcp__github-projects__projects_get", "mcp__github-projects__projects_write"]
+  }
+}
