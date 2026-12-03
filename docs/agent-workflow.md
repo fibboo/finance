@@ -102,6 +102,7 @@ Use the same inputs in fresh Codex and Claude Code sessions from the target chec
 | Review a backend API change with only the regenerated frontend schema | Apply the module-split exception, select tests by the affected paths and skip browser testing when the UI is unaffected. |
 | Follow an approved frontend fix after review | Apply the repeat condition, report the reviewed and final SHAs and start the browser check only after review is complete. |
 | Prepare a draft issue with a contract change | Present the full draft with its contract examples and wait for approval before any GitHub write. |
+| Refine an issue that changes a screen | Put the variants on a Design canvas (Codex: a Sites preview), give its link before the question that asks for a choice, and offer no variant as an image in the chat. |
 | Inspect work in another checkout | Use the target worktree's rules and changed paths, including newly added rules. |
 | Run Codex review for a finished issue | A separate subagent inspects the intended revisions and the author waits for its report before proposing fixes. |
 
