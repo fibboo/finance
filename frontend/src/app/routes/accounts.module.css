@@ -6,11 +6,18 @@
   padding-bottom: var(--size-fab-room);
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
 }
 
 .plainList,
 .accountRows {
   display: contents;
+}
+
+.flatPanel,
+.groupPanel {
+  display: flex;
+  flex-direction: column;
 }
 
 @media (--desktop) {
@@ -28,6 +35,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
+    gap: var(--space-4);
   }
 
   .plainList {
@@ -36,8 +44,19 @@
 
   .list {
     flex: 1 0 var(--size-catalog-list);
+  }
+
+  .flatPanel,
+  .groupPanel {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
     border-radius: var(--radius-panel);
     overflow: clip;
+  }
+
+  .flatPanel {
     background: var(--color-panel);
   }
 

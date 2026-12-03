@@ -20,6 +20,7 @@ const wallet = {
   base_currency_rate: '1',
   status: 'ACTIVE',
   base_currency_balance: '412.50',
+  classification_id: defaultMoneyTypeId,
 } satisfies components['schemas']['Account'];
 
 const creditCard = {
@@ -41,8 +42,33 @@ const travelCard = {
   base_currency_balance: '0',
 } satisfies components['schemas']['Account'];
 
+const spendingTypeId = '20000000-0000-4000-8000-000000000001';
+
+const balanceSummary = {
+  account_count: 2,
+  total_balance: '94.10',
+  estimated_total_balance: null,
+  has_unvalued_balance: false,
+  estimate_rates: [],
+} satisfies components['schemas']['AccountBalanceSummary'];
+
 beforeEach(() => {
   server.use(
+    // the type of the main card next to the default one
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json([
+        { id: defaultMoneyTypeId, name: 'Standard', kind: 'MONEY_ACCOUNT', is_default: true },
+        { id: spendingTypeId, name: 'Spending', kind: 'MONEY_ACCOUNT', is_default: false },
+      ] satisfies components['schemas']['Classification'][]),
+    ),
+    // the totals and the balance of each type, listed before the account details it would match
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json({
+        total: balanceSummary,
+        filtered: balanceSummary,
+        types: [{ ...balanceSummary, classification_id: defaultMoneyTypeId }],
+      } satisfies components['schemas']['AccountSummary']),
+    ),
     http.get('http://localhost/api/user/me', () =>
       HttpResponse.json({
         id: '0b5c1f0e-1d7b-4a52-9f3a-2f1a6f0c8d11',
@@ -279,8 +305,9 @@ test('narrows the list to the accounts matching a term of at least 3 characters'
   expect(
     screen.getByRole('heading', { level: 1, name: 'Accounts, 2 accounts' }),
   ).toBeInTheDocument();
-  expect(searchTerms).toEqual([null, 'cre']);
-  expect(orders).toEqual(['recent_use', 'recent_use']);
+  // the active accounts, every page of them for the groups, then the search
+  expect(searchTerms).toEqual([null, null, 'cre']);
+  expect(orders).toEqual(['recent_use', 'recent_use', 'recent_use']);
 });
 
 test('reads the term from the URL and clears it into a focused field when nothing matches', async () => {
@@ -392,7 +419,7 @@ test('requests every checked account type of more than two and repeats it in the
     savingsTypeId,
     defaultMoneyTypeId,
   ]);
-  expect(await screen.findByText('Travel card')).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: 'Travel card' })).toBeInTheDocument();
   expect(requestedQueries.some((query) => query.getAll('classification_ids').length === 3)).toBe(
     false,
   );
@@ -414,7 +441,7 @@ const mainCard = {
   currency: 'EUR',
   color: '#5B6CD9',
   description: 'Salary card, Intesa',
-  classification_id: '20000000-0000-4000-8000-000000000001',
+  classification_id: spendingTypeId,
   base_currency_rate: '0.9161',
   base_currency_balance: '3471.20',
 } satisfies components['schemas']['Account'];
@@ -591,6 +618,10 @@ test('keeps the focus on the rows while the arrow keys move through them and sho
   await screen.findByRole('link', { name: 'Wallet' });
   await user.tab();
   await user.tab();
+  await user.tab();
+  await user.tab();
+  const types = screen.getByRole('region', { name: 'Accounts by type' });
+  expect(within(types).getByRole('link', { name: /^All/ })).toHaveFocus();
   await user.tab();
   await user.tab();
   expect(screen.getByRole('link', { name: 'Wallet' })).toHaveFocus();
@@ -1845,4 +1876,475 @@ test('keeps a deleted account opened by its link with Deleted off open after Res
   await waitFor(() => {
     expect(within(details).getByRole('link', { name: 'Transactions' })).toHaveFocus();
   });
+});
+
+const savingsTypeId = '20000000-0000-4000-8000-000000000009';
+
+const savingsAccount = {
+  ...wallet,
+  name: 'Savings account',
+  id: '9d1f0e6a-3c2b-4b9e-8c1a-7f0c2f4e1a07',
+  balance: '1000.00',
+  base_currency_balance: '1000.00',
+  classification_id: savingsTypeId,
+} satisfies components['schemas']['Account'];
+
+const groupedMainCard = {
+  ...mainCard,
+  currency: 'USD',
+  balance: '3471.20',
+  base_currency_rate: '1',
+  description: null,
+} satisfies components['schemas']['Account'];
+
+const typeSummary = {
+  total: { ...balanceSummary, account_count: 4, total_balance: '4565.30' },
+  filtered: { ...balanceSummary, account_count: 4, total_balance: '4565.30' },
+  types: [
+    {
+      ...balanceSummary,
+      account_count: 1,
+      total_balance: '3471.20',
+      classification_id: spendingTypeId,
+    },
+    { ...balanceSummary, classification_id: defaultMoneyTypeId },
+    {
+      ...balanceSummary,
+      account_count: 1,
+      total_balance: '1000.00',
+      classification_id: savingsTypeId,
+    },
+  ],
+} satisfies components['schemas']['AccountSummary'];
+
+const groupedAccounts = [wallet, groupedMainCard, creditCard, savingsAccount];
+
+const typeClassifications = [
+  { id: defaultMoneyTypeId, name: 'Standard', kind: 'MONEY_ACCOUNT', is_default: true },
+  { id: spendingTypeId, name: 'Spending', kind: 'MONEY_ACCOUNT', is_default: false },
+  { id: savingsTypeId, name: 'Savings', kind: 'MONEY_ACCOUNT', is_default: false },
+] satisfies components['schemas']['Classification'][];
+
+function serveGroupedAccounts() {
+  server.use(
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json(typeClassifications),
+    ),
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json(typeSummary),
+    ),
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const classificationIds = new URL(request.url).searchParams.getAll('classification_ids');
+      const items =
+        classificationIds.length === 0
+          ? groupedAccounts
+          : groupedAccounts.filter((account) =>
+              classificationIds.includes(account.classification_id),
+            );
+      return HttpResponse.json({
+        items,
+        total: items.length,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']);
+    }),
+  );
+}
+
+test('groups the active accounts by type in the order of the summary under the total and the type strip', async () => {
+  // arrange
+  serveGroupedAccounts();
+
+  // act
+  render(<Component />);
+
+  // assert
+  const balances = await screen.findByRole('region', { name: 'Account balances' });
+  await within(balances).findByRole('heading', { name: /^Spending/ });
+  expect(
+    within(balances)
+      .getAllByRole('heading', { level: 2 })
+      .map((heading) => heading.textContent),
+  ).toEqual([
+    'Spending · 1, 1 account$3,471.20',
+    'Standard · 2, 2 accounts$94.10',
+    'Savings · 1, 1 account$1,000.00',
+  ]);
+  expect(
+    within(screen.getByRole('region', { name: 'Standard' }))
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+  ).toEqual(['Wallet', 'Credit card']);
+  expect(await screen.findByRole('region', { name: 'Account totals' })).toHaveTextContent(
+    'Total balance · USD$4,565.30',
+  );
+  const types = screen.getByRole('region', { name: 'Accounts by type' });
+  expect(
+    within(types)
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+  ).toEqual([
+    'All44 accounts$4,565.30Every type',
+    expect.stringMatching(/^Spending11 account\$3,471\.20/),
+    expect.stringMatching(/^Standard22 accounts\$94\.10/),
+    expect.stringMatching(/^Savings11 account\$1,000\.00/),
+  ]);
+  expect(within(types).getByRole('link', { name: /^All/ })).toHaveAttribute('aria-current', 'true');
+});
+
+test('shows only the accounts of a type chosen in the strip and all of them again from All', async () => {
+  // arrange
+  const user = userEvent.setup();
+  serveGroupedAccounts();
+  const { router } = render(<Component />, { initialEntries: [`/?account=${wallet.id}`] });
+  const types = await screen.findByRole('region', { name: 'Accounts by type' });
+
+  // act
+  await user.click(await within(types).findByRole('link', { name: /^Standard/ }));
+
+  // assert
+  await waitFor(() => {
+    expect(screen.queryByRole('link', { name: 'Main card' })).not.toBeInTheDocument();
+  });
+  expect(await screen.findByRole('link', { name: 'Wallet' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: /^Standard,/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Account balances' })).not.toHaveTextContent(
+    'Standard',
+  );
+  expect(within(types).getByRole('link', { name: /^Standard/ })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  expect(screen.getByRole('region', { name: 'Account totals' })).not.toHaveTextContent(/matched/);
+  const search = new URLSearchParams(router.state.location.search);
+  expect(search.getAll('account_type')).toEqual([defaultMoneyTypeId]);
+  expect(search.get('account')).toBeNull();
+
+  // act
+  await user.click(within(types).getByRole('link', { name: /^All/ }));
+
+  // assert
+  expect(await screen.findByRole('heading', { name: /^Spending,/ })).toBeInTheDocument();
+  expect(new URLSearchParams(router.state.location.search).getAll('account_type')).toEqual([]);
+});
+
+test('shows a partial total with its notice behind the rates button', async () => {
+  // arrange
+  const user = userEvent.setup();
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json({
+        ...typeSummary,
+        total: { ...typeSummary.total, has_unvalued_balance: true },
+      }),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: [wallet, creditCard],
+        total: 2,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+  );
+  render(<Component />);
+  const totals = await screen.findByRole('region', { name: 'Account totals' });
+  expect(await within(totals).findByText('Partial')).toBeInTheDocument();
+  expect(totals).not.toHaveTextContent('Estimate unavailable');
+
+  // act
+  await user.click(within(totals).getByRole('button', { name: 'Applied exchange rates' }));
+
+  // assert
+  expect(within(totals).getByRole('button', { name: 'Applied exchange rates' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  expect(totals).toHaveTextContent(
+    'Estimate unavailable: some balances have no rate yet and are left out of this total.',
+  );
+});
+
+test('shows the total without the rates button when every balance is valued', async () => {
+  // arrange
+  serveGroupedAccounts();
+
+  // act
+  render(<Component />);
+
+  // assert
+  const totals = await screen.findByRole('region', { name: 'Account totals' });
+  await within(totals).findByText('$4,565.30');
+  expect(within(totals).queryByRole('button')).not.toBeInTheDocument();
+});
+
+test('shows the matched accounts as one list with their types and total and the groups again when the search is cleared', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const summaryTerms: (string | null)[] = [];
+  server.use(
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json(typeClassifications),
+    ),
+    http.get('http://localhost/api/accounting/accounts/summary', ({ request }) => {
+      const searchTerm = new URL(request.url).searchParams.get('search_term');
+      summaryTerms.push(searchTerm);
+      return HttpResponse.json(
+        searchTerm === 'card'
+          ? {
+              ...typeSummary,
+              filtered: {
+                ...balanceSummary,
+                account_count: 2,
+                total_balance: '3152.80',
+                estimated_total_balance: '3152.80',
+              },
+            }
+          : typeSummary,
+      );
+    }),
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const items =
+        new URL(request.url).searchParams.get('search_term') === 'card'
+          ? [groupedMainCard, creditCard]
+          : groupedAccounts;
+      return HttpResponse.json({
+        items,
+        total: items.length,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']);
+    }),
+  );
+  render(<Component />);
+  await screen.findByRole('heading', { name: /^Spending,/ });
+
+  // act
+  await user.type(screen.getByRole('searchbox', { name: 'Search accounts' }), 'card');
+
+  // assert
+  const totals = screen.getByRole('region', { name: 'Account totals' });
+  expect(await within(totals).findByText('2 accounts matched')).toBeInTheDocument();
+  expect(totals).toHaveTextContent('≈ $3,152.80');
+  expect(totals).toHaveTextContent('The filtered total also includes the estimated balance.');
+  expect(screen.queryByRole('heading', { name: /^Standard,/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Account balances' })).toHaveTextContent(
+    'Spending · USD',
+  );
+  expect(summaryTerms).toContain('card');
+
+  // the groups come back once the search is cleared
+  await user.clear(screen.getByRole('searchbox', { name: 'Search accounts' }));
+  expect(await screen.findByRole('heading', { name: /^Spending,/ })).toBeInTheDocument();
+  expect(within(totals).queryByText(/matched/)).not.toBeInTheDocument();
+});
+
+test('lists every account of a type with more than 100 accounts', async () => {
+  // arrange
+  const manyAccounts = Array.from({ length: 150 }, (_, index) => ({
+    ...wallet,
+    name: `Account ${String(index + 1)}`,
+    id: `7f0c2f4e-8c1a-4b9e-9d1f-${String(index).padStart(12, '0')}`,
+  })) satisfies components['schemas']['Account'][];
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json({
+        ...typeSummary,
+        types: [{ ...balanceSummary, account_count: 150, classification_id: defaultMoneyTypeId }],
+      }),
+    ),
+    http.get('http://localhost/api/accounting/accounts', ({ request }) => {
+      const page = Number(new URL(request.url).searchParams.get('page') ?? '1');
+      return HttpResponse.json({
+        items: manyAccounts.slice((page - 1) * 100, page * 100),
+        total: 150,
+        page,
+        size: 100,
+        pages: 2,
+      } satisfies components['schemas']['Page_Account_']);
+    }),
+  );
+
+  // act
+  render(<Component />);
+
+  // assert
+  expect(await screen.findByRole('link', { name: 'Account 150' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /^Standard,/ })).toHaveTextContent('150 accounts');
+});
+
+test('shows the currencies error instead of the totals and the groups while the currencies fail', async () => {
+  // arrange
+  server.use(
+    http.get('http://localhost/api/dictionaries/accounting', () =>
+      HttpResponse.json(null, { status: 500 }),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: [wallet, creditCard],
+        total: 2,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+  );
+
+  // act
+  render(<Component />);
+
+  // assert
+  const totals = await screen.findByRole('region', { name: 'Account totals' });
+  expect(await within(totals).findByText("Couldn't load the currencies")).toBeInTheDocument();
+  expect(within(totals).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  expect(totals).not.toHaveTextContent('Total balance');
+  await waitFor(() => {
+    expect(screen.getAllByText("Couldn't load the currencies")).toHaveLength(2);
+  });
+  expect(screen.queryByRole('heading', { name: /^Standard,/ })).not.toBeInTheDocument();
+});
+
+test('shows the groups without balances while the summary fails', async () => {
+  // arrange
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', () =>
+      HttpResponse.json(null, { status: 500 }),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: [wallet, creditCard],
+        total: 2,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+  );
+
+  // act
+  render(<Component />);
+
+  // assert
+  expect(await screen.findByRole('heading', { name: /^Standard,/ })).toHaveTextContent(
+    /^Standard · 2, 2 accounts$/,
+  );
+  expect(await screen.findByText('Account totals could not be loaded.')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Wallet' })).toBeInTheDocument();
+});
+
+test('keeps the total balance and shows the error in the filtered line while only the filtered summary fails', async () => {
+  // arrange
+  const user = userEvent.setup();
+  serveGroupedAccounts();
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', ({ request }) =>
+      new URL(request.url).searchParams.get('search_term') === 'card'
+        ? HttpResponse.json(null, { status: 500 })
+        : HttpResponse.json(typeSummary),
+    ),
+  );
+  render(<Component />);
+  const totals = await screen.findByRole('region', { name: 'Account totals' });
+  await within(totals).findByText('$4,565.30');
+
+  // act
+  await user.type(screen.getByRole('searchbox', { name: 'Search accounts' }), 'card');
+
+  // assert
+  expect(
+    await within(totals).findByText('Filtered total could not be loaded.'),
+  ).toBeInTheDocument();
+  expect(totals).toHaveTextContent('Total balance · USD$4,565.30');
+  expect(totals).not.toHaveTextContent(/matched/);
+});
+
+test('marks the only type as chosen in the strip once it is tapped', async () => {
+  // arrange
+  const user = userEvent.setup();
+  server.use(
+    http.get('http://localhost/api/accounting/classifications/MONEY_ACCOUNT', () =>
+      HttpResponse.json([
+        { id: defaultMoneyTypeId, name: 'Standard', kind: 'MONEY_ACCOUNT', is_default: true },
+      ] satisfies components['schemas']['Classification'][]),
+    ),
+    http.get('http://localhost/api/accounting/accounts', () =>
+      HttpResponse.json({
+        items: [wallet, creditCard],
+        total: 2,
+        page: 1,
+        size: 100,
+        pages: 1,
+      } satisfies components['schemas']['Page_Account_']),
+    ),
+  );
+  render(<Component />);
+  const types = await screen.findByRole('region', { name: 'Accounts by type' });
+
+  // act
+  await user.click(await within(types).findByRole('link', { name: /^Standard/ }));
+
+  // assert
+  await waitFor(() => {
+    expect(within(types).getByRole('link', { name: /^Standard/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+  });
+  expect(within(types).getByRole('link', { name: /^All/ })).not.toHaveAttribute('aria-current');
+});
+
+test('keeps the filtered total and shows the error in the total line while only the total summary fails', async () => {
+  // arrange
+  const user = userEvent.setup();
+  serveGroupedAccounts();
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', ({ request }) =>
+      new URL(request.url).searchParams.get('search_term') === 'card'
+        ? HttpResponse.json({
+            ...typeSummary,
+            filtered: { ...balanceSummary, account_count: 2, total_balance: '3152.80' },
+          })
+        : HttpResponse.json(null, { status: 500 }),
+    ),
+  );
+  render(<Component />);
+  const totals = await screen.findByRole('region', { name: 'Account totals' });
+  await within(totals).findByText('Account totals could not be loaded.');
+
+  // act
+  await user.type(screen.getByRole('searchbox', { name: 'Search accounts' }), 'card');
+
+  // assert
+  expect(await within(totals).findByText('2 accounts matched')).toBeInTheDocument();
+  expect(totals).toHaveTextContent('Total balance could not be loaded.');
+  expect(totals).not.toHaveTextContent('Total balance · USD');
+});
+
+test('retries both summaries from one error while both fail', async () => {
+  // arrange
+  const user = userEvent.setup();
+  const searchTerms: (string | null)[] = [];
+  serveGroupedAccounts();
+  server.use(
+    http.get('http://localhost/api/accounting/accounts/summary', ({ request }) => {
+      searchTerms.push(new URL(request.url).searchParams.get('search_term'));
+      return HttpResponse.json(null, { status: 500 });
+    }),
+  );
+  render(<Component />, { initialEntries: ['/?search=card'] });
+  const totals = await screen.findByRole('region', { name: 'Account totals' });
+  await within(totals).findByText('Account totals could not be loaded.');
+  searchTerms.length = 0;
+
+  // act
+  await user.click(within(totals).getByRole('button', { name: 'Try again' }));
+
+  // assert
+  await waitFor(() => {
+    expect(searchTerms).toEqual(expect.arrayContaining([null, 'card']));
+  });
+  expect(within(totals).getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
 });

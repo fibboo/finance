@@ -34,6 +34,9 @@ export function CatalogFilters<Key extends string>({
       className={[
         styles['catalogFilters'],
         summary === undefined ? undefined : styles['withSummary'],
+        summary !== undefined && segment === undefined && onDeletedShownChange === undefined
+          ? styles['summaryOnly']
+          : undefined,
       ]
         .filter(Boolean)
         .join(' ')}

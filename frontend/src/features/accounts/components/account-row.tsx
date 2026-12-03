@@ -86,14 +86,16 @@ export function AccountRow({
             </>
           )}
         </Link>
-        <span className={styles['currency']}>
-          {typeLabel !== undefined && <span className={styles['typeLabel']}>{typeLabel}</span>}
-          <span className={styles['currencySuffix']}>
-            {typeLabel !== undefined && ' · '}
-            {account.currency}
-            {rateText !== undefined && ` · ${rateText}`}
+        {(typeLabel !== undefined || account.currency !== baseCurrency) && (
+          <span className={styles['currency']}>
+            {typeLabel !== undefined && <span className={styles['typeLabel']}>{typeLabel}</span>}
+            <span className={styles['currencySuffix']}>
+              {typeLabel !== undefined && ' · '}
+              {account.currency}
+              {rateText !== undefined && ` · ${rateText}`}
+            </span>
           </span>
-        </span>
+        )}
       </span>
       <span className={styles['balance']}>
         {estimatedBaseBalance === null ? (

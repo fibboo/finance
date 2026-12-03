@@ -104,6 +104,7 @@
   --size-line: 0.1875rem;
   --size-skeleton-text-sm: 0.5625rem;
   --size-skeleton-text: 0.75rem;
+  --size-group-heading: calc(var(--font-size-sm) * var(--line-height-title) + var(--space-2) * 2);
   --size-skeleton-text-lg: 1rem;
   --size-mark: 0.625rem;
   --size-mark-lg: 0.875rem;
@@ -133,6 +134,7 @@
   --size-skeleton-balance: 2rem;
   --size-skeleton-balance-lg: 3.125rem;
   --size-account-mark-sm: 1.75rem;
+  --size-strip-arrow: 1.75rem;
   --size-account-mark-lg: 2.5rem;
   --size-import-sidebar: 24rem;
   --size-import-progress: 4.75rem;

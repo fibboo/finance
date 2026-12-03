@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { LoadError } from '@/components/load-error/load-error';
@@ -13,16 +14,27 @@ import {
   writeSelectedAccount,
 } from '../api/selected-account';
 import type { Classification } from '../api/classification-queries';
+import { AccountGroup } from './account-group';
+import type { AccountGroup as Group } from './account-group-list';
 import styles from './account-groups.module.css';
 import { AccountRow } from './account-row';
 import { AccountRowSkeleton } from './account-row-skeleton';
 
 type Account = components['schemas']['Account'];
+type AccountTypeBalance = components['schemas']['AccountTypeBalance'];
 
 const ACCOUNT_SKELETON_COUNT = 3;
 
+export type AccountListLayout =
+  | Readonly<{ kind: 'flat'; accounts: readonly Account[] | undefined; isTypeShown: boolean }>
+  | Readonly<{
+      kind: 'grouped';
+      groups: readonly Group[] | undefined;
+      renderBalance: ((typeBalance: Readonly<AccountTypeBalance>) => ReactNode) | undefined;
+    }>;
+
 type AccountGroupsProps = Readonly<{
-  accounts: readonly Account[] | undefined;
+  layout: AccountListLayout;
   classifications: readonly Classification[] | undefined;
   topAccountId: string | undefined;
   baseCurrency: string;
@@ -32,7 +44,7 @@ type AccountGroupsProps = Readonly<{
 }>;
 
 export function AccountGroups({
-  accounts,
+  layout,
   classifications,
   topAccountId,
   baseCurrency,
@@ -51,57 +63,72 @@ export function AccountGroups({
     currencyMinorUnitsLoad.status === 'success'
       ? currencyMinorUnitsLoad.currencyMinorUnits
       : undefined;
-  const isLoading = accounts === undefined || currencyMinorUnitsLoad.status === 'pending';
+  const isListLoaded =
+    layout.kind === 'flat' ? layout.accounts !== undefined : layout.groups !== undefined;
+  const isLoading = !isListLoaded || currencyMinorUnitsLoad.status === 'pending';
+  const isListShown = isListLoaded && currencyMinorUnitsLoad.status === 'success';
+
+  function renderAccount(account: Account, isTypeShown: boolean) {
+    if (account.currency === null || currencyMinorUnits === undefined) return null;
+    const isShownByDefault = selectedAccountId === undefined && account.id === topAccountId;
+    return (
+      <AccountRow
+        key={account.id}
+        account={{ ...account, currency: account.currency }}
+        baseCurrency={baseCurrency}
+        currencyMinorUnits={currencyMinorUnits}
+        typeLabel={
+          isTypeShown
+            ? readClassificationLabel({
+                classifications,
+                classificationId: account.classification_id,
+              })
+            : undefined
+        }
+        linkId={readAccountLinkId(account.id)}
+        to={{
+          search: writeSelectedAccount({
+            searchParams: listSearchParams,
+            accountId: account.id,
+          }).toString(),
+        }}
+        isSelected={account.id === selectedAccountId}
+        isShownByDefault={isShownByDefault}
+        arrowKeySelection={arrowKeySelection}
+      />
+    );
+  }
+
   return (
     <section
-      className={styles['accountGroups']}
+      className={layout.kind === 'flat' ? styles['accountGroups'] : styles['typeGroups']}
       aria-label={isLoading ? undefined : 'Account balances'}
       aria-busy={isLoading}
     >
-      <div className={styles['columns']} aria-hidden="true">
-        <span>Account</span>
-        <span className={styles['amountColumn']}>In {baseCurrency}</span>
-      </div>
       {currencyMinorUnitsLoad.status === 'error' && (
         <LoadError message={CURRENCIES_LOAD_ERROR} onRetry={currencyMinorUnitsLoad.retry} />
       )}
       {isLoading && currencyMinorUnitsLoad.status !== 'error' && (
-        <ul className={styles['accounts']}>
+        <ul className={layout.kind === 'flat' ? styles['accounts'] : styles['skeletonAccounts']}>
           {listSkeletonKeys(ACCOUNT_SKELETON_COUNT).map((key) => (
             <AccountRowSkeleton key={key} />
           ))}
         </ul>
       )}
-      {accounts !== undefined && currencyMinorUnits !== undefined && (
+      {isListShown && layout.kind === 'flat' && layout.accounts !== undefined && (
         <ul className={styles['accounts']}>
-          {accounts.map((account) => {
-            if (account.currency === null) return null;
-            const isShownByDefault = selectedAccountId === undefined && account.id === topAccountId;
-            return (
-              <AccountRow
-                key={account.id}
-                account={{ ...account, currency: account.currency }}
-                baseCurrency={baseCurrency}
-                currencyMinorUnits={currencyMinorUnits}
-                typeLabel={readClassificationLabel({
-                  classifications,
-                  classificationId: account.classification_id,
-                })}
-                linkId={readAccountLinkId(account.id)}
-                to={{
-                  search: writeSelectedAccount({
-                    searchParams: listSearchParams,
-                    accountId: account.id,
-                  }).toString(),
-                }}
-                isSelected={account.id === selectedAccountId}
-                isShownByDefault={isShownByDefault}
-                arrowKeySelection={arrowKeySelection}
-              />
-            );
-          })}
+          {layout.accounts.map((account) => renderAccount(account, layout.isTypeShown))}
         </ul>
       )}
+      {isListShown &&
+        layout.kind === 'grouped' &&
+        layout.groups?.map((group) => (
+          <AccountGroup key={group.typeId} group={group} renderBalance={layout.renderBalance}>
+            <ul className={`${styles['accounts'] ?? ''} ${styles['groupAccounts'] ?? ''}`}>
+              {group.accounts.map((account) => renderAccount(account, false))}
+            </ul>
+          </AccountGroup>
+        ))}
     </section>
   );
 }

@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 
-import { AccountBalanceSummary } from '@/features/summary/components/account-balance-summary';
-import type { components } from '@/lib/api-schema';
+import {
+  AccountBalanceSummary,
+  type BalanceSummary,
+} from '@/features/summary/components/account-balance-summary';
 import { type CurrencyMinorUnitsLoad, readMinorUnits } from '@/lib/format-money';
-
-type AccountTypeBalance = components['schemas']['AccountTypeBalance'];
 
 export function readBalanceRenderer({
   baseCurrency,
@@ -14,7 +14,7 @@ export function readBalanceRenderer({
   baseCurrency: string;
   currencyMinorUnitsLoad: CurrencyMinorUnitsLoad;
   isDetailed: boolean;
-}>): ((typeBalance: Readonly<AccountTypeBalance>) => ReactNode) | undefined {
+}>): ((balance: Readonly<BalanceSummary>) => ReactNode) | undefined {
   if (currencyMinorUnitsLoad.status !== 'success') {
     return undefined;
   }
@@ -24,10 +24,10 @@ export function readBalanceRenderer({
     currency: baseCurrency,
   });
 
-  function renderBalance(typeBalance: Readonly<AccountTypeBalance>) {
+  function renderBalance(balance: Readonly<BalanceSummary>) {
     return (
       <AccountBalanceSummary
-        balance={typeBalance}
+        balance={balance}
         baseCurrency={baseCurrency}
         baseMinorUnits={baseMinorUnits}
         isDetailed={isDetailed}

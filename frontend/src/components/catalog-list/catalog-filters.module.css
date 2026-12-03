@@ -113,6 +113,10 @@
     position: sticky;
   }
 
+  .summaryOnly {
+    padding: var(--space-1) var(--space-2);
+  }
+
   .segment {
     background: var(--color-band);
   }

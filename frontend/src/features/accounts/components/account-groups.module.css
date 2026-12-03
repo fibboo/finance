@@ -1,8 +1,8 @@
 @import '@/styles/media.css';
 
-.accountGroups {
-  --columns-top: var(--space-2);
-
+.accountGroups,
+.typeGroups {
+  container-type: inline-size;
   isolation: isolate;
   display: flex;
   flex-direction: column;
@@ -11,18 +11,50 @@
   background: var(--color-panel);
 }
 
-.columns {
-  display: none;
+.typeGroups {
+  padding-top: 0;
+  overflow: clip;
 }
 
-.accounts {
+.accounts,
+.skeletonAccounts {
   margin: 0;
   padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--space-5);
   list-style: none;
 }
 
+.skeletonAccounts {
+  padding-top: var(--space-1);
+}
+
+.groupAccounts {
+  padding-block: var(--space-1);
+}
+
+.accounts a {
+  scroll-margin-top: var(--space-2);
+}
+
+.groupAccounts a {
+  scroll-margin-top: calc(var(--size-group-heading) + var(--space-2));
+}
+
+@container (min-width: 40rem) {
+  .accounts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .accounts > li:nth-child(2) {
+    border-top: 0;
+  }
+}
+
 @media (--desktop) {
-  .accountGroups {
+  .accountGroups,
+  .typeGroups {
     flex: 1 1 auto;
     min-width: 0;
     padding: var(--space-2) var(--space-5) var(--space-3);
@@ -30,39 +62,9 @@
     border-start-end-radius: 0;
   }
 
-  .columns {
-    position: sticky;
-    top: var(--columns-top);
-    z-index: 2;
-    min-height: var(--size-columns-header-lg);
-    padding-left: calc(var(--size-account-mark-sm) + var(--space-3));
-    border-bottom: var(--size-border) solid var(--color-border);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0 var(--space-3);
-    font-size: var(--font-size-sm);
-    color: var(--color-muted);
-    background: var(--color-panel);
-    box-shadow:
-      calc(var(--space-2) * -1) 0 0 var(--color-panel),
-      var(--space-2) 0 0 var(--color-panel);
-  }
-
-  .columns::before {
-    content: '';
-    position: absolute;
-    inset: calc(var(--space-2) * -1) calc(var(--space-5) * -1) auto;
-    z-index: -1;
-    height: var(--radius-panel);
-    background: var(--color-panel);
-  }
-
-  .amountColumn {
-    text-align: right;
-  }
-
-  .accounts a {
-    scroll-margin-top: calc(var(--columns-top) + var(--size-columns-header-lg) + var(--space-1-5));
+  .typeGroups {
+    flex: none;
+    padding-top: 0;
+    border-radius: var(--radius-panel);
   }
 }
