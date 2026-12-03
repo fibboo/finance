@@ -106,6 +106,10 @@ The `issue-writer` skill moves project statuses through the `github-projects` MC
 
 A cloud session refuses GraphQL and the REST paths of projects and Actions. There `gh auth status` reports a working token as invalid, and `gh issue` and `gh project` fail, while `gh api` calls under `repos/fibboo/finance` and `gh api user` work. The skill therefore handles issues through `gh api` and the project through `github-projects`. Codex reads no `.mcp.json` and uses `gh project`.
 
+## GHCR image access
+
+A cloud session pulls the backend image from GHCR for the browser check ([Agent workflow](agent-workflow.md#browser-check)). The environment allows the hosts `ghcr.io` and `pkg-containers.githubusercontent.com`, where GHCR redirects layer downloads. Create a classic personal access token with only the `read:packages` scope and save it under Network secrets for `ghcr.io`, with the header `Authorization`, the prefix `Bearer` and the base64 of the token as its value (`printf %s "<token>" | base64 -w0`). A Basic secret does not work: the proxy writes it over the bearer token Docker sends, and GHCR answers 401 to every `/v2/` request, public images included.
+
 ## Windows sandbox troubleshooting
 
 | Symptom | Check and remedy |
