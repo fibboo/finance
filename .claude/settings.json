@@ -1,6 +1,12 @@
 {
   "enabledMcpjsonServers": ["github-projects"],
   "permissions": {
-    "allow": ["mcp__github-projects__projects_get", "mcp__github-projects__projects_write"]
+    "allow": [
+      "mcp__github-projects__projects_get",
+      "mcp__github-projects__projects_write",
+      "Bash(gh api repos/fibboo/finance/issues:*)",
+      "Bash(gh api -X PATCH repos/fibboo/finance/issues/:*)",
+      "Bash(gh api -X POST repos/fibboo/finance/issues/:*)"
+    ]
   }
 }
