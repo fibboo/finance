@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { ACCOUNT_PAGE_SIZE, accountQueries } from '@/features/accounts/api/account-queries';
+import { useHasEntryColumn } from '@/hooks/use-is-desktop';
 import { MONEY_ACCOUNT_KINDS } from '@/lib/account-kinds';
 
 import styles from './details-column.module.css';
@@ -10,6 +11,7 @@ import { readSelectedEntry } from './selected-entry';
 import { TransactionOrEntry } from './transaction-or-entry';
 
 export const TRANSACTION_FULL_MENU_MIN_WIDTH = '71rem';
+export const ENTRY_COLUMN_FULL_MENU_MIN_WIDTH = '97rem';
 
 type DetailsColumnProps = Readonly<{
   baseCurrency: string;
@@ -18,6 +20,7 @@ type DetailsColumnProps = Readonly<{
   omittedAccountIds: readonly string[] | undefined;
   omittedLocationIds: readonly string[] | undefined;
   leadingDetails: Readonly<{ details: ReactNode; isOpenedLast: boolean }> | undefined;
+  isEntryColumnAsked: boolean;
 }>;
 
 export function DetailsColumn({
@@ -27,15 +30,18 @@ export function DetailsColumn({
   omittedAccountIds,
   omittedLocationIds,
   leadingDetails,
+  isEntryColumnAsked,
 }: DetailsColumnProps) {
   const [searchParams] = useSearchParams();
+  const hasEntryColumn = useHasEntryColumn();
+  const isEntryBeside = isEntryColumnAsked && hasEntryColumn;
   const { data: moneyAccountPage } = useQuery({
     ...accountQueries.list({
       size: ACCOUNT_PAGE_SIZE,
       kinds: [...MONEY_ACCOUNT_KINDS],
       order: 'recent_use',
     }),
-    enabled: readSelectedEntry(searchParams)?.kind === 'account',
+    enabled: isEntryBeside || readSelectedEntry(searchParams)?.kind === 'account',
   });
   const transactionOrEntry = (
     <TransactionOrEntry
@@ -45,10 +51,17 @@ export function DetailsColumn({
       omittedAccountIds={omittedAccountIds}
       omittedLocationIds={omittedLocationIds}
       accountCount={moneyAccountPage?.total}
+      isEntryBeside={isEntryBeside}
     />
   );
   if (leadingDetails === undefined) {
-    return <div className={styles['detailsColumn']}>{transactionOrEntry}</div>;
+    return (
+      <div
+        className={`${styles['detailsColumn'] ?? ''} ${isEntryBeside ? (styles['entryBeside'] ?? '') : ''}`}
+      >
+        {transactionOrEntry}
+      </div>
+    );
   }
 
   const { details, isOpenedLast } = leadingDetails;

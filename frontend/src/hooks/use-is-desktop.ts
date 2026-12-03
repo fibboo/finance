@@ -25,6 +25,7 @@ function createMediaStore(query: string): MediaStore {
 
 const DESKTOP_MEDIA = createMediaStore('(min-width: 64rem)');
 const WIDE_DESKTOP_MEDIA = createMediaStore('(min-width: 79.25rem)');
+const ENTRY_COLUMN_MEDIA = createMediaStore('(min-width: 86.75rem)');
 
 export function useIsDesktop(): boolean {
   const isDesktop = useSyncExternalStore(DESKTOP_MEDIA.subscribe, DESKTOP_MEDIA.readIsMatched);
@@ -37,4 +38,12 @@ export function useIsWideDesktop(): boolean {
     WIDE_DESKTOP_MEDIA.readIsMatched,
   );
   return isWideDesktop;
+}
+
+export function useHasEntryColumn(): boolean {
+  const hasEntryColumn = useSyncExternalStore(
+    ENTRY_COLUMN_MEDIA.subscribe,
+    ENTRY_COLUMN_MEDIA.readIsMatched,
+  );
+  return hasEntryColumn;
 }
