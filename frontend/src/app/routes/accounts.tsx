@@ -10,7 +10,7 @@ import {
 } from '@/app/catalog-classification-filters';
 import {
   CATALOG_DESCRIPTION_SEPARATOR,
-  CATALOG_FULL_MENU_MIN_WIDTH,
+  CATALOG_MENU_COLLAPSE_RANGE,
   CatalogTransactions,
 } from '@/app/catalog-transactions';
 import { SelectedAccountDetails } from '@/app/selected-account-details';
@@ -59,7 +59,7 @@ import { readSearchTerm } from '@/lib/search-term';
 
 import styles from './accounts.module.css';
 
-export const handle = { fullMenuMinWidth: CATALOG_FULL_MENU_MIN_WIDTH };
+export const handle = { fullMenuCollapseRanges: [CATALOG_MENU_COLLAPSE_RANGE] };
 
 function readAccountCount(
   total: number | undefined,

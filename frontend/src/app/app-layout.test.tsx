@@ -10,6 +10,14 @@ import type { components } from '@/lib/api-schema';
 import { render } from '@/test/render';
 import { server } from '@/test/setup';
 
+// 64-71rem and 86.75-97rem, the ranges of Transactions
+const TWO_RANGE_HANDLE = {
+  fullMenuCollapseRanges: [
+    { from: '64rem', to: '71rem' },
+    { from: '86.75rem', to: '97rem' },
+  ],
+};
+
 test('names the sign-in provider with the label the user dictionary serves', async () => {
   // arrange
   server.use(
@@ -231,9 +239,11 @@ test('keeps the menu collapsed by hand on the next visit', async () => {
 
 test.each([
   { innerWidth: 1024, toggleName: 'Show the full menu' },
+  { innerWidth: 1280, toggleName: 'Collapse' },
+  { innerWidth: 1440, toggleName: 'Show the full menu' },
   { innerWidth: 1600, toggleName: 'Collapse' },
 ])(
-  'shows $toggleName at $innerWidth px on a route that asks for 90rem beside the full menu',
+  'shows $toggleName at $innerWidth px on a route with two collapse ranges',
   ({ innerWidth, toggleName }) => {
     // arrange
     vi.stubGlobal('innerWidth', innerWidth);
@@ -256,7 +266,7 @@ test.each([
     );
 
     // act
-    render(<AppLayout />, { handle: { fullMenuMinWidth: '90rem' } });
+    render(<AppLayout />, { handle: TWO_RANGE_HANDLE });
 
     // assert
     expect(screen.getByRole('button', { name: toggleName })).toBeInTheDocument();
@@ -288,7 +298,7 @@ test.each([
     ),
   );
   const user = userEvent.setup();
-  render(<AppLayout />, { handle: { fullMenuMinWidth: '90rem' } });
+  render(<AppLayout />, { handle: TWO_RANGE_HANDLE });
   await user.click(screen.getByRole('button', { name: 'Show the full menu' }));
 
   // act
@@ -326,13 +336,13 @@ test('keeps the full menu on a wide screen after it was opened over the page', a
     ),
   );
   const user = userEvent.setup();
-  const { unmount } = render(<AppLayout />, { handle: { fullMenuMinWidth: '90rem' } });
+  const { unmount } = render(<AppLayout />, { handle: TWO_RANGE_HANDLE });
   await user.click(screen.getByRole('button', { name: 'Show the full menu' }));
   unmount();
   vi.stubGlobal('innerWidth', 1600);
 
   // act
-  render(<AppLayout />, { handle: { fullMenuMinWidth: '90rem' } });
+  render(<AppLayout />, { handle: TWO_RANGE_HANDLE });
 
   // assert
   expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
@@ -358,7 +368,7 @@ test('returns focus to Show the full menu after Escape closes the menu over the 
     ),
   );
   const user = userEvent.setup();
-  render(<AppLayout />, { handle: { fullMenuMinWidth: '90rem' } });
+  render(<AppLayout />, { handle: TWO_RANGE_HANDLE });
   await user.click(screen.getByRole('button', { name: 'Show the full menu' }));
   screen.getByRole('link', { name: 'Accounts' }).focus();
 
@@ -389,7 +399,7 @@ test('marks the menu button as expanded while the full menu is open over the pag
     ),
   );
   const user = userEvent.setup();
-  render(<AppLayout />, { handle: { fullMenuMinWidth: '90rem' } });
+  render(<AppLayout />, { handle: TWO_RANGE_HANDLE });
 
   // act
   await user.click(screen.getByRole('button', { name: 'Show the full menu' }));
@@ -418,7 +428,7 @@ test('leaves the menu collapsed on a page reached without choosing a section', a
     ),
   );
   const user = userEvent.setup();
-  const { router } = render(<AppLayout />, { handle: { fullMenuMinWidth: '90rem' } });
+  const { router } = render(<AppLayout />, { handle: TWO_RANGE_HANDLE });
   await user.click(screen.getByRole('button', { name: 'Show the full menu' }));
 
   // act
@@ -448,7 +458,7 @@ test('leaves the focus on the page when Escape closes the menu over the page', a
     ),
   );
   const user = userEvent.setup();
-  render(<AppLayout />, { handle: { fullMenuMinWidth: '90rem' } });
+  render(<AppLayout />, { handle: TWO_RANGE_HANDLE });
   await user.click(screen.getByRole('button', { name: 'Show the full menu' }));
   const accountMenuButton = await screen.findByRole('button', { name: 'Account menu' });
   accountMenuButton.focus();

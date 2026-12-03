@@ -8,7 +8,7 @@ import {
 } from '@/app/catalog-classification-filters';
 import {
   CATALOG_DESCRIPTION_SEPARATOR,
-  CATALOG_FULL_MENU_MIN_WIDTH,
+  CATALOG_MENU_COLLAPSE_RANGE,
   CatalogTransactions,
 } from '@/app/catalog-transactions';
 import { CATEGORY_ICON_PATH } from '@/app/category-icon';
@@ -71,7 +71,7 @@ import { readSearchTerm } from '@/lib/search-term';
 
 import styles from './categories.module.css';
 
-export const handle = { fullMenuMinWidth: CATALOG_FULL_MENU_MIN_WIDTH };
+export const handle = { fullMenuCollapseRanges: [CATALOG_MENU_COLLAPSE_RANGE] };
 
 const CATEGORY_SEARCH_FIELD_ID = 'category-search';
 

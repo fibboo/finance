@@ -12,6 +12,12 @@ type MenuForm = z.infer<typeof menuFormSchema>;
 
 const STORAGE_KEY = 'menu';
 
+const fullMenuCollapseRangesSchema = z.object({
+  fullMenuCollapseRanges: z.array(z.object({ from: z.string(), to: z.string() })),
+});
+
+export type FullMenuCollapseRange = Readonly<{ from: string; to: string }>;
+
 type UseMenuCollapseParams = Readonly<{
   menuToggleRef: RefObject<HTMLButtonElement | null>;
   readIsInside: (target: Node) => boolean;
@@ -28,15 +34,24 @@ export function readIsMenuCollapsed(menuState: MenuState): boolean {
   return isMenuCollapsed;
 }
 
-function readFullMenuMinWidth(handle: unknown): string | undefined {
-  const fullMenuMinWidth =
-    typeof handle === 'object' &&
-    handle !== null &&
-    'fullMenuMinWidth' in handle &&
-    typeof handle.fullMenuMinWidth === 'string'
-      ? handle.fullMenuMinWidth
-      : undefined;
-  return fullMenuMinWidth;
+function readFullMenuCollapseRanges(handle: unknown): readonly FullMenuCollapseRange[] | undefined {
+  const parsedHandle = fullMenuCollapseRangesSchema.safeParse(handle);
+  const fullMenuCollapseRanges = parsedHandle.success
+    ? parsedHandle.data.fullMenuCollapseRanges
+    : undefined;
+  return fullMenuCollapseRanges;
+}
+
+function readCollapseQuery(
+  fullMenuCollapseRanges: readonly FullMenuCollapseRange[] | undefined,
+): string | undefined {
+  const collapseQuery =
+    fullMenuCollapseRanges === undefined || fullMenuCollapseRanges.length === 0
+      ? undefined
+      : fullMenuCollapseRanges
+          .map(({ from, to }) => `(min-width: ${from}) and (not (min-width: ${to}))`)
+          .join(', ');
+  return collapseQuery;
 }
 
 function readStoredMenuForm(): MenuForm {
@@ -58,7 +73,7 @@ function storeMenuForm(menuForm: MenuForm): void {
   }
 }
 
-function useIsNarrowerThan(query: string | undefined): boolean {
+function useIsMatched(query: string | undefined): boolean {
   function subscribe(onChange: () => void): () => void {
     if (query === undefined) {
       return () => undefined;
@@ -71,13 +86,13 @@ function useIsNarrowerThan(query: string | undefined): boolean {
     };
   }
 
-  function readIsNarrower(): boolean {
-    const isNarrower = query !== undefined && !window.matchMedia(query).matches;
-    return isNarrower;
+  function readIsMatched(): boolean {
+    const isMatched = query !== undefined && window.matchMedia(query).matches;
+    return isMatched;
   }
 
-  const isNarrower = useSyncExternalStore(subscribe, readIsNarrower);
-  return isNarrower;
+  const isMatched = useSyncExternalStore(subscribe, readIsMatched);
+  return isMatched;
 }
 
 export function useMenuCollapse({
@@ -85,12 +100,10 @@ export function useMenuCollapse({
   readIsInside,
 }: UseMenuCollapseParams): MenuCollapse {
   const { pathname } = useLocation();
-  const fullMenuMinWidth = useMatches()
-    .map((match) => readFullMenuMinWidth(match.handle))
-    .findLast((minWidth) => minWidth !== undefined);
-  const fullMenuQuery =
-    fullMenuMinWidth === undefined ? undefined : `(min-width: ${fullMenuMinWidth})`;
-  const isCollapsedByWidth = useIsNarrowerThan(fullMenuQuery);
+  const fullMenuCollapseRanges = useMatches()
+    .map((match) => readFullMenuCollapseRanges(match.handle))
+    .findLast((ranges) => ranges !== undefined);
+  const isCollapsedByWidth = useIsMatched(readCollapseQuery(fullMenuCollapseRanges));
   const [menuForm, setMenuForm] = useState(readStoredMenuForm);
   const [isOpenOverPage, setIsOpenOverPage] = useState(false);
   const [lastPage, setLastPage] = useState({ pathname, isCollapsedByWidth });

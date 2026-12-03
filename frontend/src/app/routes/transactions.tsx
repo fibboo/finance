@@ -2,7 +2,11 @@ import { queryOptions, useQueries, useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
-import { DetailsColumn, ENTRY_COLUMN_FULL_MENU_MIN_WIDTH } from '@/app/details-column';
+import {
+  DetailsColumn,
+  ENTRY_COLUMN_MENU_COLLAPSE_RANGE,
+  TRANSACTION_MENU_COLLAPSE_RANGE,
+} from '@/app/details-column';
 import { writeSelectedEntry } from '@/app/selected-entry';
 import { useAccountOptionChoices } from '@/app/use-account-option-choices';
 import { useBaseCurrency } from '@/app/use-base-currency';
@@ -55,7 +59,9 @@ import styles from './transactions.module.css';
 type Account = components['schemas']['Account'];
 type AccountKind = components['schemas']['AccountKind'];
 
-export const handle = { fullMenuMinWidth: ENTRY_COLUMN_FULL_MENU_MIN_WIDTH };
+export const handle = {
+  fullMenuCollapseRanges: [TRANSACTION_MENU_COLLAPSE_RANGE, ENTRY_COLUMN_MENU_COLLAPSE_RANGE],
+};
 
 function readTransactionCount(
   total: number | undefined,
