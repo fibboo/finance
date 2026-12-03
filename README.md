@@ -62,16 +62,24 @@ To fill the migrated local database with test data, run:
 docker compose exec backend python -m scripts.seed
 ```
 
-It asks three questions, and an empty answer takes the default:
+It asks four questions, and an empty answer takes the default:
 
 - the username (`test_1`), which is also the username typed in the mock server's form (see below);
 - the sign-in provider (`telegram` or `google`), whose form in the mock server signs in as that user;
-- the dataset: `full` (the default) creates the accounts, locations and transactions from 2024-01-01 to today, and
+- the dataset: `full` (the default) creates the accounts, locations and transactions from 2024-01-01 to today;
   `small` creates about twenty transactions of the last two months that cover every case of an account merge: accounts
   and locations folded into ones of the same name, money accounts renamed (one with a name long enough to be cut), and
-  deleted ones moved as they are.
+  deleted ones moved as they are; `light` creates the fewest rows that show every transaction type: a `Main card` in
+  EUR and a `Salary` income source next to the default Wallet, both money accounts opened, and an income, an expense
+  and a transfer of the last month;
+- the scenarios to add, separated by commas (none by default). A scenario creates only the rows one feature needs to be
+  checked: `account-types` adds the money account types `Cards` and `Savings`, each with an opened account and a recent
+  transaction.
 
-Both datasets use the base currency USD. If the user already exists for that provider, the script shows what it has and
+Cloud sessions seed `light` with the scenarios of the flow they check, which takes seconds, while `full` takes
+minutes. A feature that needs other data adds its own scenario to `backend/scripts/seed.py`.
+
+Every dataset uses the base currency USD. If the user already exists for that provider, the script shows what it has and
 asks whether to recreate it or to seed another username. A username another user already has, through the other
 provider or a merge, is never recreated; the script asks for another one.
 

@@ -22,12 +22,13 @@ from app.models.accounting.transaction import Transaction
 from app.models.user.external_user import ExternalUser
 from app.models.user.user import User as UserModel
 from app.schemas.accounting.account import Account, AccountCreateRequest, AccountKind, AdjustmentRequest
+from app.schemas.accounting.classification import Classification, ClassificationKind, ClassificationNameRequest
 from app.schemas.accounting.location import Location, LocationCreateRequest
 from app.schemas.accounting.transaction import MovementRequest
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.identity import ProviderIdentity
 from app.schemas.user.user import USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH
-from app.services.accounting import account_service, location_service, transaction_service
+from app.services.accounting import account_service, classification_service, location_service, transaction_service
 from app.services.user import user_service
 
 logger = get_logger(logger_name=__name__)
@@ -37,6 +38,8 @@ BASE_CURRENCY = "USD"
 RECREATE_ANSWER = "r"
 FULL_DATASET = "full"
 SMALL_DATASET = "small"
+LIGHT_DATASET = "light"
+SCENARIO_SEPARATOR = ","
 PROVIDERS: dict[str, ProviderType] = {provider.value.lower(): provider for provider in ProviderType}
 RANDOM_SEED = 20261026
 HISTORY_START = date(2024, 1, 1)
@@ -48,6 +51,7 @@ USD_PER_EUR = 1.17
 PROGRESS_STEP = 500
 SMALL_PERIOD = timedelta(days=60)
 LONG_ACCOUNT_NAME = "Emergency backup savings account"
+LIGHT_PERIOD = timedelta(days=30)
 
 FULL_ACCOUNTS: list[AccountCreateRequest] = [
     AccountCreateRequest(name="Main card", kind=AccountKind.ASSET, currency="EUR", color="#5B6CD9"),
@@ -134,6 +138,24 @@ SMALL_OPENING_BALANCES = [
     (LONG_ACCOUNT_NAME, Decimal("3000.00"), None),
 ]
 
+LIGHT_ACCOUNTS: list[AccountCreateRequest] = [
+    AccountCreateRequest(name="Main card", kind=AccountKind.ASSET, currency="EUR", color="#5B6CD9"),
+    AccountCreateRequest(name="Salary", kind=AccountKind.INCOME),
+]
+LIGHT_OPENING_BALANCES = [
+    ("Wallet", Decimal("200.00"), None),
+    ("Main card", Decimal("1000.00"), Decimal("1170.00")),
+]
+
+ACCOUNT_TYPES_ACCOUNTS: dict[str, list[AccountCreateRequest]] = {
+    "Cards": [AccountCreateRequest(name="Travel card", kind=AccountKind.ASSET, currency="EUR", color="#C2613F")],
+    "Savings": [AccountCreateRequest(name="Deposit", kind=AccountKind.ASSET, currency="USD", color="#2E8C7A")],
+}
+ACCOUNT_TYPES_OPENING_BALANCES = [
+    ("Travel card", Decimal("300.00"), Decimal("351.00")),
+    ("Deposit", Decimal("2000.00"), None),
+]
+
 
 class SeedDataset(NamedTuple):
     accounts: list[AccountCreateRequest]
@@ -143,6 +165,12 @@ class SeedDataset(NamedTuple):
     deleted_location_names: list[str]
     plan_history: Callable[..., list[MovementRequest]]
     opening_date: Callable[[date], date]
+
+
+class SeedScenario(NamedTuple):
+    accounts_by_type: dict[str, list[AccountCreateRequest]]
+    opening_balances: list[tuple[str, Decimal, Decimal | None]]
+    plan_history: Callable[..., list[MovementRequest]]
 
 
 def _money(*, value: float) -> Decimal:
@@ -190,6 +218,17 @@ def _ask_username(*, question: str, default: str | None) -> str:
             return answer
 
         logger.info(f"A username has {USERNAME_MIN_LENGTH} to {USERNAME_MAX_LENGTH} characters")
+
+
+def _ask_scenarios(*, choices: list[str]) -> list[str]:
+    while True:
+        answer: str = input(f"Scenarios, separated by commas ({', '.join(choices)}, default none): ").strip().lower()
+        names: list[str] = [name.strip() for name in answer.split(SCENARIO_SEPARATOR) if name.strip() != ""]
+        unknown_names: list[str] = [name for name in names if name not in choices]
+        if len(unknown_names) == 0:
+            return names
+
+        logger.info(f"Unknown scenarios: {', '.join(unknown_names)}")
 
 
 async def _count_user_entities(*, db: AsyncSession, user_id: UUID) -> dict[str, int]:
@@ -561,6 +600,67 @@ def _plan_small_history(*, accounts: dict[str, UUID], locations: dict[str, UUID]
     return moves
 
 
+def _plan_light_history(*, accounts: dict[str, UUID], locations: dict[str, UUID], today: date) -> list[MovementRequest]:
+    start: date = today - LIGHT_PERIOD
+    moves: list[MovementRequest] = []
+
+    def move(*, offset: int, **move_fields: object) -> None:
+        day: date = start + timedelta(days=offset)
+        moves.append(_build_move(accounts=accounts, locations=locations, day=day, **move_fields))
+
+    move(
+        offset=1,
+        source="Salary",
+        target="Main card",
+        amount=3200,
+        currency="EUR",
+        base_currency_amount=_money(value=3200 * USD_PER_EUR),
+        income_period=start.replace(day=1),
+        comment="Salary",
+    )
+    move(offset=5, source="Wallet", target="Groceries", amount=35.40, currency="USD", location="Lidl", comment="Lidl")
+    move(
+        offset=9,
+        source="Main card",
+        target="Wallet",
+        amount=100,
+        currency="EUR",
+        destination_amount=100 * USD_PER_EUR,
+        destination_currency="USD",
+        comment="ATM",
+    )
+    return moves
+
+
+def _plan_account_types_history(
+    *, accounts: dict[str, UUID], locations: dict[str, UUID], today: date
+) -> list[MovementRequest]:
+    start: date = today - LIGHT_PERIOD
+    moves: list[MovementRequest] = [
+        _build_move(
+            accounts=accounts,
+            locations=locations,
+            day=start + timedelta(days=12),
+            source="Travel card",
+            target="Groceries",
+            amount=24,
+            currency="EUR",
+            location="Lidl",
+            comment="Lidl",
+        ),
+        _build_move(
+            accounts=accounts,
+            locations=locations,
+            day=start + timedelta(days=14),
+            source="Wallet",
+            target="Deposit",
+            amount=50,
+            currency="USD",
+        ),
+    ]
+    return moves
+
+
 DATASETS: dict[str, SeedDataset] = {
     FULL_DATASET: SeedDataset(
         accounts=FULL_ACCOUNTS,
@@ -580,13 +680,74 @@ DATASETS: dict[str, SeedDataset] = {
         plan_history=_plan_small_history,
         opening_date=lambda today: today - SMALL_PERIOD,
     ),
+    LIGHT_DATASET: SeedDataset(
+        accounts=LIGHT_ACCOUNTS,
+        location_names=["Lidl"],
+        opening_balances=LIGHT_OPENING_BALANCES,
+        deleted_account_names=[],
+        deleted_location_names=[],
+        plan_history=_plan_light_history,
+        opening_date=lambda today: today - LIGHT_PERIOD,
+    ),
 }
+
+SCENARIOS: dict[str, SeedScenario] = {
+    "account-types": SeedScenario(
+        accounts_by_type=ACCOUNT_TYPES_ACCOUNTS,
+        opening_balances=ACCOUNT_TYPES_OPENING_BALANCES,
+        plan_history=_plan_account_types_history,
+    ),
+}
+
+
+async def _open_balances(
+    *,
+    db: AsyncSession,
+    accounts: dict[str, UUID],
+    opening_balances: list[tuple[str, Decimal, Decimal | None]],
+    opening_date: date,
+    user_id: UUID,
+) -> None:
+    for name, balance, base_currency_amount in opening_balances:
+        adjustment_data = AdjustmentRequest(
+            transaction_date=opening_date,
+            amount=balance,
+            base_currency_amount=base_currency_amount,
+            comment="Opening balance",
+        )
+        await transaction_service.adjust_balance(
+            db=db, account_id=accounts[name], adjustment_data=adjustment_data, user_id=user_id
+        )
+
+
+async def _create_typed_accounts(
+    *, db: AsyncSession, accounts_by_type: dict[str, list[AccountCreateRequest]], user_id: UUID
+) -> dict[str, UUID]:
+    accounts: dict[str, UUID] = {}
+    for type_name, type_accounts in accounts_by_type.items():
+        classification: Classification = await classification_service.create_classification(
+            db=db,
+            user_id=user_id,
+            kind=ClassificationKind.MONEY_ACCOUNT,
+            create_data=ClassificationNameRequest(name=type_name),
+        )
+        for create_data in type_accounts:
+            account: Account = await account_service.create_account(
+                db=db,
+                create_data=create_data.model_copy(update={"classification_id": classification.id}),
+                user_id=user_id,
+            )
+            accounts[account.name] = account.id
+
+    return accounts
 
 
 async def seed(*, db: AsyncSession) -> None:
     username: str = _ask_username(question="Username", default=DEFAULT_USERNAME)
     provider: ProviderType = PROVIDERS[_ask_choice(question="Sign-in provider", choices=list(PROVIDERS))]
-    dataset: SeedDataset = DATASETS[_ask_choice(question="Dataset", choices=list(DATASETS))]
+    dataset_name: str = _ask_choice(question="Dataset", choices=list(DATASETS))
+    dataset: SeedDataset = DATASETS[dataset_name]
+    scenario_names: list[str] = _ask_scenarios(choices=list(SCENARIOS))
     while True:
         user_db: UserModel | None = await user_crud.get_user_by_external_id(
             db=db, external_id=username, provider=provider
@@ -637,17 +798,26 @@ async def seed(*, db: AsyncSession) -> None:
     opening_date: date = dataset.opening_date(today)
     moves: list[MovementRequest] = dataset.plan_history(accounts=accounts, locations=locations, today=today)
 
-    for name, balance, base_currency_amount in dataset.opening_balances:
-        adjustment_data = AdjustmentRequest(
-            transaction_date=opening_date,
-            amount=balance,
-            base_currency_amount=base_currency_amount,
-            comment="Opening balance",
+    await _open_balances(
+        db=db, accounts=accounts, opening_balances=dataset.opening_balances, opening_date=opening_date, user_id=user_id
+    )
+    opening_count: int = len(dataset.opening_balances)
+    for name in scenario_names:
+        scenario: SeedScenario = SCENARIOS[name]
+        accounts.update(
+            await _create_typed_accounts(db=db, accounts_by_type=scenario.accounts_by_type, user_id=user_id)
         )
-        await transaction_service.adjust_balance(
-            db=db, account_id=accounts[name], adjustment_data=adjustment_data, user_id=user_id
+        await _open_balances(
+            db=db,
+            accounts=accounts,
+            opening_balances=scenario.opening_balances,
+            opening_date=today - LIGHT_PERIOD,
+            user_id=user_id,
         )
+        opening_count += len(scenario.opening_balances)
+        moves.extend(scenario.plan_history(accounts=accounts, locations=locations, today=today))
 
+    moves.sort(key=lambda request: request.transaction_date)
     for index, create_data in enumerate(moves):
         await transaction_service.create_transaction(db=db, create_data=create_data, user_id=user_id)
         if index % PROGRESS_STEP == 0:
@@ -660,7 +830,8 @@ async def seed(*, db: AsyncSession) -> None:
         await location_service.delete_location(db=db, location_id=locations[name], user_id=user_id)
 
     logger.info(
-        f"{created_user_db.username} now has {len(moves) + len(dataset.opening_balances)} transactions, "
+        f"{created_user_db.username} now has the {dataset_name} dataset"
+        f"{' with ' + ', '.join(scenario_names) if scenario_names else ''} and {len(moves) + opening_count} transactions, "
         f"sign in through mock-oidc {provider.value.lower()} as {username}"
     )
     db.expire_all()
