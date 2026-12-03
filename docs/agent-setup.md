@@ -8,7 +8,7 @@ Codex entrypoints for shared skills refer to the workflows in `.claude/skills/`.
 
 Keep Claude-specific skill metadata in `.claude/skills/`, including `allowed-tools` grants and trigger examples. Codex entrypoints have their own metadata; reading the shared workflow does not grant Codex the permissions listed for Claude. Validate Claude skills with `claude plugin validate .claude/skills` and Codex entrypoints with the Codex skill validator.
 
-The Codex issue-writer entrypoint maps Claude's command, search, file, question and plan-mode tools to the tools available in the current Codex session. It uses `request_user_input_async` for clarification when available, with a chat fallback. Asynchronous questions do not block execution automatically; the agent must wait for answers before dependent work. Draft approval must be given after the complete draft was shown in either agent.
+The Codex `issue-writer` entrypoint (`.agents/skills/issue-writer/SKILL.md`) maps Claude's tools to the tools of the current Codex session.
 
 In either agent, `#issue <description>` creates an issue and `#issue <number>` updates or refines it as requested. Native explicit invocations are `/issue-writer` and `/add-module` in Claude Code, and `$issue-writer` and `$add-module` in Codex. Creating or changing an issue requires approval of the complete draft in both agents, regardless of the host's command approval mode.
 
@@ -16,9 +16,7 @@ After changing instructions, start fresh sessions from the intended checkout. In
 
 ## Codex task approval
 
-`AGENTS.md`, **Approval**, defines the approval route for every Codex task requiring user approval, including issue drafts. Prefer native Plan mode and its plan-approval UI when the current host exposes and permits them. When either is unavailable or prohibited, explain the limitation and obtain explicit approval in chat after presenting the complete proposal. Follow the active mode and each tool's documented constraints; a clarification tool is not an approval mechanism when its constraints forbid that use.
-
-This route preserves each workflow's requirements for what the user must see before approval. Task approval is separate from sandbox or command permissions, including automatic command review: neither grants the other. Repository guidance cannot enable a missing tool, change collaboration mode or expand the host's permissions.
+`AGENTS.md`, **Approval**, defines the approval route for every Codex task requiring user approval, including issue drafts.
 
 ## Code review
 
