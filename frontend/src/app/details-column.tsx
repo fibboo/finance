@@ -3,15 +3,26 @@ import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { ACCOUNT_PAGE_SIZE, accountQueries } from '@/features/accounts/api/account-queries';
-import { useHasEntryColumn } from '@/hooks/use-is-desktop';
+import {
+  DESKTOP_MIN_WIDTH,
+  ENTRY_COLUMN_MIN_WIDTH,
+  useHasEntryColumn,
+} from '@/hooks/use-is-desktop';
 import { MONEY_ACCOUNT_KINDS } from '@/lib/account-kinds';
 
 import styles from './details-column.module.css';
 import { readSelectedEntry } from './selected-entry';
 import { TransactionOrEntry } from './transaction-or-entry';
+import type { FullMenuCollapseRange } from './use-menu-collapse';
 
-export const TRANSACTION_FULL_MENU_MIN_WIDTH = '71rem';
-export const ENTRY_COLUMN_FULL_MENU_MIN_WIDTH = '97rem';
+export const TRANSACTION_MENU_COLLAPSE_RANGE = {
+  from: DESKTOP_MIN_WIDTH,
+  to: '71rem',
+} satisfies FullMenuCollapseRange;
+export const ENTRY_COLUMN_MENU_COLLAPSE_RANGE = {
+  from: ENTRY_COLUMN_MIN_WIDTH,
+  to: '97rem',
+} satisfies FullMenuCollapseRange;
 
 type DetailsColumnProps = Readonly<{
   baseCurrency: string;

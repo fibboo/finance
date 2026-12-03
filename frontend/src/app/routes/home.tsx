@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { readBalanceRenderer } from '@/app/balance-renderer';
-import { TRANSACTION_FULL_MENU_MIN_WIDTH } from '@/app/details-column';
+import { TRANSACTION_MENU_COLLAPSE_RANGE } from '@/app/details-column';
 import { HomeDetailsColumn } from '@/app/home-details-column';
 import { useBaseCurrency } from '@/app/use-base-currency';
 import { useCurrencyMinorUnits } from '@/app/use-currency-minor-units';
@@ -21,7 +21,7 @@ import styles from './home.module.css';
 
 export const handle = {
   isLogoShownOnPhone: true,
-  fullMenuMinWidth: TRANSACTION_FULL_MENU_MIN_WIDTH,
+  fullMenuCollapseRanges: [TRANSACTION_MENU_COLLAPSE_RANGE],
 };
 
 export function Component() {

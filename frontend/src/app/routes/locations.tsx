@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router';
 
 import {
   CATALOG_DESCRIPTION_SEPARATOR,
-  CATALOG_FULL_MENU_MIN_WIDTH,
+  CATALOG_MENU_COLLAPSE_RANGE,
   CatalogTransactions,
 } from '@/app/catalog-transactions';
 import { readLocationTransactionsLink } from '@/app/transactions-link';
@@ -56,7 +56,7 @@ import { readSearchTerm } from '@/lib/search-term';
 
 import styles from './locations.module.css';
 
-export const handle = { fullMenuMinWidth: CATALOG_FULL_MENU_MIN_WIDTH };
+export const handle = { fullMenuCollapseRanges: [CATALOG_MENU_COLLAPSE_RANGE] };
 
 const LOCATION_SEARCH_FIELD_ID = 'location-search';
 const LOCATION_GROUP_KEY = 'LOCATIONS';

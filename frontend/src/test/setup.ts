@@ -95,10 +95,24 @@ beforeAll(() => {
 
 const ROOT_FONT_SIZE = 16;
 
+function readIsWidthMatched(query: string): boolean {
+  const conditions = [
+    ...query.matchAll(
+      /\((min|max)-width: (?:calc\()?(\d+(?:\.\d+)?)rem(?: - (\d+(?:\.\d+)?)rem\))?\)/g,
+    ),
+  ];
+  const isWidthMatched =
+    conditions.length > 0 &&
+    conditions.every(([, bound, widthRem, subtractedRem = '0']) => {
+      const width = (Number(widthRem) - Number(subtractedRem)) * ROOT_FONT_SIZE;
+      return bound === 'min' ? window.innerWidth >= width : window.innerWidth <= width;
+    });
+  return isWidthMatched;
+}
+
 function matchMinWidth(query: string): MediaQueryList {
-  const minWidthRem = /min-width: (\d+(?:\.\d+)?)rem/.exec(query)?.[1];
   const mediaQueryList = {
-    matches: minWidthRem !== undefined && window.innerWidth >= Number(minWidthRem) * ROOT_FONT_SIZE,
+    matches: query.split(',').some(readIsWidthMatched),
     media: query,
     onchange: null,
     addListener: () => undefined,

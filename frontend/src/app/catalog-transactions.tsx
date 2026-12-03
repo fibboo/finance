@@ -17,14 +17,18 @@ import { readTopTransactionId } from '@/features/transactions/components/feed-tr
 import { TransactionFeed } from '@/features/transactions/components/transaction-feed';
 import { useTransactionFeed } from '@/features/transactions/hooks/use-transaction-feed';
 import { useListFocusKeys } from '@/hooks/use-arrow-key-selection';
-import { useIsWideDesktop } from '@/hooks/use-is-desktop';
+import type { FullMenuCollapseRange } from '@/app/use-menu-collapse';
+import { useIsWideDesktop, WIDE_DESKTOP_MIN_WIDTH } from '@/hooks/use-is-desktop';
 import type { components } from '@/lib/api-schema';
 
 import styles from './catalog-transactions.module.css';
 
 type DictionaryItem = components['schemas']['DictionaryItem'];
 type Transaction = components['schemas']['Transaction'];
-export const CATALOG_FULL_MENU_MIN_WIDTH = '89.5rem';
+export const CATALOG_MENU_COLLAPSE_RANGE = {
+  from: WIDE_DESKTOP_MIN_WIDTH,
+  to: '89.5rem',
+} satisfies FullMenuCollapseRange;
 
 export const CATALOG_DESCRIPTION_SEPARATOR = ' · ';
 
