@@ -46,8 +46,8 @@ jobs:
       packages: write
     env:
       IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
-      DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
-      BACKUP_DIR: ${{ vars.BACKUP_DIR }}
+      DEPLOY_DIR: ${{ secrets.DEPLOY_DIR }}
+      BACKUP_DIR: ${{ secrets.BACKUP_DIR }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -58,9 +58,9 @@ jobs:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
-          POSTGRES_DB: ${{ vars.POSTGRES_DB }}
-          POSTGRES_BIND_HOST: ${{ vars.POSTGRES_BIND_HOST }}
-          POSTGRES_BIND_PORT: ${{ vars.POSTGRES_BIND_PORT }}
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+          POSTGRES_BIND_HOST: ${{ secrets.POSTGRES_BIND_HOST }}
+          POSTGRES_BIND_PORT: ${{ secrets.POSTGRES_BIND_PORT }}
           CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
           TELEGRAM_CLIENT_ID: ${{ secrets.TELEGRAM_CLIENT_ID }}
           TELEGRAM_CLIENT_SECRET: ${{ secrets.TELEGRAM_CLIENT_SECRET }}
@@ -69,8 +69,13 @@ jobs:
         run: |
           for name in JWT_SECRET POSTGRES_USER POSTGRES_PASSWORD CLOUDFLARE_TUNNEL_TOKEN TELEGRAM_CLIENT_ID TELEGRAM_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET POSTGRES_DB POSTGRES_BIND_HOST POSTGRES_BIND_PORT DEPLOY_DIR BACKUP_DIR; do
             case "${!name}" in
-              "") echo "::error::The secret or variable $name is not set."; exit 1 ;;
-              *"'"*) echo "::error::The secret or variable $name contains a single quote."; exit 1 ;;
+              "") echo "::error::The secret $name is not set."; exit 1 ;;
+              *"'"*) echo "::error::The secret $name contains a single quote."; exit 1 ;;
+            esac
+          done
+          for name in DEPLOY_DIR BACKUP_DIR; do
+            case "${!name}" in
+              /* | "~"* | *..*) echo "::error::The secret $name must be a path inside the SSH user's home, without ~ or .."; exit 1 ;;
             esac
           done
           umask 077
@@ -79,6 +84,7 @@ jobs:
             < backend/.env-production > deploy/backend/.env-production
           {
             echo "COMPOSE_FILE=docker-compose.production.yml"
+            echo "COMPOSE_PROJECT_NAME=finance"
             echo "IMAGE_TAG=$IMAGE_TAG"
             echo "POSTGRES_USER='$POSTGRES_USER'"
             echo "POSTGRES_PASSWORD='$POSTGRES_PASSWORD'"
