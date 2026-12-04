@@ -144,7 +144,7 @@ Rules:
 
 ## Reference files
 
-- `mockups.md`: how a mockup is agreed, exported, stored in the `assets` branch and shown in an issue. Read it when an issue adds or changes a screen and the user agrees its mockup now.
+- `mockups.md`: how a mockup is agreed, exported, stored in the `assets` branch and shown in an issue. Read it whenever a mockup is agreed or changed, at create, update or refine, including a mockup agreed later for an issue that is already created.
 - `commands.md`: the `gh api` and project commands. Read it before the first GitHub call.
 
 ## Git Conventions

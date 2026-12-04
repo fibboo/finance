@@ -49,11 +49,11 @@ A **module** is a directory that ships as its own container. It owns a `Dockerfi
 Packages under `backend/app/` are split by layer, and each layer is split by domain (`accounting`, `user`):
 
 - `api/`: routers in `api/endpoints/<domain>/`, joined in `api/api.py`. `api/deps.py` holds the dependencies (the sessions, `DbTransaction`, the signed-in user, the refresh-token cookie) and `api/cookies.py` the HTTP-only steps of the token endpoints.
-- `services/`: business logic as module-level functions (`<entity>_service.py`). `services/accounting/transaction_processor/` processes transactions: `base.py` is the abstract processor, one subclass per transaction type builds its postings, and `factory.py` picks the processor; the base never imports its subclasses, which keeps the package free of import cycles. `ledger_service.py` values the postings, `exchange_rate_service.py` gives market rates, and the `transaction_import_*` modules read, check and apply imports. Sign-in is in `services/user/auth/`, tokens in `services/user/token_service.py` and the account merge in `services/user/merge_service.py`.
+- `services/`: business logic as module-level functions (`<entity>_service.py`). `services/accounting/transaction_processor/` processes transactions: `base.py` is the abstract processor, one subclass per transaction type builds its postings, and `factory.py` picks the processor; the base never imports its subclasses, which keeps the package free of import cycles. `ledger_service.py` values the postings, `exchange_rate_service.py` gives market rates, and the `transaction_import_*` modules build the templates and read, check and apply imports. Sign-in is in `services/user/auth/`, tokens in `services/user/token_service.py` and the account merge in `services/user/merge_service.py`.
 - `crud/`: data access. `crud/base.py` defines `CRUDBase`, which writes with `flush` and leaves the commit to the request transaction. Each entity has a crud module with a module-level instance.
 - `models/`: SQLAlchemy models on `models/base.py`.
 - `schemas/`: Pydantic schemas, plus `error_response.py` (`ErrorResponse`, `ErrorCodeType`).
-- `exceptions/`: the `AppBaseException` hierarchy (`exceptions/base.py`), one file per HTTP status, turned into an `ErrorResponse` by the handler in `app/main.py`.
+- `exceptions/`: the `AppBaseException` hierarchy (`exceptions/base.py`), one file per HTTP status, turned into an `ErrorResponse` by the handler in `app/main.py`, except `ClientRedirect`, whose own handler redirects to the sign-in client.
 - `configs/`: `settings.py` holds the settings instances, and `logging_settings.py` holds `get_logger` and `LogLevelType`.
 - `db/postgres.py`: the async engine and `session_maker`.
 - `utils/`: small pure helpers.

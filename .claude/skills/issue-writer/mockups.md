@@ -1,6 +1,6 @@
 # Mockups
 
-Read this file when an issue agrees or changes a mockup (**Clarifications** of `SKILL.md`).
+Read this file whenever a mockup is agreed or changed, at create, update or refine, including a mockup agreed later for an issue that is already created (**Reference files** of `SKILL.md`).
 
 An issue that adds or changes a screen is complete only once its mockup is agreed. Ask the user whether to agree it now or later, unless the user already said. When the user chooses later, the issue is created before that, as `In Refinement`, with the screen described in text and `Mockup: not agreed yet` in its Open Questions; the mockup is then agreed and added by an update, which removes that item. When the issue has a parent Container, the same update also pushes the PNGs into the Container's folder and adds the screens to the Container's Mockups section, creating the section if it has none yet. Issues without a screen are not held back by this.
 
