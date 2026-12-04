@@ -45,7 +45,7 @@ Each rule is written here once, and other rule files link to it. A finding again
 
 ### Production infrastructure
 
-- Nothing in the repository describes the real production infrastructure: no host address or name, network, port bound on the host, path on the server, database name or user, VPN or tunnel detail, or how the database is reached. Such values live only in the repository secrets and on the server. The app's public URLs, which every visitor sees, are not covered. **P1**, the highest grade.
+- Nothing in the repository describes the real production infrastructure: no host address or name, network, port bound on the host, path on the server, database name or user, VPN or tunnel detail, or how the database is reached. Such values live only in the repository secrets and variables and on the server. The configuration may name the services it runs and the names of its secrets and variables, but never their values. The app's public URLs, which every visitor sees, are not covered. **P1**, the highest grade.
 
 ### Data of other users
 

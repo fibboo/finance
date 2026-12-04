@@ -167,10 +167,15 @@ added after it, so when the commits being rolled back added a migration, first b
 `alembic downgrade <revision>` in the backend while the newer image is still running, with the head revision of the
 SHA you return to.
 
-Repository secrets the workflow reads; the deploy fails before building when one is empty or contains a single quote:
-`SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `JWT_SECRET`, `POSTGRES_PASSWORD` (URL-safe, since it goes
-into `DATABASE_URL` as is), `CLOUDFLARE_TUNNEL_TOKEN`, `TELEGRAM_CLIENT_ID`, `TELEGRAM_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`
-and `GOOGLE_CLIENT_SECRET`.
+Repository secrets the workflow reads: `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `JWT_SECRET`,
+`POSTGRES_USER` and `POSTGRES_PASSWORD` (both URL-safe, since they go into `DATABASE_URL` as they are),
+`CLOUDFLARE_TUNNEL_TOKEN`, `TELEGRAM_CLIENT_ID`, `TELEGRAM_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+Repository variables it reads: `POSTGRES_DB` (URL-safe as well), `POSTGRES_BIND_HOST` and `POSTGRES_BIND_PORT`, where the
+database is published on the server, and `DEPLOY_DIR` and `BACKUP_DIR`, the working folder and the backup folder,
+relative to the SSH user's home. Postgres reads its user and database name only when its volume is first created, so
+these keep the values the running database has. The deploy fails before building when a secret it renders or a variable
+is empty or contains a single quote.
 
 ---
 

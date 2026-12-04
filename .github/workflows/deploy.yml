@@ -46,6 +46,8 @@ jobs:
       packages: write
     env:
       IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+      DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
+      BACKUP_DIR: ${{ vars.BACKUP_DIR }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -54,27 +56,35 @@ jobs:
       - name: Render env files
         env:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ vars.POSTGRES_DB }}
+          POSTGRES_BIND_HOST: ${{ vars.POSTGRES_BIND_HOST }}
+          POSTGRES_BIND_PORT: ${{ vars.POSTGRES_BIND_PORT }}
           CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
           TELEGRAM_CLIENT_ID: ${{ secrets.TELEGRAM_CLIENT_ID }}
           TELEGRAM_CLIENT_SECRET: ${{ secrets.TELEGRAM_CLIENT_SECRET }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
-          for name in JWT_SECRET POSTGRES_PASSWORD CLOUDFLARE_TUNNEL_TOKEN TELEGRAM_CLIENT_ID TELEGRAM_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
+          for name in JWT_SECRET POSTGRES_USER POSTGRES_PASSWORD CLOUDFLARE_TUNNEL_TOKEN TELEGRAM_CLIENT_ID TELEGRAM_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET POSTGRES_DB POSTGRES_BIND_HOST POSTGRES_BIND_PORT DEPLOY_DIR BACKUP_DIR; do
             case "${!name}" in
-              "") echo "::error::The secret $name is not set."; exit 1 ;;
-              *"'"*) echo "::error::The secret $name contains a single quote."; exit 1 ;;
+              "") echo "::error::The secret or variable $name is not set."; exit 1 ;;
+              *"'"*) echo "::error::The secret or variable $name contains a single quote."; exit 1 ;;
             esac
           done
           umask 077
           mkdir -p deploy/backend
-          envsubst '${JWT_SECRET} ${POSTGRES_PASSWORD} ${TELEGRAM_CLIENT_ID} ${TELEGRAM_CLIENT_SECRET} ${GOOGLE_CLIENT_ID} ${GOOGLE_CLIENT_SECRET}' \
+          envsubst '${JWT_SECRET} ${POSTGRES_USER} ${POSTGRES_PASSWORD} ${POSTGRES_DB} ${TELEGRAM_CLIENT_ID} ${TELEGRAM_CLIENT_SECRET} ${GOOGLE_CLIENT_ID} ${GOOGLE_CLIENT_SECRET}' \
             < backend/.env-production > deploy/backend/.env-production
           {
             echo "COMPOSE_FILE=docker-compose.production.yml"
             echo "IMAGE_TAG=$IMAGE_TAG"
+            echo "POSTGRES_USER='$POSTGRES_USER'"
             echo "POSTGRES_PASSWORD='$POSTGRES_PASSWORD'"
+            echo "POSTGRES_DB='$POSTGRES_DB'"
+            echo "POSTGRES_BIND_HOST='$POSTGRES_BIND_HOST'"
+            echo "POSTGRES_BIND_PORT='$POSTGRES_BIND_PORT'"
             echo "CLOUDFLARE_TUNNEL_TOKEN='$CLOUDFLARE_TUNNEL_TOKEN'"
           } > deploy/.env
           cp docker-compose.production.yml deploy/
@@ -121,19 +131,19 @@ jobs:
         env:
           SSH_TARGET: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}
         run: |
-          ssh -i ~/.ssh/deploy_key "$SSH_TARGET" 'umask 077 && mkdir -p ~/finance/backend'
-          scp -p -i ~/.ssh/deploy_key deploy/.env deploy/docker-compose.production.yml "$SSH_TARGET:finance/"
-          scp -p -i ~/.ssh/deploy_key deploy/backend/.env-production "$SSH_TARGET:finance/backend/"
-          ssh -i ~/.ssh/deploy_key "$SSH_TARGET" IMAGE_TAG="$IMAGE_TAG" bash -s <<'EOF'
+          ssh -i ~/.ssh/deploy_key "$SSH_TARGET" "umask 077 && mkdir -p ~/'$DEPLOY_DIR'/backend"
+          scp -p -i ~/.ssh/deploy_key deploy/.env deploy/docker-compose.production.yml "$SSH_TARGET:$DEPLOY_DIR/"
+          scp -p -i ~/.ssh/deploy_key deploy/backend/.env-production "$SSH_TARGET:$DEPLOY_DIR/backend/"
+          ssh -i ~/.ssh/deploy_key "$SSH_TARGET" IMAGE_TAG="$IMAGE_TAG" DEPLOY_DIR="'$DEPLOY_DIR'" BACKUP_DIR="'$BACKUP_DIR'" bash -s <<'EOF'
           set -eu
-          cd ~/finance
+          cd ~/"$DEPLOY_DIR"
           docker compose pull
           docker compose up -d --wait --no-recreate postgres
           umask 077
-          mkdir -p ~/backups
-          docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' < /dev/null > ~/backups/pre-deploy.dump.tmp
-          mv ~/backups/pre-deploy.dump.tmp ~/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ)-$IMAGE_TAG.dump
-          ls -1t ~/backups/pre-deploy-*.dump | tail -n +6 | xargs -r rm --
+          mkdir -p ~/"$BACKUP_DIR"
+          docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' < /dev/null > ~/"$BACKUP_DIR"/pre-deploy.dump.tmp
+          mv ~/"$BACKUP_DIR"/pre-deploy.dump.tmp ~/"$BACKUP_DIR"/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ)-$IMAGE_TAG.dump
+          ls -1t ~/"$BACKUP_DIR"/pre-deploy-*.dump | tail -n +6 | xargs -r rm --
           docker compose run --rm --no-deps -T backend alembic upgrade head < /dev/null
           docker compose up -d --remove-orphans --wait --wait-timeout 300
           docker images --filter 'reference=ghcr.io/fibboo/finance-*' --format '{{.Repository}}:{{.Tag}}' | grep -v ":$IMAGE_TAG\$" | xargs -r docker rmi
