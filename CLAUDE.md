@@ -5,8 +5,13 @@
 - **Keep CLAUDE.md a map.** It says what lives where: the modules, the folders and their roles, the commands and the conventions. Update it in a PR that adds, moves or removes a folder, a module, a command or a convention, and report any mismatch with the codebase you notice, even when it is unrelated to the current task, and fix it once the user agrees. A PR that only changes behaviour inside existing files does not touch it: what a screen shows, what an endpoint answers and how a function decides are stated by the code and its tests. A module's design decisions and the reasons behind them, which the code cannot state, go in `.claude/rules/modules/`, in files whose `paths:` frontmatter loads each one only while the files it describes are read. They pass the same test: a decision and its reason, not a retelling of behaviour. The test holds for the text a PR adds or changes; the backend module files predate it and are trimmed by an issue of their own, not by a PR that touches them for another reason. This file is always loaded, so it stays short.
 - **Do not decide for the user.** When you have a suggestion for an improvement, a doubt, a contradiction you see or a mistake you notice, explain your view and ask the user what to do instead of acting on your own choice. Applying a repository rule that gives one answer is not such a decision; a rule that allows more than one answer, or doubt about which rule applies, is.
 - **Write implementation plans in prose.** The full issue draft shown for approval includes the contract examples required by [issue-writer](.claude/skills/issue-writer/SKILL.md#issue-description-guidelines), including when the draft is presented in Plan mode.
-- **Show skill output verbatim.** When a Skill tool returns a result, show it as returned. Report code review findings in the format in [Code Review](docs/agent-workflow.md#code-review).
-- Use [Agent workflow](docs/agent-workflow.md) for rule loading, issue development, commit checks, code review and browser checks. Read the applicable sections before acting.
+- **Show skill output verbatim.** When a Skill tool returns a result, show it as returned. Report code review findings in the format of **Code Review** in `.claude/review/pr-review.md`.
+- **Read the rules of planned paths.** Claude Code loads a rule with `paths:` when it reads or edits a matching file. A rule that matches a path seen only in a plan, an issue draft or a diff is read in full before planning, drafting or reviewing that path.
+- **Read the stage's file before acting.** `.claude/review/` holds the review criteria and `.claude/workflow/` the stages of work; neither loads at launch:
+  - `.claude/review/pr-review.md`: before any review, `/code-review` included, and before deciding whether a finding blocks completion.
+  - `.claude/workflow/issue-development.md`: before work on an issue starts (the steps, the checks before every commit, Git conventions, worktrees, refused access).
+  - `.claude/workflow/cloud-session.md`: in a cloud session, before the backend tests or the local stack run.
+  - `.claude/workflow/browser-check.md`: before the browser check and before mockups are rendered.
 
 ## Skill Triggers
 
@@ -14,12 +19,6 @@
 - `#issue <number>`: update an existing GitHub issue (invokes the `issue-writer` skill)
 
 Skills live in `.claude/skills/<name>/SKILL.md`.
-
-## Agent Compatibility
-
-Claude Code discovers `CLAUDE.md`, `.claude/rules/` and `.claude/skills/`. Codex starts with `AGENTS.md` and discovers skills under `.agents/skills/`. Shared skills keep their workflow in `.claude/skills/` and use a Codex entrypoint. Codex uses its own [code-review skill](.agents/skills/code-review/SKILL.md) and Claude Code uses its built-in `/code-review`. Both follow the same [workflow](docs/agent-workflow.md) and [review criteria](.claude/rules/pr-review.md).
-
-See [agent setup](docs/agent-setup.md) for discovery, permissions and Git troubleshooting. Tool names are host-specific. Preserve the workflow's outputs and approvals when using the available tool. The verbatim-output rule applies to a result returned by a Skill tool. Shell output and source reads are ordinary tool output.
 
 ## Project Overview
 
@@ -96,7 +95,7 @@ docker build -t finance-test -f backend/tests/Dockerfile backend
 docker run --rm -v "${PWD}/backend:/app" finance-test pytest -v -n auto <test_paths>
 ```
 
-`<test_paths>` are relative to `backend/`, which is mounted as `/app` (`tests/services/...`, not `backend/tests/services/...`). A cloud session cannot build this image and pulls the one CI publishes when its Dockerfile and requirements match (`docs/agent-workflow.md`, Cloud session).
+`<test_paths>` are relative to `backend/`, which is mounted as `/app` (`tests/services/...`, not `backend/tests/services/...`). A cloud session cannot build this image and pulls the one CI publishes when its Dockerfile and requirements match (`.claude/workflow/cloud-session.md`).
 
 **Windows only:** run this in **PowerShell or WSL**, not Git Bash. Git Bash turns the current directory into a POSIX path (`/c/Users/...`) that Docker Desktop rejects. The volume then silently fails to mount, and the tests run against the files baked into the image.
 
@@ -131,7 +130,7 @@ docker compose exec backend python -m scripts.seed
 
 ## Git Conventions
 
-See [Git Conventions](docs/agent-workflow.md#git-conventions) for branch, commit and PR formats and project status transitions.
+`.claude/workflow/issue-development.md` **Git Conventions** has the branch, commit and PR formats and the project status transitions.
 
 ## CI/CD
 
@@ -139,4 +138,4 @@ See [Git Conventions](docs/agent-workflow.md#git-conventions) for branch, commit
 
 ## Issue Tracking
 
-Issues live in GitHub Issues of `fibboo/finance` and on the GitHub project `fibboo-finace` (owner `fibboo`, number 3). The `issue-writer` skill creates and updates them through `gh api` and moves their statuses through the `github-projects` MCP server, which `.mcp.json` declares and `.claude/settings.json` enables (its token: `docs/agent-setup.md`, GitHub project access).
+Issues live in GitHub Issues of `fibboo/finance` and on the GitHub project `fibboo-finace` (owner `fibboo`, number 3). The `issue-writer` skill creates and updates them through `gh api` and moves their statuses through the `github-projects` MCP server, which `.mcp.json` declares and `.claude/settings.json` enables (its token: README, Agent setup).
