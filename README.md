@@ -150,7 +150,9 @@ Every successful `tests` run on a push to `main` starts `.github/workflows/deplo
 from the Actions tab on any branch. A `tests` run of a commit that is no longer the head of `main`, such as a re-run of
 an old failure, deploys nothing. The workflow builds `backend/Dockerfile` and `frontend/Dockerfile` on the GitHub runner,
 pushes them to GHCR tagged with the commit SHA, renders the production settings from the repository secrets and brings
-production up to that commit with `docker-compose.production.yml`. Production never builds.
+production up to that commit with `docker-compose.production.yml`. Production never builds. The images are pushed with the
+workflow's `GITHUB_TOKEN`; the server logs in to `ghcr.io` once with a personal access token that has only
+`read:packages`, and that token stays on the server.
 
 The deploy backs up the database, runs `alembic upgrade head` in a one-off container of the new backend image, and then
 replaces the services and waits until every one is healthy. A failed backup or migration stops the deploy while the
