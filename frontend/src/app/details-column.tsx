@@ -77,16 +77,27 @@ export function DetailsColumn({
   }
 
   const { details, isOpenedLast, isBeside } = leadingDetails;
+  const leadingSelection = (
+    <div className={isOpenedLast ? styles['selection'] : styles['earlierSelection']}>{details}</div>
+  );
+  const transactionSelection = (
+    <div className={isOpenedLast ? styles['earlierSelection'] : styles['selection']}>
+      {transactionOrEntry}
+    </div>
+  );
+  if (isBeside) {
+    return (
+      <div className={`${styles['detailsColumn'] ?? ''} ${styles['detailsBeside'] ?? ''}`}>
+        {transactionSelection}
+        {leadingSelection}
+      </div>
+    );
+  }
+
   return (
-    <div
-      className={`${styles['detailsColumn'] ?? ''} ${isBeside ? (styles['detailsBeside'] ?? '') : ''}`}
-    >
-      <div className={isOpenedLast ? styles['selection'] : styles['earlierSelection']}>
-        {details}
-      </div>
-      <div className={isOpenedLast ? styles['earlierSelection'] : styles['selection']}>
-        {transactionOrEntry}
-      </div>
+    <div className={styles['detailsColumn']}>
+      {leadingSelection}
+      {transactionSelection}
     </div>
   );
 }

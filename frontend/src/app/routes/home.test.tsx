@@ -574,6 +574,8 @@ test('lists the accounts of a type at once beside the transaction on a wide desk
   expect(
     await within(details).findByRole('heading', { level: 2, name: 'Groceries' }),
   ).toBeInTheDocument();
+  // the transaction comes first and the type after it
+  expect(screen.getAllByRole('dialog')).toEqual([details, typeDetails]);
 
   // act
   await user.click(within(typeDetails).getByRole('button', { name: 'Hide accounts' }));
