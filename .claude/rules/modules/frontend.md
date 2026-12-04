@@ -13,7 +13,7 @@ Features do not import each other (`.claude/rules/react.md` **Structure**), so e
 
 ## Session
 
-The rules are in `.claude/rules/react.md` **Auth and Security**; `features/auth/api/session.ts` and `auth-middleware.ts` implement them. Both callback URLs, `/auth/callback` and `/auth/link-callback`, must be in the backend's `ALLOWED_REDIRECT_URIS`.
+The rules are in `SECURITY.md` and `.claude/rules/react.md` **Auth and Security**; `features/auth/api/session.ts` and `auth-middleware.ts` implement them. Both callback URLs, `/auth/callback` and `/auth/link-callback`, must be in the backend's `ALLOWED_REDIRECT_URIS`.
 
 ## Server data
 

@@ -71,13 +71,13 @@ The frontend is a responsive, mobile-first single-page app. It is built from Rea
 
 ## Auth and Security
 
-- The access token is kept in memory only. The refresh token is an `HttpOnly`, `Secure`, `SameSite=Strict` cookie that the backend sets on its auth path (`/user/auth`), so script never reads it. The browser sees that path as `/api/user/auth`, so both proxies rewrite the cookie's `Path` to match, `cookiePathRewrite` in the Vite dev proxy and `proxy_cookie_path` in nginx; the backend knows nothing of the `/api` prefix. Neither token is ever written to `localStorage`, `sessionStorage` or a readable cookie.
+The security rules (where tokens live, injection and URLs, parsing outside data) are in `SECURITY.md`. This section holds how the session works.
+
+- The backend sets the refresh cookie on its auth path (`/user/auth`). The browser sees that path as `/api/user/auth`, so both proxies rewrite the cookie's `Path` to match, `cookiePathRewrite` in the Vite dev proxy and `proxy_cookie_path` in nginx; the backend knows nothing of the `/api` prefix.
 - One middleware of the API client adds the access token, refreshes it once on a 401 while sharing a single in-flight refresh between concurrent requests, and signs the user out only when the refresh itself answers 401. A network error, a timeout or a 5xx keeps the session, and the refresh is retried later. On startup the app restores the session through the same refresh.
 - The refresh is shared across browser tabs as well, not only within one tab. Every tab uses the same refresh cookie, and the backend rotates the refresh token with reuse detection. A second tab that presents a token another tab has just rotated revokes the whole token family and signs the user out everywhere. So a refresh takes a Web Locks lock (`navigator.locks.request`) under one name. Once it holds the lock, it first checks whether another tab has already refreshed (the new access token arrives over a `BroadcastChannel`) and calls `/user/auth/token` only if none did. That call has a timeout (an `AbortSignal`), so a hung request cannot hold the lock and block the other tabs.
 - Sign-out calls `/user/auth/revoke` and is broadcast over the same `BroadcastChannel`, so every tab drops its access token. `/revoke` always succeeds, even without a cookie, except that it answers 403 for a disallowed `Origin`. When the backend rejects a refresh with 401, it clears the cookie itself.
 - The sign-in callback route exchanges the one-time code for the access token in its loader, outside TanStack Query, and the link callback route completes a link with its one-time code the same way. The code is valid once, and a loader runs once per navigation, while a component would post it twice under StrictMode and an effect may not fetch.
-- No `dangerouslySetInnerHTML`. A URL from data is checked to be `http:` or `https:` before it goes into an `href` or `src`.
-- A response from the backend is not parsed again: its contract is the generated types (`.claude/rules/common.md` **Security**). Data from anywhere else (the URL, storage, a third party) is parsed with Zod before use.
 
 ## Styling
 

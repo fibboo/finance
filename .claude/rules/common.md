@@ -25,9 +25,7 @@ These rules apply to every module and every language in the repository. Each lan
 
 ## Security
 
-- Never hardcode credentials, tokens or secrets. Load them from the environment through the module's settings mechanism, which the language rule file names.
-- Validate all external inputs (request bodies, sign-in provider data, responses of third-party APIs) before processing them. A response of our own backend to the frontend is not parsed again: its contract is the types generated from the backend's schema, which the language rule file describes.
-- Never log sensitive data (passwords, tokens, session ids, PII).
+`SECURITY.md` in the repository root holds the threat model and the security rules: data of other users, secrets, logs, external input and tokens in the browser.
 
 ## General Coding
 
@@ -53,4 +51,4 @@ These rules apply to every module and every language in the repository. Each lan
     - any binary or document asset: `.png`, `.jpg`, `.jpeg`, `.gif`, `.svg`, `.ico`, `.pdf`, `.xls`, `.xlsx`, `.csv`, `.zip`, `.gz`, `.ttf`, `.woff`, `.woff2`
 
   Nothing else is excluded. Source, configuration, compose files, workflows, hand-written files under `db_migration/` such as `env.py`, `AGENTS.md` and the rest of `.claude/` all count. Two people counting the same branch get the same number. Deleted code is checked for being dead, not read, so a pull request led by deletions is judged by what it adds.
-- Changes under `.claude/` and to `AGENTS.md` go in a pull request of their own and are never mixed into a product PR. There are two exceptions: the request explicitly says otherwise, or the change is one piece of work with the code, such as a skill together with the local tools it drives. Process and prompt changes are read differently from product code, and mixing unrelated ones lets one hide inside the other. This isolation covers those two paths only. Documentation elsewhere is not isolated: `CLAUDE.md`, `README.md` files and any other docs next to the code they describe travel with the change that makes them stale. So does `.claude/rules/modules/`, which is module documentation kept under `.claude/` only so that Claude Code loads it by path.
+- Changes under `.claude/` and to `AGENTS.md` go in a pull request of their own and are never mixed into a product PR. There are two exceptions: the request explicitly says otherwise, or the change is one piece of work with the code, such as a skill together with the local tools it drives. Process and prompt changes are read differently from product code, and mixing unrelated ones lets one hide inside the other. This isolation covers those two paths only. Documentation elsewhere is not isolated: `CLAUDE.md`, `SECURITY.md`, `README.md` files and any other docs next to the code they describe travel with the change that makes them stale. So does `.claude/rules/modules/`, which is module documentation kept under `.claude/` only so that Claude Code loads it by path.
