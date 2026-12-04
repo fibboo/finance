@@ -1,6 +1,6 @@
 # PR Review Guidelines
 
-Read this file and `SECURITY.md` before every review, `/code-review` included, and when deciding whether a review finding blocks completion. Take the instructions from the reviewed checkout or revision, get the changed paths from the diff, and read in full every rule under `.claude/rules/` whose `paths:` frontmatter matches one of them, even when the diff is read through GitHub. The review stage of an issue is **Code Review** at the end of this file.
+Read this file before every review, `/code-review` included, and when deciding whether a review finding blocks completion. Security findings take the grades of `SECURITY.md`. Take the instructions from the reviewed checkout or revision, get the changed paths from the diff, and read in full every rule under `.claude/rules/` whose `paths:` frontmatter matches one of them, even when the diff is read through GitHub. The review stage of an issue is **Code Review** at the end of this file.
 
 ## Severity
 
@@ -51,7 +51,7 @@ A settings finding covers a call the diff adds that passes a settings value into
 
 ## Frontend
 
-Each of the following is a finding when the diff adds it under `frontend/` (`.claude/rules/react.md`, `.claude/rules/typescript.md`):
+Each of the following is a finding when the diff adds it under `frontend/` (`SECURITY.md`, `.claude/rules/react.md`, `.claude/rules/typescript.md`):
 
 - a break of a rule in `SECURITY.md` **Tokens in the browser**, graded as that section says;
 - server data copied into `useState`, Context or a store (an edit form's starting values in React Hook Form are not this finding, nor is a value a component keeps by setting its own state during render as `react.md` **Components** allows), a query key written by hand instead of taken from the feature's key factory, or a fetch outside TanStack Query other than the token refresh and session restore of the API client's auth middleware and the code exchanges in the loaders of the sign-in and link callback routes;
