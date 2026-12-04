@@ -2,9 +2,9 @@
 
 Read this file before starting work on an issue. A request to inspect or discuss work authorizes gathering evidence and reporting; an instruction to implement an issue starts the steps below.
 
-## Rules
+## Searches
 
-Claude Code loads `CLAUDE.md` and the rules without `paths:` at launch, and a rule with `paths:` when it reads or edits a matching file. A rule that matches a path seen only in a diff or a plan is read explicitly before planning or changing that path. In a nested worktree, file searches exclude the other worktrees.
+In a nested worktree, file searches exclude the other worktrees.
 
 ## Steps
 

@@ -6,9 +6,10 @@
 - **Do not decide for the user.** When you have a suggestion for an improvement, a doubt, a contradiction you see or a mistake you notice, explain your view and ask the user what to do instead of acting on your own choice. Applying a repository rule that gives one answer is not such a decision; a rule that allows more than one answer, or doubt about which rule applies, is.
 - **Write implementation plans in prose.** The full issue draft shown for approval includes the contract examples required by [issue-writer](.claude/skills/issue-writer/SKILL.md#issue-description-guidelines), including when the draft is presented in Plan mode.
 - **Show skill output verbatim.** When a Skill tool returns a result, show it as returned. Report code review findings in the format of **Code Review** in `.claude/review/pr-review.md`.
-- **Read the stage's file before acting.** These files are not loaded at launch:
+- **Read the rules of planned paths.** Claude Code loads a rule with `paths:` when it reads or edits a matching file. A rule that matches a path seen only in a plan, an issue draft or a diff is read in full before planning, drafting or reviewing that path.
+- **Read the stage's file before acting.** `.claude/review/` holds the review criteria and `.claude/workflow/` the stages of work; neither loads at launch:
   - `.claude/review/pr-review.md`: before any review, `/code-review` included, and before deciding whether a finding blocks completion.
-  - `.claude/workflow/issue-development.md`: before work on an issue starts (rules for paths seen only in a diff, the steps, the checks before every commit, Git conventions, worktrees, refused access).
+  - `.claude/workflow/issue-development.md`: before work on an issue starts (the steps, the checks before every commit, Git conventions, worktrees, refused access).
   - `.claude/workflow/cloud-session.md`: in a cloud session, before the backend tests or the local stack run.
   - `.claude/workflow/browser-check.md`: before the browser check and before mockups are rendered.
 
