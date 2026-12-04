@@ -4,7 +4,7 @@ paths:
   - "backend/requirements/**"
   - "backend/pyproject.toml"
   - "backend/setup.cfg"
-  - "**/.env*"
+  - "backend/**/.env*"
   - "backend/Dockerfile"
   - "backend/tests/Dockerfile"
   - "backend/pytest.ini"

@@ -40,7 +40,7 @@ These rules apply to new and changed code under `frontend/`. They give the TypeS
 - No `as` casts except `as const`. A literal that must match a type uses `satisfies`, which checks the shape and keeps the literal types.
 - Object types are declared with `type`, enforced by `consistent-type-definitions`. `interface` is used only to extend a library's interface.
 - No `enum`. A value set is a string-literal union. A value set the backend defines comes from the generated API types and its labels from the dictionary endpoint (`.claude/rules/common.md` **Architecture**), never from a union declared here.
-- Types of API requests and responses are taken from the types generated from the backend's OpenAPI schema. They are never redeclared by hand. A frontend-only shape derived from one of them uses `Pick`, `Omit` or an intersection.
+- Types of API requests and responses are taken from the types generated from the backend's OpenAPI schema. They are never redeclared by hand. `frontend/src/lib/api-schema.ts` is too large to read whole: find a type in it with Grep and the lines around the match. A frontend-only shape derived from one of them uses `Pick`, `Omit` or an intersection.
 - A value that can be in several states is a discriminated union with a literal `status` or `kind` field, and every `switch` over it is exhaustive (`switch-exhaustiveness-check`).
 - Props, function parameters and shared data are `readonly` (`Readonly<T>`, `ReadonlyArray<T>`). Code builds new values instead of mutating the ones it receives.
 - Exported functions annotate their parameters and return type. Local variables rely on inference unless the inferred type is wider than intended.

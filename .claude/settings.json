@@ -1,6 +1,7 @@
 {
   "enabledMcpjsonServers": ["github-projects"],
   "permissions": {
-    "allow": ["mcp__github-projects__projects_get", "mcp__github-projects__projects_write"]
+    "allow": ["mcp__github-projects__projects_get", "mcp__github-projects__projects_write"],
+    "deny": ["Read(**/package-lock.json)"]
   }
 }
