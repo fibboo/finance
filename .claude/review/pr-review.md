@@ -1,6 +1,6 @@
 # PR Review Guidelines
 
-Load these guidelines for every review and when deciding whether a review finding blocks completion. Follow [Load instructions](../../docs/agent-workflow.md#load-instructions) for the target checkout and match the changed paths against rule frontmatter even when reviewing a GitHub diff.
+Read this file before every review, `/code-review` included, and when deciding whether a review finding blocks completion. Take the instructions from the reviewed checkout or revision, get the changed paths from the diff, and read in full every rule under `.claude/rules/` whose `paths:` frontmatter matches one of them, even when the diff is read through GitHub. The review stage of an issue is **Code Review** at the end of this file.
 
 ## Severity
 
@@ -15,9 +15,9 @@ Load these guidelines for every review and when deciding whether a review findin
 
 ## Skills
 
-The text of a skill, its `SKILL.md` under `.claude/skills/` and the other prose files in its folder, and its entrypoint under `.agents/skills/` are instructions an agent follows at run time, and a finding in them is graded by what shows it rather than by what could happen. A code file a skill ships keeps the ordinary grading, and so do `.claude/rules/`, `CLAUDE.md` and `AGENTS.md`: a rule a reviewer or author applies has no gate behind it.
+The text of a skill, its `SKILL.md` under `.claude/skills/` and the other prose files in its folder, are instructions an agent follows at run time, and a finding in them is graded by what shows it rather than by what could happen. A code file a skill ships keeps the ordinary grading, and so do `.claude/rules/`, `CLAUDE.md` and `AGENTS.md`: a rule a reviewer or author applies has no gate behind it.
 
-- A finding in such a file is P1 or P2, graded by **Severity**, only when the text contradicts itself, a sibling file or step (a skill's `SKILL.md` and its `.agents/skills/` entrypoint are siblings), a rule of `CLAUDE.md`, `AGENTS.md` or `.claude/rules/`, or the code it describes (a wrong file, function, field, command or route), when a value of an outside system it names (an id or a command name) is one a command shows to be wrong, or when a real example (the output of a past run, a linked issue or pull request that records such a run) shows the instruction producing a wrong result.
+- A finding in such a file is P1 or P2, graded by **Severity**, only when the text contradicts itself, a sibling file or step, a rule of `CLAUDE.md`, `AGENTS.md` or `.claude/rules/`, or the code it describes (a wrong file, function, field, command or route), when a value of an outside system it names (an id or a command name) is one a command shows to be wrong, or when a real example (the output of a past run, a linked issue or pull request that records such a run) shows the instruction producing a wrong result.
 - A finding that rests only on a constructed scenario, such as how an agent reading the text literally could go wrong or an input no run has shown, is P3 and never blocks. A skill sends what it cannot settle to a developer gate, so an imprecise sentence costs a question there rather than a lost defect, while every fix written for a hypothetical finding adds text in which the next round finds new scenarios.
 
 ## Mixed Scope
@@ -31,7 +31,7 @@ A pull request carries one kind of work (`.claude/rules/common.md`: one issue is
 
 ## Backend and Frontend
 
-- Flag a diff that mixes backend and frontend changes outside the exceptions in [Common Rules](common.md#general-coding).
+- Flag a diff that mixes backend and frontend changes outside the exceptions in [Common Rules](../rules/common.md#general-coding).
 - Name which files belong to which module, and ask for the work to be split into a backend issue and a frontend issue, each with its own PR.
 - Grade it **P2** and treat it as blocking, since the author can act on it before the merge. The reviewer never creates or edits issues; the split is the author's to make.
 
@@ -41,11 +41,11 @@ The rules themselves are written once, in the rule files. Code or a test the dif
 
 | Rule section | Grade | Not a finding |
 |---|---|---|
-| `python.md` **Tests**, `typescript.md` **Tests**, `react.md` **Tests** | P2 | A test that overrides one settings field for its own duration. The one shared `render` in `frontend/src/test/render.tsx`. |
-| `common.md` **Architecture** (settings read at the use site), `python.md` **Configuration**, `typescript.md` **Configuration** | P2 | A parameter whose production callers pass different settings or data. Test call sites do not count as callers. |
-| `python.md` **Database Access** | P2 | A test's arrange step that commits its rows through the plain `db` with `commit=True`. |
-| `python.md` **Endpoints** | P2 | A transaction handler that takes its processor from `factory.get_processor` and calls it. A redirect done by declaring `response_class=RedirectResponse` and returning the URL the service gives. |
-| `python.md` **Imports** | P3 | `get_logger` and the other names that section imports by name. |
+| `python.md` **Tests**, `typescript.md` **Tests**, `react.md` **Tests** | P2 | The settings override of `python.md` **Configuration** and `typescript.md` **Configuration**, and the shared `render` of `react.md` **Tests**. |
+| `common.md` **Architecture** (settings read at the use site), `python.md` **Configuration**, `typescript.md` **Configuration** | P2 | The exceptions of `common.md` **Architecture**. |
+| `python.md` **Database Access** | P2 | The arrange step that commits with `commit=True`, as that section allows. |
+| `python.md` **Endpoints** | P2 | The processor handover and the redirect that section allows. |
+| `python.md` **Imports** | P3 | The names that section imports by name. |
 
 A settings finding covers a call the diff adds that passes a settings value into an existing parameter whose other production callers pass the same value, as well as a new parameter.
 
@@ -64,3 +64,13 @@ Each of the following is a finding when the diff adds it under `frontend/` (`.cl
 - a raw color, pixel size or font in a CSS module instead of a token, or an interactive element that is not a native `button`, `a` or form control and has no role and keyboard handling.
 
 Grade every other finding in this list **P2** and treat it as blocking, since the author can act on it before the merge.
+
+## Code Review
+
+The review stage of an issue (`.claude/workflow/issue-development.md`):
+
+1. Select the target before starting. For a finished issue with a PR, use the PR number, its actual base and its pushed head SHA. For a finished issue with no PR, use the pushed issue branch and its intended base. An explicit review request can name a different commit or diff. Record the immutable revisions or the exact diff snapshot. Use the target checkout for file reads.
+2. Run `/code-review` at `medium` effort in the author session and wait for its report on the selected target, including when there are no findings. If it cannot run or reviewed a different target, report the incomplete stage and ask how to proceed.
+3. Show the reviewed target and results to the developer before seeking approval for fixes. Group findings by P1, P2 and P3, with the file and line, a concise explanation and a proposed fix or disposition, in the language of the conversation. Apply only approved fixes and run **Before every commit** of the workflow before committing and pushing them.
+4. Run one more round on the updated target only when an approved fix for a blocking finding changes behavior and the tests added or changed by the fixes do not cover that change. Review the files and lines changed by the fixes. Report the results and apply approved fixes to that round without a third review. When the reviewed and final SHAs differ, report both and state whether the repeat condition applied.
+5. Codex reviews a pull request on GitHub when asked with `@codex review`; its comments are GitHub review threads like any other. Resolve an addressed thread after its approved fix is committed, pushed and verified. When the developer agrees that a change is unnecessary, record the explanation and resolve the thread. Leave pending findings open.

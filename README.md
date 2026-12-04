@@ -10,7 +10,24 @@ backend; Vite, React, TypeScript, TanStack Query, React Router, Vitest and MSW o
 
 ## Agent setup
 
-For Claude Code and Codex setup, shared rules and skills, permissions, and Git troubleshooting, see [Agent setup](docs/agent-setup.md).
+Claude Code develops: it reads `CLAUDE.md`, `.claude/rules/`, `.claude/workflow/` and `.claude/skills/`. Codex only
+reviews pull requests on GitHub, by the rules of `AGENTS.md`.
+
+- Install Git, the GitHub CLI, Claude Code and Docker Desktop.
+- Sign in with `gh auth login -h github.com`. Project statuses need the `project` scope:
+  `gh auth refresh -h github.com -s project`.
+- The `github-projects` MCP server (`.mcp.json`) takes a classic personal access token with only the `project` scope.
+  Locally, set it as `GITHUB_PROJECTS_TOKEN`; without it the `issue-writer` skill falls back to `gh project`. In a
+  cloud environment, allow the host `api.githubcopilot.com` and save the token as its network secret with the header
+  `Authorization` and the prefix `Bearer`, then start a new session.
+- A cloud session pulls the backend test image from GHCR. Allow the hosts `ghcr.io` and
+  `pkg-containers.githubusercontent.com`, and save a classic token with only `read:packages` as the network secret of
+  `ghcr.io` with the header `Authorization`, the prefix `Bearer` and the base64 of the token as its value
+  (`printf %s "<token>" | base64 -w0`). A Basic secret does not work.
+- Codex review: turn on code review for this repository in the Codex settings and ask for it on a pull request with
+  `@codex review`.
+- Issue worktrees live in `.claude/worktrees/`; add `/.claude/worktrees/` to `.git/info/exclude`. Keep
+  `.claude/settings.local.json` untracked.
 
 ## Configuration
 
