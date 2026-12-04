@@ -37,7 +37,7 @@ Two env files are committed:
 - `backend/.env` holds the local values. `docker-compose.yml` passes it to the `backend` service through `env_file`. The app
   runs locally only in Docker, so its database host is `postgres`, the compose service name.
 - `backend/.env-production` holds the production values. Secrets are `'${VAR}'` placeholders, filled with `envsubst` at
-  deploy time; the public URLs of `https://finance.fibboo.dev` are written openly. `docker-compose.production.yml` passes it
+  deploy time; the app's public URLs are written openly. `docker-compose.production.yml` passes it
   to the `backend` service (see [Deployment](#deployment)).
 
 `backend/pytest.ini` sets fake values for tests, and they take precedence over `backend/.env`.
@@ -148,65 +148,27 @@ A database migrated before the Alembic revisions were squashed into one initial 
 
 Every successful `tests` run on a push to `main` starts `.github/workflows/deploy.yml`, which can also be started by hand
 from the Actions tab on any branch. A `tests` run of a commit that is no longer the head of `main`, such as a re-run of
-an old failure, deploys nothing. It builds `backend/Dockerfile` and `frontend/Dockerfile` on the GitHub runner, pushes
-them to `ghcr.io/fibboo/finance-backend` and `ghcr.io/fibboo/finance-frontend` tagged with the commit SHA, and brings the
-VPS up to that commit. The server never builds: it has 1 GB of RAM.
+an old failure, deploys nothing. The workflow builds `backend/Dockerfile` and `frontend/Dockerfile` on the GitHub runner,
+pushes them to GHCR tagged with the commit SHA, renders the production settings from the repository secrets and brings
+production up to that commit with `docker-compose.production.yml`. Production never builds.
 
-On the server, `~/finance` holds `docker-compose.production.yml`, `backend/.env-production` rendered from the repository
-secrets, and a `.env` with `COMPOSE_FILE`, `IMAGE_TAG`, `POSTGRES_PASSWORD` and `CLOUDFLARE_TUNNEL_TOKEN`, so a manual
-`docker compose up -d` there uses the values of the last deploy. The compose file runs `postgres` with a named volume,
-`backend` (uvicorn), `frontend` (nginx, proxying `/api` to `backend`), which starts once the backend answers, and
-`cloudflared`. No service publishes a port on the public address: the app is reachable only through the Cloudflare
-Tunnel, whose public hostname `finance.fibboo.dev` routes to `http://frontend:80`, and port 443 stays with the VPN. The
-deploy never removes volumes, and it deletes only the finance images of earlier SHAs.
+The deploy backs up the database, runs `alembic upgrade head` in a one-off container of the new backend image, and then
+replaces the services and waits until every one is healthy. A failed backup or migration stops the deploy while the
+previous backend keeps serving, and a service that turns unhealthy fails it. The backend never migrates on start.
 
-`postgres` publishes 5432 on `172.29.172.1` only, the host's address on `amnezia-dns-net`, the docker network of the
-Amnezia VPN containers. With Amnezia on, a database client connects to `172.29.172.1:5432` as user `finance` to
-database `finance`, with the `POSTGRES_PASSWORD` secret as the password. The bind depends on that network: if Amnezia is
-removed or its network gets another subnet, postgres cannot start and the deploy fails before the backend is replaced.
-
-On the server the deploy runs, in order: `docker compose pull`; `up -d --wait --no-recreate postgres`, which only starts
-a stopped database and leaves changes to it for the last step; a `pg_dump -Fc` of the database into
-`~/backups/pre-deploy-<utc time>-<sha>.dump`, keeping the five newest; `alembic upgrade head` in a one-off container of
-the new backend image; `up -d --remove-orphans --wait --wait-timeout 300`, which returns once every service is healthy:
-postgres, the backend, the frontend's nginx answering `/api/health` through its proxy, and cloudflared connected
-to Cloudflare; the image cleanup. A failed dump or migration stops the deploy while the previous backend keeps serving.
-A service that turns unhealthy or exits fails the deploy at once, and one still starting after five minutes fails it
-then; either way the deploy stops before the cleanup, so the images of the previous SHA stay on the server for a re-run
-of its deploy. Postgres rolls back a failed revision made of transactional DDL; one with an autocommit block, such as
-`CREATE INDEX CONCURRENTLY`, can stay half applied, and the pre-deploy dump is the way back. The backend never migrates
-on start, so a manual `docker compose up -d` on the server applies no migration; with postgres running, run
-`docker compose run --rm --no-deps backend alembic upgrade head` first.
-
-The previous backend keeps serving on the new schema for the seconds between the migration and `up -d`. So a revision
-that drops or renames a column, or adds a `NOT NULL` column without a default, ships in two deploys: first the code that
-no longer needs the old shape, then the revision.
+The previous backend keeps serving on the new schema for the seconds between the migration and the start of the new
+one. So a revision that drops or renames a column, or adds a `NOT NULL` column without a default, ships in two deploys:
+first the code that no longer needs the old shape, then the revision.
 
 To roll back, re-run an earlier deploy run; it redeploys that run's SHA. An older image does not know the revisions
-added after it, so when the commits being rolled back added a migration, first take a dump with
-`docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > ~/backups/pre-downgrade.dump`,
-then run `docker compose exec backend alembic downgrade <revision>` on the server while the newer image is still running,
-with the head revision of the SHA you return to.
+added after it, so when the commits being rolled back added a migration, first back up the database and run
+`alembic downgrade <revision>` in the backend while the newer image is still running, with the head revision of the
+SHA you return to.
 
 Repository secrets the workflow reads; the deploy fails before building when one is empty or contains a single quote:
-
-| Secret | Value |
-| --- | --- |
-| `SSH_HOST`, `SSH_USER` | The VPS address and the user that runs Docker there |
-| `SSH_PRIVATE_KEY` | A private key whose public half is in that user's `~/.ssh/authorized_keys` |
-| `SSH_KNOWN_HOSTS` | The host's line from `ssh-keyscan <host>`, checked before connecting |
-| `JWT_SECRET` | The signing key of the access tokens |
-| `POSTGRES_PASSWORD` | The database password; it goes into `DATABASE_URL` as is, so generate a URL-safe one (`openssl rand -hex 32`). Postgres reads it only when the volume is first created, so to change it run `docker compose exec postgres psql -U finance -c "ALTER USER finance PASSWORD '<new>'"` before updating the secret |
-| `CLOUDFLARE_TUNNEL_TOKEN` | The token of the tunnel, from Cloudflare Zero Trust → Networks → Tunnels |
-| `TELEGRAM_CLIENT_ID`, `TELEGRAM_CLIENT_SECRET` | The OIDC client from BotFather |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The OAuth client from Google Cloud |
-
-The images are pushed with the workflow's `GITHUB_TOKEN`. Once, the server logs in to the registry with a personal
-access token that has only `read:packages`; the token stays on the server:
-
-```bash
-docker login ghcr.io -u <github_user>
-```
+`SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `JWT_SECRET`, `POSTGRES_PASSWORD` (URL-safe, since it goes
+into `DATABASE_URL` as is), `CLOUDFLARE_TUNNEL_TOKEN`, `TELEGRAM_CLIENT_ID`, `TELEGRAM_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`
+and `GOOGLE_CLIENT_SECRET`.
 
 ---
 

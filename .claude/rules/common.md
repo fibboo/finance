@@ -25,7 +25,7 @@ These rules apply to every module and every language in the repository. Each lan
 
 ## Security
 
-`SECURITY.md` in the repository root holds the threat model and the security rules: data of other users, secrets, logs, external input and tokens in the browser.
+`SECURITY.md` in the repository root holds the threat model and the security rules: production infrastructure, data of other users, secrets, logs, external input and tokens in the browser.
 
 ## General Coding
 
