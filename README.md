@@ -167,10 +167,17 @@ added after it, so when the commits being rolled back added a migration, first b
 `alembic downgrade <revision>` in the backend while the newer image is still running, with the head revision of the
 SHA you return to.
 
-Repository secrets the workflow reads; the deploy fails before building when one is empty or contains a single quote:
-`SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `JWT_SECRET`, `POSTGRES_PASSWORD` (URL-safe, since it goes
-into `DATABASE_URL` as is), `CLOUDFLARE_TUNNEL_TOKEN`, `TELEGRAM_CLIENT_ID`, `TELEGRAM_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`
-and `GOOGLE_CLIENT_SECRET`.
+Repository secrets the workflow reads: `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `JWT_SECRET`,
+`POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` (URL-safe, since they go into `DATABASE_URL` as they are),
+`POSTGRES_BIND_HOST` and `POSTGRES_BIND_PORT`, where the database is published on the server, `DEPLOY_DIR` and
+`BACKUP_DIR`, the working folder and the backup folder relative to the SSH user's home, `CLOUDFLARE_TUNNEL_TOKEN`,
+`TELEGRAM_CLIENT_ID`, `TELEGRAM_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. They are secrets rather
+than variables because the repository is public and a variable shows in the deploy log. The deploy fails before building
+when a secret it renders is empty or contains a single quote, or when a folder is absolute or holds `~` or `..`.
+
+Postgres reads its user and database name only when its volume is first created, so those secrets keep the values the
+running database has. The compose project name is fixed in the rendered `.env`, so moving `DEPLOY_DIR` keeps the same
+containers and volume.
 
 ---
 
