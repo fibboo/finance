@@ -1,6 +1,6 @@
 # PR Review Guidelines
 
-Read this file before every review, `/code-review` included, and when deciding whether a review finding blocks completion. Security findings take the grades of `SECURITY.md`. Take the instructions from the reviewed checkout or revision, get the changed paths from the diff, and read in full every rule under `.claude/rules/` whose `paths:` frontmatter matches one of them, even when the diff is read through GitHub. The review stage of an issue is **Code Review** at the end of this file.
+Read this file before every review, `/code-review` included, and when deciding whether a review finding blocks completion. Security findings take the grades of `SECURITY.md` as the reviewed revision has it. Take the instructions from the reviewed checkout or revision, get the changed paths from the diff, and read in full every rule under `.claude/rules/` whose `paths:` frontmatter matches one of them, even when the diff is read through GitHub. The review stage of an issue is **Code Review** at the end of this file.
 
 ## Severity
 

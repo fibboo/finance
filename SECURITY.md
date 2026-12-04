@@ -1,9 +1,5 @@
 # Security
 
-## Reporting a vulnerability
-
-Report a vulnerability privately through GitHub: the repository's **Security** tab, **Report a vulnerability**. Do not open a public issue for it.
-
 ## Threat model
 
 ### Entry points
@@ -41,6 +37,7 @@ Report a vulnerability privately through GitHub: the repository's **Security** t
 - `get_refresh_token` refuses a present `Origin` outside `allowed_origins`, next to `SameSite=Strict`. The one-time code goes only to a `redirect_uri` in `allowed_redirect_uris`, and its exchange checks the PKCE verifier.
 - A link callback never attaches the identity itself: completion checks the one-time code against the Bearer user, so a forged link cannot attach an attacker's identity to the victim. A merge code is accepted only for the user it was issued to.
 - The import reader bounds what a file can cost: `MAX_IMPORT_BYTES`, `MAX_IMPORT_ROWS` and `_MAX_XLSX_EXPANDED_BYTES` in `transaction_import_reader.py`, with the proxy's `client_max_body_size` in `frontend/nginx.conf` just above the first.
+- The deploy refuses a secret that would break the rendered settings.
 
 ## Rules
 
