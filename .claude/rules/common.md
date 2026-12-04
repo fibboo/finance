@@ -25,9 +25,7 @@ These rules apply to every module and every language in the repository. Each lan
 
 ## Security
 
-- Never hardcode credentials, tokens or secrets. Load them from the environment through the module's settings mechanism, which the language rule file names.
-- Validate all external inputs (request bodies, sign-in provider data, responses of third-party APIs) before processing them. A response of our own backend to the frontend is not parsed again: its contract is the types generated from the backend's schema, which the language rule file describes.
-- Never log sensitive data (passwords, tokens, session ids, PII).
+`SECURITY.md` in the repository root holds the threat model and the security rules: secrets, logs, external input and tokens in the browser.
 
 ## General Coding
 
