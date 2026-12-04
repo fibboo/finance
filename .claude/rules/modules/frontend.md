@@ -20,16 +20,16 @@ The rules are in `SECURITY.md` and `.claude/rules/react.md` **Auth and Security*
 - Queries poll while the tab is visible and refetch when it is shown again, since the same user may change the data from another device. Polling is off where a refetch would disturb the user: the static dictionaries, the currencies by recent use, which would reorder a list being read, and the read for an edit form's saved date, which would restart the amount being edited.
 - The transaction feed polls only while its list is at the top, because a refetch of loaded pages under a scrolled list would move the rows being read.
 - A query that keeps failing shows its error notification once until it loads again, so polling does not repeat it.
-- Every transaction mutation invalidates the feeds, the accounts, the summary and the read on a date, since any of them changes balances and rates. A merge and an applied import invalidate everything, since they write across every feature.
+- Every transaction mutation invalidates the feeds, the accounts, the summary and the read on a date, since any of them changes balances and rates. A merge invalidates every query, and an applied import every query outside the imports, since both write across every feature; the import queries stay, because `/current` no longer returns an applied import and the result screen would lose it.
 - A running import is read every 2 seconds through a second observer that exists only while it runs, since the default interval would leave a finished run on the progress screen for up to half a minute.
 
 ## State in the URL
 
 - Each search param is read and written by one module, which parses a typed value with Zod and drops an invalid one; a details param whose entity answers 404 is dropped too.
 - On desktop the details show the top row while nothing is chosen, without writing the URL, so a shared link carries only what the user chose.
-- The `entry` param, an entry opened from the transaction card, is a param of its own on every page, because `account` and `location` already hold the chosen entry of the catalog pages. The From account shown beside a transaction is never written to the URL, so it neither takes a back link nor becomes an opened entry.
+- The `entry` param, an entry opened from the transaction card, is a param of its own on every page, because `account` and `location` already hold the chosen entry of the catalog pages. It belongs to the transaction and the chosen entry it was opened under, so it is dropped when either changes, and closing it closes the transaction, since a phone shows them as one sheet. The From account shown beside a transaction is never written to the URL, so it neither takes a back link nor becomes an opened entry.
 - On Home a phone has room for one sheet, so the param that comes later in the URL wins. An account opened from a type is `type_account`, so the transaction's card keeps its `entry`. Saved links keep working: Home redirects the former `account` param, and `/transactions/import` redirects to `/import`.
-- The import screen keeps the shown import's id in the URL, since `/current` leaves out an applied import, whose result must survive a reload. Only the user's own actions write the `step` param.
+- The import screen keeps the shown import's id in the URL, since `/current` leaves out an applied import, whose result must survive a reload. Only the user's own actions write the `step` param. Without it an import opens on Match when its file has no file errors, so the File step is written as `step=file` rather than by dropping the param.
 - The `transaction` param is left out of the feed's query key, so choosing a row does not refetch the list.
 
 ## One component at every width
@@ -42,13 +42,13 @@ The transactions beside a catalog list are the stated exception, a secondary det
 
 ## Transaction feed
 
-The Transactions section keeps the day it opened on, so paging stays consistent across midnight. A jump to a date anchors the feed with one query paging down and a second paging up, keeping the scroll position when rows are added above. The feed beside a catalog list takes the arrow keys only while the focus is in it, and Left and Right only move the focus between the two lists, so reaching the feed does not change the chosen entry.
+The Transactions section keeps the day it opened on, so paging stays consistent across midnight. A jump to a date anchors the feed with one query paging down and a second paging up, keeping the scroll position when rows are added above. The feed drops a transaction that a shifted page repeats. The feed beside a catalog list takes the arrow keys only while the focus is in it, and Left and Right only move the focus between the two lists, so reaching the feed does not change the chosen entry.
 
 ## Transaction forms
 
 - `MovementForm` is keyed by its type, so switching the type starts the form afresh instead of carrying fields the new type does not have.
 - An edit form adds the transaction's own accounts and location to the choices, since a deleted one is not in the lists.
-- Whether an amount in the base currency is needed is decided by the backend's sums on the chosen date, not computed from the listed account.
+- Whether an amount in the base currency is needed is decided by the backend's sums on the chosen date, not computed from the listed account; an edit asks without the edited transaction and keeps Save disabled while that read loads.
 
 ## Formats
 

@@ -47,9 +47,9 @@ The rules themselves are written once, in the rule files. Code or a test the dif
 | `python.md` **Endpoints** | P2 | The processor handover and the redirect that section allows. |
 | `python.md` **Imports** | P3 | The names that section imports by name. |
 
-A note the diff adds or changes under `.claude/rules/modules/` that retells behaviour instead of a reason the code cannot state (`CLAUDE.md`, **Module notes hold only what the code cannot say**) is a **P3**.
-
 A settings finding covers a call the diff adds that passes a settings value into an existing parameter whose other production callers pass the same value, as well as a new parameter.
+
+A note the diff adds or changes under `.claude/rules/modules/` that retells behaviour instead of a reason the code cannot state (`CLAUDE.md`, **Module notes hold only what the code cannot say**) is a **P3**.
 
 ## Frontend
 
