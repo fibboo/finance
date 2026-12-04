@@ -1,12 +1,17 @@
 @import '@/styles/media.css';
 
-.typeDetails {
+.typeDetails,
+.typeDetailsBeside {
   display: contents;
 }
 
 @media (--desktop) {
-  .typeDetails {
+  .typeDetails,
+  .typeDetailsBeside {
     --details-panel-flex: none;
+  }
+
+  .typeDetails {
     --details-panel-max-height: var(--size-type-panel-share);
   }
 }

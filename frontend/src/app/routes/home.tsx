@@ -1,7 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { readBalanceRenderer } from '@/app/balance-renderer';
-import { TRANSACTION_MENU_COLLAPSE_RANGE } from '@/app/details-column';
+import {
+  ENTRY_COLUMN_MENU_COLLAPSE_RANGE,
+  TRANSACTION_MENU_COLLAPSE_RANGE,
+} from '@/app/details-column';
 import { HomeDetailsColumn } from '@/app/home-details-column';
 import { useBaseCurrency } from '@/app/use-base-currency';
 import { useCurrencyMinorUnits } from '@/app/use-currency-minor-units';
@@ -21,7 +24,7 @@ import styles from './home.module.css';
 
 export const handle = {
   isLogoShownOnPhone: true,
-  fullMenuCollapseRanges: [TRANSACTION_MENU_COLLAPSE_RANGE],
+  fullMenuCollapseRanges: [TRANSACTION_MENU_COLLAPSE_RANGE, ENTRY_COLUMN_MENU_COLLAPSE_RANGE],
 };
 
 export function Component() {

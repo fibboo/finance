@@ -30,7 +30,8 @@ type DetailsColumnProps = Readonly<{
   isDefaultTransactionPending: boolean;
   omittedAccountIds: readonly string[] | undefined;
   omittedLocationIds: readonly string[] | undefined;
-  leadingDetails: Readonly<{ details: ReactNode; isOpenedLast: boolean }> | undefined;
+  leadingDetails:
+    Readonly<{ details: ReactNode; isOpenedLast: boolean; isBeside: boolean }> | undefined;
   isEntryColumnAsked: boolean;
 }>;
 
@@ -68,16 +69,18 @@ export function DetailsColumn({
   if (leadingDetails === undefined) {
     return (
       <div
-        className={`${styles['detailsColumn'] ?? ''} ${isEntryBeside ? (styles['entryBeside'] ?? '') : ''}`}
+        className={`${styles['detailsColumn'] ?? ''} ${isEntryBeside ? (styles['detailsBeside'] ?? '') : ''}`}
       >
         {transactionOrEntry}
       </div>
     );
   }
 
-  const { details, isOpenedLast } = leadingDetails;
+  const { details, isOpenedLast, isBeside } = leadingDetails;
   return (
-    <div className={styles['detailsColumn']}>
+    <div
+      className={`${styles['detailsColumn'] ?? ''} ${isBeside ? (styles['detailsBeside'] ?? '') : ''}`}
+    >
       <div className={isOpenedLast ? styles['selection'] : styles['earlierSelection']}>
         {details}
       </div>

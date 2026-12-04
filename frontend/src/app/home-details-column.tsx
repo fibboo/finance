@@ -21,7 +21,7 @@ import {
   readSelectedTransactionId,
   SELECTED_TRANSACTION_PARAM,
 } from '@/features/transactions/api/selected-transaction';
-import { useIsDesktop } from '@/hooks/use-is-desktop';
+import { useHasEntryColumn, useIsDesktop } from '@/hooks/use-is-desktop';
 import type { CurrencyMinorUnitsLoad } from '@/lib/format-money';
 
 import { readBalanceRenderer } from './balance-renderer';
@@ -86,6 +86,7 @@ export function HomeDetailsColumn({
   const [searchParams, setSearchParams] = useSearchParams();
   const locationState: unknown = useLocation().state;
   const isDesktop = useIsDesktop();
+  const isTypeBeside = useHasEntryColumn();
   const [typeDisclosure, setTypeDisclosure] = useState<TypeDisclosure | undefined>(undefined);
   const { data: summary } = useQuery(accountQueries.summary({}));
   const { data: classifications } = useQuery(classificationQueries.list('MONEY_ACCOUNT'));
@@ -158,7 +159,7 @@ export function HomeDetailsColumn({
         isExpanded={
           typeDisclosure !== undefined && typeDisclosure.typeId === shownTypeId
             ? typeDisclosure.isExpanded
-            : !isDesktop
+            : !isDesktop || isTypeBeside
         }
         renderBalance={readBalanceRenderer({
           baseCurrency,
@@ -193,8 +194,13 @@ export function HomeDetailsColumn({
       leadingDetails={
         isTypeShown
           ? {
-              details: <div className={styles['typeDetails']}>{typeDetails}</div>,
+              details: (
+                <div className={isTypeBeside ? styles['typeDetailsBeside'] : styles['typeDetails']}>
+                  {typeDetails}
+                </div>
+              ),
               isOpenedLast: chosenTypeId !== undefined,
+              isBeside: isTypeBeside,
             }
           : undefined
       }
