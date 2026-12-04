@@ -560,6 +560,68 @@ test('shows the accounts of a type at once on a phone and hides them on request'
   );
 });
 
+test('lists the accounts of a type at once beside the transaction on a wide desktop', async () => {
+  // arrange
+  const user = userEvent.setup();
+  vi.stubGlobal('innerWidth', 1440);
+  render(<Component />);
+  const typeDetails = await screen.findByRole('dialog', { name: 'Account type details' });
+
+  // assert
+  const accounts = await within(typeDetails).findByRole('list', { name: 'Accounts in Cash' });
+  expect(await within(accounts).findByRole('link', { name: 'Wallet' })).toBeVisible();
+  const details = screen.getByRole('dialog', { name: 'Transaction details' });
+  expect(
+    await within(details).findByRole('heading', { level: 2, name: 'Groceries' }),
+  ).toBeInTheDocument();
+  // the transaction comes first and the type after it
+  expect(screen.getAllByRole('dialog')).toEqual([details, typeDetails]);
+
+  // act
+  await user.click(within(typeDetails).getByRole('button', { name: 'Hide accounts' }));
+
+  // assert
+  expect(within(typeDetails).getByRole('button', { name: 'Show 1 account' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+});
+
+test('opens an account of the type in its place beside the transaction on a wide desktop', async () => {
+  // arrange
+  const user = userEvent.setup();
+  vi.stubGlobal('innerWidth', 1440);
+  server.use(
+    http.get(`http://localhost/api/accounting/accounts/${wallet.id}`, () =>
+      HttpResponse.json(wallet),
+    ),
+  );
+  const { router } = render(<Component />, { initialEntries: [`/?account_type=${cashTypeId}`] });
+  const typeDetails = await screen.findByRole('dialog', { name: 'Account type details' });
+  const accounts = await within(typeDetails).findByRole('list', { name: 'Accounts in Cash' });
+
+  // act
+  await user.click(await within(accounts).findByRole('link', { name: 'Wallet' }));
+
+  // assert
+  const accountDetails = await screen.findByRole('dialog', { name: 'Account details' });
+  expect(
+    await within(accountDetails).findByRole('heading', { level: 2, name: 'Wallet' }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: 'Account type details' })).not.toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'Transaction details' })).toBeInTheDocument();
+  expect(router.state.location.search).toBe(
+    `?account_type=${cashTypeId}&type_account=${wallet.id}`,
+  );
+
+  // act
+  await user.click(within(accountDetails).getByRole('link', { name: 'Cash' }));
+
+  // assert
+  const shownTypeDetails = await screen.findByRole('dialog', { name: 'Account type details' });
+  expect(await within(shownTypeDetails).findByRole('link', { name: 'Wallet' })).toBeVisible();
+});
+
 test('lists every account of a type past the first page', async () => {
   // arrange
   const user = userEvent.setup();

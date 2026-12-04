@@ -30,7 +30,8 @@ type DetailsColumnProps = Readonly<{
   isDefaultTransactionPending: boolean;
   omittedAccountIds: readonly string[] | undefined;
   omittedLocationIds: readonly string[] | undefined;
-  leadingDetails: Readonly<{ details: ReactNode; isOpenedLast: boolean }> | undefined;
+  leadingDetails:
+    Readonly<{ details: ReactNode; isOpenedLast: boolean; isBeside: boolean }> | undefined;
   isEntryColumnAsked: boolean;
 }>;
 
@@ -68,22 +69,35 @@ export function DetailsColumn({
   if (leadingDetails === undefined) {
     return (
       <div
-        className={`${styles['detailsColumn'] ?? ''} ${isEntryBeside ? (styles['entryBeside'] ?? '') : ''}`}
+        className={`${styles['detailsColumn'] ?? ''} ${isEntryBeside ? (styles['detailsBeside'] ?? '') : ''}`}
       >
         {transactionOrEntry}
       </div>
     );
   }
 
-  const { details, isOpenedLast } = leadingDetails;
+  const { details, isOpenedLast, isBeside } = leadingDetails;
+  const leadingSelection = (
+    <div className={isOpenedLast ? styles['selection'] : styles['earlierSelection']}>{details}</div>
+  );
+  const transactionSelection = (
+    <div className={isOpenedLast ? styles['earlierSelection'] : styles['selection']}>
+      {transactionOrEntry}
+    </div>
+  );
+  if (isBeside) {
+    return (
+      <div className={`${styles['detailsColumn'] ?? ''} ${styles['detailsBeside'] ?? ''}`}>
+        {transactionSelection}
+        {leadingSelection}
+      </div>
+    );
+  }
+
   return (
     <div className={styles['detailsColumn']}>
-      <div className={isOpenedLast ? styles['selection'] : styles['earlierSelection']}>
-        {details}
-      </div>
-      <div className={isOpenedLast ? styles['earlierSelection'] : styles['selection']}>
-        {transactionOrEntry}
-      </div>
+      {leadingSelection}
+      {transactionSelection}
     </div>
   );
 }
