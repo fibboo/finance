@@ -130,7 +130,7 @@ async def get_classifications(*, db: AsyncSession, user_id: UUID, kind: Classifi
 async def create_classification(
     *, db: AsyncSession, user_id: UUID, kind: ClassificationKind, create_data: ClassificationRequest
 ) -> Classification:
-    if create_data.color is not None and kind == ClassificationKind.MONEY_ACCOUNT:
+    if create_data.color is not None and kind != ClassificationKind.EXPENSE_CATEGORY:
         raise ClassificationColorNotAllowed(kind=kind, logger=logger)
 
     await lock_classifications(db=db, user_id=user_id)
@@ -153,7 +153,7 @@ async def update_classification(
     classification_id: UUID,
     update_data: ClassificationRequest,
 ) -> Classification:
-    if update_data.color is not None and kind == ClassificationKind.MONEY_ACCOUNT:
+    if update_data.color is not None and kind != ClassificationKind.EXPENSE_CATEGORY:
         raise ClassificationColorNotAllowed(kind=kind, logger=logger)
 
     await lock_classifications(db=db, user_id=user_id)

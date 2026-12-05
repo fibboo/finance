@@ -25,10 +25,12 @@ class CRUDClassification(CRUDBase[Classification, ClassificationRequest, Classif
 
     async def copy_for_merge(self, *, db: AsyncSession, user_id: UUID, merge_user_id: UUID) -> dict[UUID, UUID]:
         source = aliased(self.model)
-        source_types: Select = select(literal(user_id), source.kind, source.name).where(source.user_id == merge_user_id)
+        source_types: Select = select(literal(user_id), source.kind, source.name, source.color).where(
+            source.user_id == merge_user_id
+        )
         copy_types: Insert = (
             insert(self.model)
-            .from_select(["user_id", "kind", "name"], source_types)
+            .from_select(["user_id", "kind", "name", "color"], source_types)
             .on_conflict_do_nothing(index_elements=[self.model.user_id, self.model.kind, func.lower(self.model.name)])
         )
         await db.execute(copy_types)
