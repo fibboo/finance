@@ -35,6 +35,7 @@ test('shows what the month earned, spent and left against the days gone', async 
         unvalued_spent: [],
         estimated_unvalued_spent: null,
         estimate_rates: [],
+        spending_by_type: [],
       } satisfies components['schemas']['Summary']),
     ),
   );
@@ -184,6 +185,7 @@ test.each([
           has_unvalued_personal_spending: hasPersonal,
           estimated_income_costs: costs,
           estimated_personal_spending: personal,
+          spending_by_type: [],
         } satisfies components['schemas']['Summary']),
       ),
     );
@@ -240,6 +242,7 @@ test('shows a negative left over with its minus', async () => {
         unvalued_spent: [],
         estimated_unvalued_spent: null,
         estimate_rates: [],
+        spending_by_type: [],
       } satisfies components['schemas']['Summary']),
     ),
   );
@@ -274,6 +277,7 @@ test('counts no days gone for a month the backend has started before the local t
         unvalued_spent: [],
         estimated_unvalued_spent: null,
         estimate_rates: [],
+        spending_by_type: [],
       } satisfies components['schemas']['Summary']),
     ),
   );
@@ -338,6 +342,7 @@ test.each([
           unvalued_spent: [],
           estimated_unvalued_spent: null,
           estimate_rates: [],
+          spending_by_type: [],
         } satisfies components['schemas']['Summary']),
       ),
     );
@@ -414,6 +419,7 @@ test.each([
           has_unvalued_personal_spending: true,
           estimated_income_costs: costs,
           estimated_personal_spending: personal,
+          spending_by_type: [],
         } satisfies components['schemas']['Summary']),
       ),
     );

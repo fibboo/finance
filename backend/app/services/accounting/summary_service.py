@@ -10,7 +10,7 @@ from app.crud.accounting.account import account_crud
 from app.crud.accounting.posting import posting_crud
 from app.crud.accounting.transaction import transaction_crud
 from app.models.accounting.account import Account as AccountModel
-from app.schemas.accounting.summary import CurrencyAmount, CurrencyRate, Summary
+from app.schemas.accounting.summary import CurrencyAmount, CurrencyRate, ExpenseTypeSpending, Summary
 from app.schemas.base import CurrencyCode
 from app.services.accounting import account_balance_service, exchange_rate_service
 from app.utils import utils
@@ -62,6 +62,45 @@ def _get_estimate_rates(
     return estimate_rates
 
 
+def _get_spending_by_type(
+    *,
+    valued_sums: list[Row],
+    unvalued_sums: list[Row],
+    base_currency_rates: dict[CurrencyCode, Decimal],
+    base_minor_units: int,
+) -> list[ExpenseTypeSpending]:
+    valued_spent: dict[UUID, Decimal] = {valued_sum.classification_id: valued_sum.amount for valued_sum in valued_sums}
+    unvalued_spent: dict[UUID, list[CurrencyAmount]] = {}
+    for unvalued_sum in unvalued_sums:
+        currency_amount = CurrencyAmount(currency=unvalued_sum.currency, amount=unvalued_sum.amount)
+        unvalued_spent.setdefault(unvalued_sum.classification_id, []).append(currency_amount)
+
+    spending_by_type: list[ExpenseTypeSpending] = []
+    for classification_id in valued_spent.keys() | unvalued_spent.keys():
+        spent: Decimal = utils.round_to_minor_units(
+            amount=valued_spent.get(classification_id, Decimal("0")), minor_units=base_minor_units
+        )
+        estimated_unvalued_spent: Decimal | None = _get_estimated_unvalued_spent(
+            unvalued_spent=unvalued_spent.get(classification_id, []),
+            base_currency_rates=base_currency_rates,
+            base_minor_units=base_minor_units,
+        )
+        estimated_spent: Decimal | None = None
+        if estimated_unvalued_spent is not None:
+            estimated_spent = spent + estimated_unvalued_spent
+
+        spending_by_type.append(
+            ExpenseTypeSpending(
+                classification_id=classification_id,
+                spent=spent,
+                has_unvalued=classification_id in unvalued_spent,
+                estimated_spent=estimated_spent,
+            )
+        )
+
+    return spending_by_type
+
+
 async def get_summary(*, db: AsyncSession, user_id: UUID, month: date | None) -> Summary:
     month_date: date = datetime.now(UTC).date() if month is None else month
     first_day, last_day = _get_month_bounds(month=month_date)
@@ -72,6 +111,12 @@ async def get_summary(*, db: AsyncSession, user_id: UUID, month: date | None) ->
     )
 
     unvalued_sums: list[Row] = await transaction_crud.get_unvalued_expense_sums(
+        db=db, user_id=user_id, date_from=first_day, date_to=last_day
+    )
+    type_sums: list[Row] = await transaction_crud.get_personal_expense_sums_by_classification(
+        db=db, user_id=user_id, date_from=first_day, date_to=last_day
+    )
+    unvalued_type_sums: list[Row] = await transaction_crud.get_unvalued_personal_expense_sums_by_classification(
         db=db, user_id=user_id, date_from=first_day, date_to=last_day
     )
 
@@ -142,6 +187,12 @@ async def get_summary(*, db: AsyncSession, user_id: UUID, month: date | None) ->
         unvalued_spent=unvalued_spent,
         base_currency_rates=base_currency_rates,
     )
+    spending_by_type: list[ExpenseTypeSpending] = _get_spending_by_type(
+        valued_sums=type_sums,
+        unvalued_sums=unvalued_type_sums,
+        base_currency_rates=base_currency_rates,
+        base_minor_units=base_minor_units,
+    )
     summary = Summary(
         month=first_day,
         total_balance=total_balance,
@@ -159,5 +210,6 @@ async def get_summary(*, db: AsyncSession, user_id: UUID, month: date | None) ->
         has_unvalued_personal_spending=len(unvalued_personal_spending) > 0,
         estimated_income_costs=estimated_income_costs,
         estimated_personal_spending=estimated_personal_spending,
+        spending_by_type=spending_by_type,
     )
     return summary

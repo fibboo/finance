@@ -7,6 +7,7 @@ from fastapi_pagination import Page
 from fastapi_pagination.ext.sqlalchemy import apaginate
 from sqlalchemy import asc, case, ColumnElement, desc, false, func, literal, or_, Row, select, Select, update, Update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from sqlalchemy.sql.selectable import Alias
 
 from app.configs.logging_settings import get_logger
@@ -255,6 +256,63 @@ class CRUDTransaction(CRUDBase[Transaction, TransactionCreate, TransactionCreate
             )
             .group_by(Posting.currency)
             .order_by(Posting.currency)
+        )
+        sums: list[Row] = (await db.execute(query)).all()
+        return sums
+
+    async def get_personal_expense_sums_by_classification(
+        self, *, db: AsyncSession, user_id: UUID, date_from: date, date_to: date
+    ) -> list[Row]:
+        is_income_cost: ColumnElement = self.__income_cost_condition()
+        query: Select = (
+            select(Account.classification_id, func.sum(Transaction.base_currency_amount).label("amount"))
+            .select_from(Transaction)
+            .join(Posting, Posting.transaction_id == Transaction.id)
+            .join(Account, Account.id == Posting.account_id)
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.status == EntityStatusType.ACTIVE,
+                Transaction.transaction_type == TransactionType.EXPENSE,
+                Transaction.base_currency_amount.is_not(None),
+                Transaction.transaction_date.between(date_from, date_to),
+                Account.kind == AccountKind.EXPENSE,
+                Account.classification_id.is_not(None),
+                ~is_income_cost,
+            )
+            .group_by(Account.classification_id)
+        )
+        sums: list[Row] = (await db.execute(query)).all()
+        return sums
+
+    async def get_unvalued_personal_expense_sums_by_classification(
+        self, *, db: AsyncSession, user_id: UUID, date_from: date, date_to: date
+    ) -> list[Row]:
+        is_income_cost: ColumnElement = self.__income_cost_condition()
+        debit_posting: type[Posting] = aliased(Posting)
+        category_posting: type[Posting] = aliased(Posting)
+        query: Select = (
+            select(
+                Account.classification_id,
+                debit_posting.currency,
+                func.sum(-debit_posting.amount).label("amount"),
+            )
+            .select_from(Transaction)
+            .join(debit_posting, debit_posting.transaction_id == Transaction.id)
+            .join(category_posting, category_posting.transaction_id == Transaction.id)
+            .join(Account, Account.id == category_posting.account_id)
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.status == EntityStatusType.ACTIVE,
+                Transaction.transaction_type == TransactionType.EXPENSE,
+                Transaction.base_currency_amount.is_(None),
+                Transaction.transaction_date.between(date_from, date_to),
+                debit_posting.amount < 0,
+                Account.kind == AccountKind.EXPENSE,
+                Account.classification_id.is_not(None),
+                ~is_income_cost,
+            )
+            .group_by(Account.classification_id, debit_posting.currency)
+            .order_by(debit_posting.currency)
         )
         sums: list[Row] = (await db.execute(query)).all()
         return sums

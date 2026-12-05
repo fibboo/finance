@@ -1087,6 +1087,20 @@ export interface components {
             message: string;
             error_code?: components["schemas"]["ErrorCodeType"] | null;
         };
+        /** ExpenseTypeSpending */
+        ExpenseTypeSpending: {
+            /**
+             * Classification Id
+             * Format: uuid
+             */
+            classification_id: string;
+            /** Spent */
+            spent: string;
+            /** Has Unvalued */
+            has_unvalued: boolean;
+            /** Estimated Spent */
+            estimated_spent: string | null;
+        };
         /** ExternalUser */
         ExternalUser: {
             /**
@@ -1590,6 +1604,11 @@ export interface components {
             estimated_income_costs?: string | null;
             /** Estimated Personal Spending */
             estimated_personal_spending?: string | null;
+            /**
+             * Spending By Type
+             * @default []
+             */
+            spending_by_type: components["schemas"]["ExpenseTypeSpending"][];
         };
         /** TokenRequest */
         TokenRequest: {

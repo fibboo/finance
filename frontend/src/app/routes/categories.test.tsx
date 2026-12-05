@@ -2175,6 +2175,7 @@ test('refreshes monthly net income when saving a changed category purpose', asyn
         unvalued_spent: [],
         estimated_unvalued_spent: null,
         estimate_rates: [],
+        spending_by_type: [],
       } satisfies components['schemas']['Summary']),
     ),
     http.put(`http://localhost/api/accounting/accounts/${groceries.id}`, async ({ request }) => {
