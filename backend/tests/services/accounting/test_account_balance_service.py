@@ -16,6 +16,7 @@ from app.models.accounting.location import Location as LocationModel
 from app.models.user.user import User as UserModel
 from app.schemas.accounting.account import AccountCreate, AccountKind
 from app.schemas.accounting.account_summary import AccountBalanceSummary
+from app.schemas.accounting.classification import ClassificationKind
 from app.schemas.accounting.location import LocationCreate
 from app.schemas.accounting.posting import PostingCreate
 from app.schemas.accounting.summary import CurrencyRate
@@ -23,6 +24,7 @@ from app.schemas.accounting.transaction import TransactionCreate, TransactionTyp
 from app.schemas.base import CurrencyCode
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.user import UserCreate
+from app.services.accounting import classification_service
 from app.services.accounting.account_balance_service import get_balance_summary, get_base_minor_units
 
 
@@ -74,11 +76,14 @@ async def test_get_balance_summary_estimates_negative_unvalued_balances(
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     usd_account_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Checking",
             "currency": "USD",
@@ -91,21 +96,46 @@ async def test_get_balance_summary_estimates_negative_unvalued_balances(
     # the EUR card owes 30 EUR waiting for a value, the GEL card 5 GEL, and the RSD card is left out of the population
     eur_card_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in={"kind": AccountKind.ASSET, "user_id": user_id, "name": "Card EUR", "currency": "EUR"},
+        obj_in={
+            "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
+            "user_id": user_id,
+            "name": "Card EUR",
+            "currency": "EUR",
+        },
         commit=True,
     )
     gel_card_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in={"kind": AccountKind.ASSET, "user_id": user_id, "name": "Card GEL", "currency": "GEL"},
+        obj_in={
+            "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
+            "user_id": user_id,
+            "name": "Card GEL",
+            "currency": "GEL",
+        },
         commit=True,
     )
     rsd_card_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in={"kind": AccountKind.ASSET, "user_id": user_id, "name": "Card RSD", "currency": "RSD"},
+        obj_in={
+            "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
+            "user_id": user_id,
+            "name": "Card RSD",
+            "currency": "RSD",
+        },
         commit=True,
     )
     category_db: AccountModel = await account_crud.create(
-        db=db, obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"), commit=True
+        db=db,
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
+        commit=True,
     )
     location_db: LocationModel = await location_crud.create(
         db=db, obj_in=LocationCreate(user_id=user_id, name="Shop"), commit=True

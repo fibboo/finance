@@ -32,7 +32,8 @@ from app.models.user.authorization_request import AuthorizationRequest as Author
 from app.models.user.external_user import ExternalUser as ExternalUserModel
 from app.models.user.refresh_token import RefreshToken as RefreshTokenModel
 from app.models.user.user import User as UserModel
-from app.schemas.accounting.account import AccountKind
+from app.schemas.accounting.account import AccountKind, CategoryPurpose
+from app.schemas.accounting.classification import ClassificationKind
 from app.schemas.accounting.transaction import TransactionType
 from app.schemas.base import EntityStatusType
 from app.schemas.error_response import ErrorCodeType
@@ -46,6 +47,7 @@ from app.schemas.user.authorization_request import (
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.token import TokenPair, TokenRequest
 from app.schemas.user.user import UserCreate
+from app.services.accounting import classification_service
 from app.services.user.auth import auth_service
 
 
@@ -2274,6 +2276,8 @@ async def test_complete_link_identity_of_another_user(
         obj_in=UserCreate(username="johndoe", registration_provider=ProviderType.TELEGRAM, base_currency=base_currency),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     await external_user_crud.create(
         db=db,
         obj_in={
@@ -2291,6 +2295,10 @@ async def test_complete_link_identity_of_another_user(
         ),
         commit=True,
     )
+    other_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=other_user_db.id
+    )
+    await db.commit()
     await external_user_crud.create(
         db=db,
         obj_in={
@@ -2305,11 +2313,24 @@ async def test_complete_link_identity_of_another_user(
     await account_crud.create_batch(
         db=db,
         objs_in=[
-            {"user_id": other_user_db.id, "kind": AccountKind.ASSET, "name": "Wallet", "currency": "EUR"},
-            {"user_id": other_user_db.id, "kind": AccountKind.ASSET, "name": "Credit card", "currency": "EUR"},
             {
                 "user_id": other_user_db.id,
                 "kind": AccountKind.ASSET,
+                "classification_id": other_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "name": "Wallet",
+                "currency": "EUR",
+            },
+            {
+                "user_id": other_user_db.id,
+                "kind": AccountKind.ASSET,
+                "classification_id": other_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "name": "Credit card",
+                "currency": "EUR",
+            },
+            {
+                "user_id": other_user_db.id,
+                "kind": AccountKind.ASSET,
+                "classification_id": other_user_types[ClassificationKind.MONEY_ACCOUNT],
                 "name": "Old wallet",
                 "currency": "EUR",
                 "status": EntityStatusType.DELETED,
@@ -2317,9 +2338,17 @@ async def test_complete_link_identity_of_another_user(
             {
                 "user_id": other_user_db.id,
                 "kind": AccountKind.EXPENSE,
+                "classification_id": other_user_types[ClassificationKind.EXPENSE_CATEGORY],
+                "category_purpose": CategoryPurpose.PERSONAL,
                 "name": "Groceries",
             },
-            {"user_id": user_db.id, "kind": AccountKind.ASSET, "name": "Wallet", "currency": "USD"},
+            {
+                "user_id": user_db.id,
+                "kind": AccountKind.ASSET,
+                "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
+                "name": "Wallet",
+                "currency": "USD",
+            },
         ],
         commit=True,
     )

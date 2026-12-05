@@ -276,7 +276,6 @@ class CRUDTransaction(CRUDBase[Transaction, TransactionCreate, TransactionCreate
                 Transaction.base_currency_amount.is_not(None),
                 Transaction.transaction_date.between(date_from, date_to),
                 Account.kind == AccountKind.EXPENSE,
-                Account.classification_id.is_not(None),
                 ~is_income_cost,
             )
             .group_by(Account.classification_id)
@@ -308,7 +307,6 @@ class CRUDTransaction(CRUDBase[Transaction, TransactionCreate, TransactionCreate
                 Transaction.transaction_date.between(date_from, date_to),
                 debit_posting.amount < 0,
                 Account.kind == AccountKind.EXPENSE,
-                Account.classification_id.is_not(None),
                 ~is_income_cost,
             )
             .group_by(Account.classification_id, debit_posting.currency)

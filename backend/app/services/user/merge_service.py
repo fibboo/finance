@@ -73,7 +73,7 @@ async def _get_merge_request(
 def _get_name_group(
     *, account_db: AccountModel, classification_ids: dict[UUID, UUID]
 ) -> tuple[AccountKind, UUID | None]:
-    if account_db.kind != AccountKind.ASSET or account_db.classification_id is None:
+    if account_db.kind != AccountKind.ASSET:
         kind_group: tuple[AccountKind, UUID | None] = (account_db.kind, None)
         return kind_group
 

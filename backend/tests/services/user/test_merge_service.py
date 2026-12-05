@@ -1,7 +1,7 @@
 import hashlib
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -32,6 +32,7 @@ from app.schemas.base import EntityStatusType
 from app.schemas.error_response import ErrorCodeType
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.user import User, UserCreate
+from app.services.accounting import classification_service
 from app.services.user import merge_service
 
 
@@ -42,6 +43,8 @@ async def test_merge_ok(db: AsyncSession, db_transaction: AsyncSession):
         obj_in=UserCreate(username="johndoe", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     await external_user_crud.create(
         db=db,
         obj_in={
@@ -57,6 +60,10 @@ async def test_merge_ok(db: AsyncSession, db_transaction: AsyncSession):
         obj_in=UserCreate(username="janedoe", registration_provider=ProviderType.GOOGLE, base_currency="USD"),
         commit=True,
     )
+    other_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=other_user_db.id
+    )
+    await db.commit()
     await external_user_crud.create(
         db=db,
         obj_in={
@@ -90,6 +97,7 @@ async def test_merge_ok(db: AsyncSession, db_transaction: AsyncSession):
             {
                 "user_id": user_db.id,
                 "kind": AccountKind.EXPENSE,
+                "classification_id": user_types[ClassificationKind.EXPENSE_CATEGORY],
                 "name": "Groceries",
                 "category_purpose": CategoryPurpose.INCOME_COST,
             },
@@ -111,6 +119,7 @@ async def test_merge_ok(db: AsyncSession, db_transaction: AsyncSession):
             {
                 "user_id": other_user_db.id,
                 "kind": AccountKind.EXPENSE,
+                "classification_id": other_user_types[ClassificationKind.EXPENSE_CATEGORY],
                 "name": "groceries",
                 "category_purpose": CategoryPurpose.PERSONAL,
             },
@@ -119,6 +128,7 @@ async def test_merge_ok(db: AsyncSession, db_transaction: AsyncSession):
                 "kind": AccountKind.EXPENSE,
                 "name": "Travel",
                 "classification_id": source_type.id,
+                "category_purpose": CategoryPurpose.PERSONAL,
             },
             {"user_id": other_user_db.id, "kind": AccountKind.EQUITY, "name": "Adjustments"},
             {
@@ -342,9 +352,19 @@ async def test_merge_without_base_currency(db: AsyncSession, db_transaction: Asy
         obj_in=UserCreate(username="janedoe", registration_provider=ProviderType.GOOGLE, base_currency="EUR"),
         commit=True,
     )
+    other_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=other_user_db.id
+    )
+    await db.commit()
     other_wallet_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in={"user_id": other_user_db.id, "kind": AccountKind.ASSET, "name": "Wallet", "currency": "EUR"},
+        obj_in={
+            "user_id": other_user_db.id,
+            "kind": AccountKind.ASSET,
+            "classification_id": other_user_types[ClassificationKind.MONEY_ACCOUNT],
+            "name": "Wallet",
+            "currency": "EUR",
+        },
         commit=True,
     )
     await authorization_request_crud.create(
@@ -387,16 +407,34 @@ async def test_merge_long_name(db: AsyncSession, db_transaction: AsyncSession):
         obj_in=UserCreate(username="johndoe", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     other_user_db: UserModel = await user_crud.create(
         db=db,
         obj_in=UserCreate(username="janedoe", registration_provider=ProviderType.GOOGLE, base_currency="USD"),
         commit=True,
     )
+    other_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=other_user_db.id
+    )
+    await db.commit()
     accounts_db: list[AccountModel] = await account_crud.create_batch(
         db=db,
         objs_in=[
-            {"user_id": user_db.id, "kind": AccountKind.ASSET, "name": long_name, "currency": "USD"},
-            {"user_id": other_user_db.id, "kind": AccountKind.ASSET, "name": long_name, "currency": "USD"},
+            {
+                "user_id": user_db.id,
+                "kind": AccountKind.ASSET,
+                "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
+                "name": long_name,
+                "currency": "USD",
+            },
+            {
+                "user_id": other_user_db.id,
+                "kind": AccountKind.ASSET,
+                "classification_id": other_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "name": long_name,
+                "currency": "USD",
+            },
         ],
         commit=True,
     )
@@ -469,6 +507,10 @@ async def test_merge_conflict(
         obj_in=UserCreate(username="janedoe", registration_provider=other_provider, base_currency=other_base_currency),
         commit=True,
     )
+    other_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=other_user_db.id
+    )
+    await db.commit()
     await external_user_crud.create(
         db=db,
         obj_in={
@@ -484,6 +526,7 @@ async def test_merge_conflict(
         obj_in={
             "user_id": other_user_db.id,
             "kind": AccountKind.ASSET,
+            "classification_id": other_user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Wallet",
             "currency": other_base_currency,
         },

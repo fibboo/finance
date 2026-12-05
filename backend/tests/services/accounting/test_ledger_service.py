@@ -10,17 +10,23 @@ from starlette import status
 from app.crud.accounting.account import account_crud
 from app.crud.accounting.location import location_crud
 from app.crud.accounting.transaction import transaction_crud
+from app.crud.user.user import user_crud
 from app.exceptions.forbidden_403 import DeletedAccountTransactionForbidden
 from app.models.accounting.account import Account as AccountModel
 from app.models.accounting.location import Location as LocationModel
 from app.models.accounting.posting import Posting as PostingModel
 from app.models.accounting.transaction import Transaction as TransactionModel
+from app.models.user.user import User as UserModel
 from app.schemas.accounting.account import AccountCreate, AccountKind
+from app.schemas.accounting.classification import ClassificationKind
 from app.schemas.accounting.location import LocationCreate
 from app.schemas.accounting.posting import PostingCreate
 from app.schemas.accounting.transaction import TransactionCreate, TransactionType
 from app.schemas.base import EntityStatusType
 from app.schemas.error_response import ErrorCodeType
+from app.schemas.user.external_user import ProviderType
+from app.schemas.user.user import UserCreate
+from app.services.accounting import classification_service
 from app.services.accounting.ledger_service import (
     get_base_amount,
     get_earliest_account_dates,
@@ -108,7 +114,12 @@ async def test_recalculate_accounts_back_dated_income_revalues_later_expense(
     db: AsyncSession, db_transaction: AsyncSession
 ):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
 
     # The cache holds all three transactions: 100 + 100 - 50 EUR, valued 100 + 200 - 50 USD
     eur_account_db: AccountModel = await account_crud.create(
@@ -116,6 +127,7 @@ async def test_recalculate_accounts_back_dated_income_revalues_later_expense(
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Cash EUR",
             "currency": "EUR",
             "balance": Decimal("150"),
@@ -128,7 +140,12 @@ async def test_recalculate_accounts_back_dated_income_revalues_later_expense(
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -247,7 +264,12 @@ async def test_recalculate_accounts_deleted_income_revalues_later_expense(
     db: AsyncSession, db_transaction: AsyncSession
 ):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
 
     # The cache holds the active transactions only: 100 - 50 EUR, valued 100 - 100 USD
     eur_account_db: AccountModel = await account_crud.create(
@@ -255,6 +277,7 @@ async def test_recalculate_accounts_deleted_income_revalues_later_expense(
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Cash EUR",
             "currency": "EUR",
             "balance": Decimal("50"),
@@ -267,7 +290,12 @@ async def test_recalculate_accounts_deleted_income_revalues_later_expense(
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -377,7 +405,12 @@ async def test_recalculate_accounts_expense_without_rate_returns_to_unvalued(
     db: AsyncSession, db_transaction: AsyncSession
 ):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
 
     # The only income is deleted, so the cache holds the expense alone
     eur_account_db: AccountModel = await account_crud.create(
@@ -385,6 +418,7 @@ async def test_recalculate_accounts_expense_without_rate_returns_to_unvalued(
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Cash EUR",
             "currency": "EUR",
             "balance": Decimal("-50"),
@@ -397,7 +431,12 @@ async def test_recalculate_accounts_expense_without_rate_returns_to_unvalued(
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -481,7 +520,12 @@ async def test_recalculate_accounts_revalued_transfers_recalculate_receiving_acc
     db: AsyncSession, db_transaction: AsyncSession
 ):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
 
     # Income 100 + back-dated income 100, transfers out 50 and 25 EUR, valued 100 + 300 - 50 - 25 USD
     eur_account_db: AccountModel = await account_crud.create(
@@ -489,6 +533,7 @@ async def test_recalculate_accounts_revalued_transfers_recalculate_receiving_acc
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Cash EUR",
             "currency": "EUR",
             "balance": Decimal("125"),
@@ -502,6 +547,7 @@ async def test_recalculate_accounts_revalued_transfers_recalculate_receiving_acc
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Savings EUR",
             "currency": "EUR",
             "balance": Decimal("0"),
@@ -515,6 +561,7 @@ async def test_recalculate_accounts_revalued_transfers_recalculate_receiving_acc
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Cash USD",
             "currency": "USD",
             "balance": Decimal("25"),
@@ -527,7 +574,12 @@ async def test_recalculate_accounts_revalued_transfers_recalculate_receiving_acc
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -687,7 +739,12 @@ async def test_recalculate_accounts_back_dated_adjustment_takes_rate_of_its_date
     db: AsyncSession, db_transaction: AsyncSession
 ):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
 
     # Incomes of 100 + 100 EUR, an adjustment of 100 EUR and an expense of 50 EUR, valued 100 + 300 + 200 - 100 USD
     eur_account_db: AccountModel = await account_crud.create(
@@ -695,6 +752,7 @@ async def test_recalculate_accounts_back_dated_adjustment_takes_rate_of_its_date
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Cash EUR",
             "currency": "EUR",
             "balance": Decimal("250"),
@@ -710,7 +768,12 @@ async def test_recalculate_accounts_back_dated_adjustment_takes_rate_of_its_date
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -822,7 +885,12 @@ async def test_recalculate_accounts_deleted_account_balance_change_forbidden(
     db: AsyncSession, db_transaction: AsyncSession
 ):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
 
     # Income 100 + back-dated income 100, transfer out 50 EUR, valued 100 + 300 - 50 USD
     eur_account_db: AccountModel = await account_crud.create(
@@ -830,6 +898,7 @@ async def test_recalculate_accounts_deleted_account_balance_change_forbidden(
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Cash EUR",
             "currency": "EUR",
             "balance": Decimal("150"),
@@ -843,6 +912,7 @@ async def test_recalculate_accounts_deleted_account_balance_change_forbidden(
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Old USD",
             "currency": "USD",
             "balance": Decimal("0"),
@@ -856,7 +926,12 @@ async def test_recalculate_accounts_deleted_account_balance_change_forbidden(
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -959,7 +1034,12 @@ async def test_recalculate_accounts_deleted_account_balance_change_forbidden(
 
 async def test_recalculate_accounts_income_values_unvalued_expenses(db: AsyncSession, db_transaction: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
 
     # The cache holds -100 - 200 + 300 EUR, of which only the income is valued: 330 USD
     card_db: AccountModel = await account_crud.create(
@@ -967,6 +1047,7 @@ async def test_recalculate_accounts_income_values_unvalued_expenses(db: AsyncSes
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Card EUR",
             "currency": "EUR",
             "balance": Decimal("0"),
@@ -979,7 +1060,12 @@ async def test_recalculate_accounts_income_values_unvalued_expenses(db: AsyncSes
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -1075,7 +1161,12 @@ async def test_recalculate_accounts_transfer_repaying_debt_posts_exchange_differ
     db: AsyncSession, db_transaction: AsyncSession
 ):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
 
     # The cache holds the debt of -600 EUR worth -660 USD repaid by 600 EUR bought for 650 USD
     card_db: AccountModel = await account_crud.create(
@@ -1083,6 +1174,7 @@ async def test_recalculate_accounts_transfer_repaying_debt_posts_exchange_differ
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Card EUR",
             "currency": "EUR",
             "balance": Decimal("0"),
@@ -1095,6 +1187,7 @@ async def test_recalculate_accounts_transfer_repaying_debt_posts_exchange_differ
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Checking USD",
             "currency": "USD",
             "balance": Decimal("350"),
@@ -1107,7 +1200,12 @@ async def test_recalculate_accounts_transfer_repaying_debt_posts_exchange_differ
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -1178,7 +1276,12 @@ async def test_recalculate_accounts_deleted_debt_removes_exchange_difference(
     db: AsyncSession, db_transaction: AsyncSession
 ):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
 
     # The cache holds the transfer of 600 EUR for 650 USD and its exchange difference of 10 USD,
     # since the debt of -600 EUR worth -660 USD it repaid is deleted
@@ -1187,6 +1290,7 @@ async def test_recalculate_accounts_deleted_debt_removes_exchange_difference(
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Card EUR",
             "currency": "EUR",
             "balance": Decimal("600"),
@@ -1199,6 +1303,7 @@ async def test_recalculate_accounts_deleted_debt_removes_exchange_difference(
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Checking USD",
             "currency": "USD",
             "balance": Decimal("350"),
@@ -1211,7 +1316,12 @@ async def test_recalculate_accounts_deleted_debt_removes_exchange_difference(
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -1287,7 +1397,12 @@ async def test_recalculate_accounts_deleted_income_returns_valued_expenses_to_un
     db: AsyncSession, db_transaction: AsyncSession
 ):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
 
     # The cache holds the two expenses valued at the deleted income's rate: -300 EUR worth -330 USD
     card_db: AccountModel = await account_crud.create(
@@ -1295,6 +1410,7 @@ async def test_recalculate_accounts_deleted_income_returns_valued_expenses_to_un
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Card EUR",
             "currency": "EUR",
             "balance": Decimal("-300"),
@@ -1307,7 +1423,12 @@ async def test_recalculate_accounts_deleted_income_returns_valued_expenses_to_un
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -1401,7 +1522,12 @@ async def test_recalculate_accounts_deleted_income_returns_valued_expenses_to_un
 # the rate leaves out the -100 EUR still waiting for a value: -20 EUR worth -22 USD values -10 EUR at 11 USD
 async def test_recalculate_accounts_rate_leaves_out_unvalued_expenses(db: AsyncSession, db_transaction: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
 
     # The cache holds -100 - 20 - 10 EUR, of which the -10 EUR expense was valued at the whole balance: 1.83 USD
     card_db: AccountModel = await account_crud.create(
@@ -1409,6 +1535,7 @@ async def test_recalculate_accounts_rate_leaves_out_unvalued_expenses(db: AsyncS
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Card EUR",
             "currency": "EUR",
             "balance": Decimal("-130"),
@@ -1421,7 +1548,12 @@ async def test_recalculate_accounts_rate_leaves_out_unvalued_expenses(db: AsyncS
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -1505,7 +1637,12 @@ async def test_recalculate_accounts_adjustment_posts_no_exchange_difference(
     db: AsyncSession, db_transaction: AsyncSession
 ):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
 
     # Before the adjustment the account was at 0 EUR with -10 USD left over, and the adjustment adds 50 EUR worth 55 USD
     card_db: AccountModel = await account_crud.create(
@@ -1513,6 +1650,7 @@ async def test_recalculate_accounts_adjustment_posts_no_exchange_difference(
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "name": "Card EUR",
             "currency": "EUR",
             "balance": Decimal("50"),

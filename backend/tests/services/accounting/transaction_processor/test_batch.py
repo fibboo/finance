@@ -17,13 +17,15 @@ from app.models.accounting.location import Location
 from app.models.accounting.posting import Posting
 from app.models.accounting.transaction import Transaction
 from app.models.user.user import User
-from app.schemas.accounting.account import AccountKind, AdjustmentCreate
+from app.schemas.accounting.account import AccountKind, AdjustmentCreate, CategoryPurpose
+from app.schemas.accounting.classification import ClassificationKind
 from app.schemas.accounting.location import LocationCreate
 from app.schemas.accounting.transaction import MovementRequest, Transaction as TransactionResponse, TransactionType
 from app.schemas.base import EntityStatusType
 from app.schemas.error_response import ErrorCodeType
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.user import UserCreate
+from app.services.accounting import classification_service
 from app.services.accounting.ledger_service import get_earliest_account_dates, recalculate_accounts
 from app.services.accounting.transaction_processor.base import TransactionProcessor
 from app.services.accounting.transaction_processor.factory import get_processor
@@ -40,16 +42,27 @@ async def test_batch_matches_creating_transactions_in_date_order(
             obj_in=UserCreate(username=username, registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
             commit=True,
         )
+        user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+            db=db, user_id=user.id
+        )
+        await db.commit()
         user_id: UUID = user.id
         eur: Account = await account_crud.create(
             db=db,
-            obj_in={"kind": AccountKind.ASSET, "user_id": user_id, "name": "Card", "currency": "EUR"},
+            obj_in={
+                "kind": AccountKind.ASSET,
+                "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
+                "user_id": user_id,
+                "name": "Card",
+                "currency": "EUR",
+            },
             commit=True,
         )
         usd: Account = await account_crud.create(
             db=db,
             obj_in={
                 "kind": AccountKind.ASSET,
+                "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
                 "user_id": user_id,
                 "name": "Wallet",
                 "currency": "USD",
@@ -60,7 +73,13 @@ async def test_batch_matches_creating_transactions_in_date_order(
         )
         debt: Account = await account_crud.create(
             db=db,
-            obj_in={"kind": AccountKind.ASSET, "user_id": user_id, "name": "Debt", "currency": "EUR"},
+            obj_in={
+                "kind": AccountKind.ASSET,
+                "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
+                "user_id": user_id,
+                "name": "Debt",
+                "currency": "EUR",
+            },
             commit=True,
         )
         equity: Account = await account_crud.create(
@@ -73,6 +92,8 @@ async def test_batch_matches_creating_transactions_in_date_order(
             db=db,
             obj_in={
                 "kind": AccountKind.EXPENSE,
+                "classification_id": user_types[ClassificationKind.EXPENSE_CATEGORY],
+                "category_purpose": CategoryPurpose.PERSONAL,
                 "user_id": user_id,
                 "name": "Food",
             },
@@ -220,12 +241,30 @@ async def test_batch_rolls_back_when_recalculation_changes_deleted_account(
         obj_in=UserCreate(username="batch", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user.id)
+    await db.commit()
     user_id: UUID = user.id
     eur: Account = await account_crud.create(
-        db=db, obj_in={"kind": AccountKind.ASSET, "user_id": user_id, "name": "Card", "currency": "EUR"}, commit=True
+        db=db,
+        obj_in={
+            "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
+            "user_id": user_id,
+            "name": "Card",
+            "currency": "EUR",
+        },
+        commit=True,
     )
     usd: Account = await account_crud.create(
-        db=db, obj_in={"kind": AccountKind.ASSET, "user_id": user_id, "name": "Wallet", "currency": "USD"}, commit=True
+        db=db,
+        obj_in={
+            "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
+            "user_id": user_id,
+            "name": "Wallet",
+            "currency": "USD",
+        },
+        commit=True,
     )
     source: Account = await account_crud.create(
         db=db, obj_in={"kind": AccountKind.INCOME, "user_id": user_id, "name": "Salary"}, commit=True
@@ -234,6 +273,8 @@ async def test_batch_rolls_back_when_recalculation_changes_deleted_account(
         db=db,
         obj_in={
             "kind": AccountKind.EXPENSE,
+            "classification_id": user_types[ClassificationKind.EXPENSE_CATEGORY],
+            "category_purpose": CategoryPurpose.PERSONAL,
             "user_id": user_id,
             "name": "Food",
         },

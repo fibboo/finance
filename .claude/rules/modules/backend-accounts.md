@@ -15,7 +15,7 @@ paths:
 
 ## Ledger accounts
 
-Everything money moves between is an account with a `kind`. A money account (ASSET) is a debt while its balance is below zero: the ledger tells debt from savings by the signed balance, so every money account can cross zero. LIABILITY was folded into ASSET rather than into a new kind, because the previous backend keeps serving while the revision runs and could not read a value it does not know. Only money accounts have a currency and a color, the color only tells them apart. The EQUITY account is never created, edited, deleted or restored through the API. A kind has no label: the client shows the user-defined type of a money account or category instead. Category purpose stays nullable in storage so the previous backend can still create accounts between migration and replacement; a legacy category reads as Personal.
+Everything money moves between is an account with a `kind`. A money account (ASSET) is a debt while its balance is below zero: the ledger tells debt from savings by the signed balance, so every money account can cross zero. LIABILITY was folded into ASSET rather than into a new kind, because the previous backend keeps serving while the revision runs and could not read a value it does not know. Only money accounts have a currency and a color, the color only tells them apart. The EQUITY account is never created, edited, deleted or restored through the API. A kind has no label: the client shows the user-defined type of a money account or category instead.
 
 A composite foreign key keeps one user's account from referencing another user's classification after a merge.
 

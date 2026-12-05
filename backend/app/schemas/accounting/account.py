@@ -129,13 +129,6 @@ class Account(AccountBase):
     estimated_base_balance: Decimal | None = None
     status: EntityStatusType
 
-    @model_validator(mode="after")
-    def default_legacy_category_purpose(self) -> Account:
-        if self.kind == AccountKind.EXPENSE and self.category_purpose is None:
-            self.category_purpose = CategoryPurpose.PERSONAL
-
-        return self
-
     @computed_field
     @property
     def base_currency_rate(self) -> Decimal:

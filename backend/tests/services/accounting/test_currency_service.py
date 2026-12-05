@@ -19,7 +19,8 @@ from app.models.accounting.account import Account as AccountModel
 from app.models.accounting.location import Location as LocationModel
 from app.models.accounting.transaction import Transaction as TransactionModel
 from app.models.user.user import User as UserModel
-from app.schemas.accounting.account import AccountKind
+from app.schemas.accounting.account import AccountKind, CategoryPurpose
+from app.schemas.accounting.classification import ClassificationKind
 from app.schemas.accounting.currency import Currency, CurrencyItem
 from app.schemas.accounting.location import LocationCreate
 from app.schemas.accounting.posting import PostingCreate
@@ -28,6 +29,7 @@ from app.schemas.base import EntityStatusType
 from app.schemas.error_response import ErrorCodeType
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.user import UserCreate
+from app.services.accounting import classification_service
 from app.services.accounting.currency_service import (
     get_base_currency,
     get_currencies,
@@ -56,16 +58,32 @@ async def test_get_currency_unknown_code(db: AsyncSession):
 @time_machine.travel(datetime(2026, 6, 15, 12, tzinfo=UTC), tick=False)
 async def test_get_currencies_recent_use_order(db: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
-    other_user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_id: UUID = user_db.id
+    other_user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="other-user", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    other_user_id: UUID = other_user_db.id
     today: date = date(2026, 6, 15)
     wallets_db: dict[UUID, AccountModel] = {}
     categories_db: dict[UUID, AccountModel] = {}
     locations_db: dict[UUID, LocationModel] = {}
     for owner_id in [user_id, other_user_id]:
+        owner_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+            db=db, user_id=owner_id
+        )
+        await db.commit()
         wallets_db[owner_id] = await account_crud.create(
             db=db,
-            obj_in={"user_id": owner_id, "kind": AccountKind.ASSET, "name": "Wallet", "currency": "USD"},
+            obj_in={
+                "user_id": owner_id,
+                "kind": AccountKind.ASSET,
+                "classification_id": owner_types[ClassificationKind.MONEY_ACCOUNT],
+                "name": "Wallet",
+                "currency": "USD",
+            },
             commit=True,
         )
         categories_db[owner_id] = await account_crud.create(
@@ -73,6 +91,8 @@ async def test_get_currencies_recent_use_order(db: AsyncSession):
             obj_in={
                 "user_id": owner_id,
                 "kind": AccountKind.EXPENSE,
+                "classification_id": owner_types[ClassificationKind.EXPENSE_CATEGORY],
+                "category_purpose": CategoryPurpose.PERSONAL,
                 "name": "Groceries",
             },
             commit=True,

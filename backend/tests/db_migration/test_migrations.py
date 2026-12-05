@@ -1,3 +1,5 @@
+import psycopg
+import pytest
 from alembic import command
 from alembic.config import Config
 
@@ -262,19 +264,27 @@ def test_drop_category_type_revision_downgrade_refills_former_category_types(pos
     user_id = postgresql.execute(
         "INSERT INTO users (username, registration_provider) VALUES ('owner', 'TELEGRAM') RETURNING id"
     ).fetchone()[0]
-    # the user trigger creates the default types, Asset and Variable; Fixed and Bills are the user's own
-    for name in ("Fixed", "Bills"):
+    # Asset and Variable are the default types; Fixed and Bills are the user's own
+    for kind, name, is_default in (
+        ("MONEY_ACCOUNT", "Asset", True),
+        ("EXPENSE_CATEGORY", "Variable", True),
+        ("EXPENSE_CATEGORY", "Fixed", False),
+        ("EXPENSE_CATEGORY", "Bills", False),
+    ):
         postgresql.execute(
-            "INSERT INTO classifications (user_id, kind, name) VALUES (%s, 'EXPENSE_CATEGORY', %s)", (user_id, name)
+            "INSERT INTO classifications (user_id, kind, name, is_default) VALUES (%s, %s, %s, %s)",
+            (user_id, kind, name, is_default),
         )
     for account_name, classification_name in (("Rent", "Fixed"), ("Food", "Variable"), ("Power", "Bills")):
         postgresql.execute(
-            "INSERT INTO accounts (user_id, kind, name, classification_id) "
-            "SELECT %s, 'EXPENSE', %s, id FROM classifications WHERE user_id = %s AND name = %s",
+            "INSERT INTO accounts (user_id, kind, name, classification_id, category_purpose) "
+            "SELECT %s, 'EXPENSE', %s, id, 'PERSONAL' FROM classifications WHERE user_id = %s AND name = %s",
             (user_id, account_name, user_id, classification_name),
         )
     postgresql.execute(
-        "INSERT INTO accounts (user_id, kind, name, currency) VALUES (%s, 'ASSET', 'Wallet', 'USD')", (user_id,)
+        "INSERT INTO accounts (user_id, kind, name, currency, classification_id) "
+        "SELECT %s, 'ASSET', 'Wallet', 'USD', id FROM classifications WHERE user_id = %s AND name = 'Asset'",
+        (user_id, user_id),
     )
     postgresql.commit()
 
@@ -295,19 +305,27 @@ def test_optional_category_type_revision_downgrade_fills_the_rest_as_variable(po
     user_id = postgresql.execute(
         "INSERT INTO users (username, registration_provider) VALUES ('owner', 'TELEGRAM') RETURNING id"
     ).fetchone()[0]
-    # the user trigger creates the default types, Asset and Variable; Fixed and Bills are the user's own
-    for name in ("Fixed", "Bills"):
+    # Asset and Variable are the default types; Fixed and Bills are the user's own
+    for kind, name, is_default in (
+        ("MONEY_ACCOUNT", "Asset", True),
+        ("EXPENSE_CATEGORY", "Variable", True),
+        ("EXPENSE_CATEGORY", "Fixed", False),
+        ("EXPENSE_CATEGORY", "Bills", False),
+    ):
         postgresql.execute(
-            "INSERT INTO classifications (user_id, kind, name) VALUES (%s, 'EXPENSE_CATEGORY', %s)", (user_id, name)
+            "INSERT INTO classifications (user_id, kind, name, is_default) VALUES (%s, %s, %s, %s)",
+            (user_id, kind, name, is_default),
         )
     for account_name, classification_name in (("Rent", "Fixed"), ("Food", "Variable"), ("Power", "Bills")):
         postgresql.execute(
-            "INSERT INTO accounts (user_id, kind, name, classification_id) "
-            "SELECT %s, 'EXPENSE', %s, id FROM classifications WHERE user_id = %s AND name = %s",
+            "INSERT INTO accounts (user_id, kind, name, classification_id, category_purpose) "
+            "SELECT %s, 'EXPENSE', %s, id, 'PERSONAL' FROM classifications WHERE user_id = %s AND name = %s",
             (user_id, account_name, user_id, classification_name),
         )
     postgresql.execute(
-        "INSERT INTO accounts (user_id, kind, name, currency) VALUES (%s, 'ASSET', 'Wallet', 'USD')", (user_id,)
+        "INSERT INTO accounts (user_id, kind, name, currency, classification_id) "
+        "SELECT %s, 'ASSET', 'Wallet', 'USD', id FROM classifications WHERE user_id = %s AND name = 'Asset'",
+        (user_id, user_id),
     )
     postgresql.commit()
 
@@ -346,3 +364,79 @@ def test_drop_category_type_revision_downgrade_restores_legacy_trigger(postgresq
         "SELECT c.name FROM accounts a JOIN classifications c ON c.id = a.classification_id WHERE a.name = 'Legacy'"
     ).fetchone()
     assert legacy_type == ("Fixed",)
+
+
+def test_require_account_types_revision_backfills_and_refuses_accounts_without_a_type(postgresql, monkeypatch):
+    # arrange
+    database_url = f"postgresql+asyncpg://{postgresql.info.user}:@{postgresql.info.host}:{postgresql.info.port}/{postgresql.info.dbname}"
+    monkeypatch.setattr(database_settings, "database_url", database_url)
+    alembic_config = Config("alembic.ini")
+    command.upgrade(alembic_config, "075ec633bdc6")
+    # the user trigger of this revision creates the default types, Asset and Variable; Fixed is the user's own
+    user_id = postgresql.execute(
+        "INSERT INTO users (username, registration_provider) VALUES ('owner', 'TELEGRAM') RETURNING id"
+    ).fetchone()[0]
+    fixed_id = postgresql.execute(
+        "INSERT INTO classifications (user_id, kind, name) VALUES (%s, 'EXPENSE_CATEGORY', 'Fixed') RETURNING id",
+        (user_id,),
+    ).fetchone()[0]
+    # a user whose default types are missing gets them
+    bare_user_id = postgresql.execute(
+        "INSERT INTO users (username, registration_provider) VALUES ('bare', 'GOOGLE') RETURNING id"
+    ).fetchone()[0]
+    postgresql.execute("DELETE FROM classifications WHERE user_id = %s", (bare_user_id,))
+    for owner_id, kind, name, currency, classification_id, purpose in [
+        (user_id, "ASSET", "Wallet", "USD", None, None),
+        (user_id, "EXPENSE", "Food", None, None, None),
+        (user_id, "EXPENSE", "Rent", None, fixed_id, "INCOME_COST"),
+        (user_id, "INCOME", "Salary", None, None, None),
+        (bare_user_id, "ASSET", "Card", "EUR", None, None),
+        (bare_user_id, "EXPENSE", "Travel", None, None, "PERSONAL"),
+    ]:
+        postgresql.execute(
+            "INSERT INTO accounts (user_id, kind, name, currency, classification_id, category_purpose) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (owner_id, kind, name, currency, classification_id, purpose),
+        )
+    postgresql.commit()
+
+    # act
+    command.upgrade(alembic_config, "head")
+
+    # assert
+    accounts = postgresql.execute(
+        "SELECT u.username, a.name, c.name, c.is_default, a.category_purpose FROM accounts a "
+        "JOIN users u ON u.id = a.user_id LEFT JOIN classifications c ON c.id = a.classification_id "
+        "ORDER BY u.username, a.name"
+    ).fetchall()
+    assert accounts == [
+        ("bare", "Card", "Asset", True, None),
+        ("bare", "Travel", "Variable", True, "PERSONAL"),
+        ("owner", "Food", "Variable", True, "PERSONAL"),
+        ("owner", "Rent", "Fixed", False, "INCOME_COST"),
+        ("owner", "Salary", None, None, None),
+        ("owner", "Wallet", "Asset", True, None),
+    ]
+    triggers = postgresql.execute(
+        "SELECT tgname FROM pg_trigger WHERE tgrelid = 'users'::regclass AND NOT tgisinternal"
+    ).fetchall()
+    assert triggers == []
+    new_user_id = postgresql.execute(
+        "INSERT INTO users (username, registration_provider) VALUES ('new', 'TELEGRAM') RETURNING id"
+    ).fetchone()[0]
+    assert postgresql.execute("SELECT count(*) FROM classifications WHERE user_id = %s", (new_user_id,)).fetchone() == (
+        0,
+    )
+    # a money account or a category without a type, and a category without a purpose, are refused
+    for kind, currency, classification_id in [
+        ("ASSET", "USD", None),
+        ("EXPENSE", None, None),
+        ("EXPENSE", None, fixed_id),
+    ]:
+        with pytest.raises(psycopg.errors.CheckViolation):
+            postgresql.execute(
+                "INSERT INTO accounts (user_id, kind, name, currency, classification_id) "
+                "VALUES (%s, %s, 'Incomplete', %s, %s)",
+                (user_id, kind, currency, classification_id),
+            )
+        postgresql.rollback()
