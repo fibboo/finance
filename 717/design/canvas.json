@@ -1,0 +1,42 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-05T08:00:00Z"
+ },
+ "title": "#717 This month by expense type \u2014 agreed variant 7",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "V7-phone.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 384,
+   "h": 824,
+   "title": "7 \u2014 Compact, type colours (agreed) \u00b7 Phone"
+  },
+  "V7-desktop.dc.html": {
+   "x": 464,
+   "y": 0,
+   "w": 1707,
+   "h": 940,
+   "title": "7 \u2014 Compact, type colours (agreed) \u00b7 Desktop"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "V0-desktop.dc.html",
+  "V4-phone.dc.html",
+  "V4-desktop.dc.html",
+  "V5-phone.dc.html",
+  "V5-desktop.dc.html",
+  "V6-phone.dc.html",
+  "V6-desktop.dc.html",
+  "V7-phone.dc.html",
+  "V7-desktop.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}
