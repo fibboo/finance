@@ -72,7 +72,12 @@ async def test_merge_ok(db: AsyncSession, db_transaction: AsyncSession):
         objs_in=[
             {"user_id": user_db.id, "kind": ClassificationKind.MONEY_ACCOUNT, "name": "Checking"},
             {"user_id": other_user_db.id, "kind": ClassificationKind.MONEY_ACCOUNT, "name": "checking"},
-            {"user_id": other_user_db.id, "kind": ClassificationKind.EXPENSE_CATEGORY, "name": "Vacations"},
+            {
+                "user_id": other_user_db.id,
+                "kind": ClassificationKind.EXPENSE_CATEGORY,
+                "name": "Vacations",
+                "color": "#C2613F",
+            },
             {"user_id": other_user_db.id, "kind": ClassificationKind.MONEY_ACCOUNT, "name": "Savings"},
         ],
         commit=True,
@@ -277,7 +282,7 @@ async def test_merge_ok(db: AsyncSession, db_transaction: AsyncSession):
     assert other_wallet_after_db.base_balance == Decimal("10")
     assert other_wallet_after_db.classification_id == accounts_after_db[-2].classification_id == target_type.id
     moved_type = await classification_crud.get(db=db, user_id=user_db.id, id=accounts_after_db[-3].classification_id)
-    assert moved_type.name == "Vacations"
+    assert (moved_type.name, moved_type.color) == ("Vacations", "#C2613F")
     savings_type_after = await classification_crud.get(
         db=db, user_id=user_db.id, id=accounts_after_db[-1].classification_id
     )
