@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
+from app.schemas.accounting.account import AccountColor
+
 
 class ClassificationKind(StrEnum):
     MONEY_ACCOUNT = "MONEY_ACCOUNT"
@@ -13,11 +15,12 @@ class ClassificationKind(StrEnum):
 ClassificationName: TypeAlias = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=32)]
 
 
-class ClassificationNameRequest(BaseModel):
+class ClassificationRequest(BaseModel):
     name: ClassificationName
+    color: AccountColor | None = None
 
 
-class Classification(ClassificationNameRequest):
+class Classification(ClassificationRequest):
     id: UUID
     kind: ClassificationKind
     is_default: bool

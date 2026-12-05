@@ -7,6 +7,7 @@ from starlette import status
 from app.configs.logging_settings import LogLevelType
 from app.exceptions.base import AppBaseException
 from app.schemas.accounting.account import AccountKind
+from app.schemas.accounting.classification import ClassificationKind
 from app.schemas.accounting.transaction import TransactionType
 from app.schemas.base import CurrencyCode
 from app.schemas.error_response import ErrorCodeType
@@ -183,6 +184,16 @@ class InvalidClassificationReplacement(UnprocessableException):
             message="Choose a different replacement type",
             log_message=f"Classification {classification_id} cannot replace itself",
             error_code=ErrorCodeType.INVALID_CLASSIFICATION_REPLACEMENT,
+            logger=logger,
+        )
+
+
+class ClassificationColorNotAllowed(UnprocessableException):
+    def __init__(self, *, kind: ClassificationKind, logger: logging.Logger):
+        super().__init__(
+            message="This kind of type cannot have a color",
+            log_message=f"Classification kind {kind.value} does not allow color",
+            error_code=ErrorCodeType.CLASSIFICATION_COLOR_NOT_ALLOWED,
             logger=logger,
         )
 

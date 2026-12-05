@@ -9,7 +9,7 @@ import { accountQueries } from './account-queries';
 
 export type Classification = components['schemas']['Classification'];
 export type ClassificationKind = components['schemas']['ClassificationKind'];
-type ClassificationName = components['schemas']['ClassificationNameRequest'];
+type ClassificationName = components['schemas']['ClassificationRequest'];
 
 type ClassificationPath = Readonly<{ kind: ClassificationKind; classification_id: string }>;
 

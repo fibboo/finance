@@ -346,3 +346,67 @@ def test_drop_category_type_revision_downgrade_restores_legacy_trigger(postgresq
         "SELECT c.name FROM accounts a JOIN classifications c ON c.id = a.classification_id WHERE a.name = 'Legacy'"
     ).fetchone()
     assert legacy_type == ("Fixed",)
+
+
+def test_classification_color_revision_colors_expense_types_in_list_order(postgresql, monkeypatch):
+    # arrange
+    database_url = f"postgresql+asyncpg://{postgresql.info.user}:@{postgresql.info.host}:{postgresql.info.port}/{postgresql.info.dbname}"
+    monkeypatch.setattr(database_settings, "database_url", database_url)
+    alembic_config = Config("alembic.ini")
+    command.upgrade(alembic_config, "075ec633bdc6")
+    first_user_id = postgresql.execute(
+        "INSERT INTO users (username, registration_provider) VALUES ('first-owner', 'TELEGRAM') RETURNING id"
+    ).fetchone()[0]
+    second_user_id = postgresql.execute(
+        "INSERT INTO users (username, registration_provider) VALUES ('second-owner', 'GOOGLE') RETURNING id"
+    ).fetchone()[0]
+
+    # each user gets the default Variable type, which comes first though its name sorts last;
+    # the first user's 19 expense types wrap past the 18 colors and sort by name case-insensitively
+    for name in [f"Type {index:02d}" for index in range(1, 18)] + ["type 18"]:
+        postgresql.execute(
+            "INSERT INTO classifications (user_id, kind, name) VALUES (%s, 'EXPENSE_CATEGORY', %s)",
+            (first_user_id, name),
+        )
+
+    postgresql.execute(
+        "INSERT INTO classifications (user_id, kind, name) VALUES (%s, 'EXPENSE_CATEGORY', 'Fixed')",
+        (second_user_id,),
+    )
+    postgresql.commit()
+
+    # act
+    command.upgrade(alembic_config, "a7c3e91d4b28")
+
+    # assert
+    first_user_colors = postgresql.execute(
+        "SELECT name, color FROM classifications WHERE user_id = %s AND kind = 'EXPENSE_CATEGORY' "
+        "ORDER BY color IS NULL, is_default DESC, lower(name)",
+        (first_user_id,),
+    ).fetchall()
+    assert first_user_colors == [
+        ("Variable", "#4D8FBF"),
+        ("Type 01", "#2E8C7A"),
+        ("Type 02", "#5B6CD9"),
+        ("Type 03", "#A15CB8"),
+        ("Type 04", "#B8862C"),
+        ("Type 05", "#C2613F"),
+        ("Type 06", "#C24E6E"),
+        ("Type 07", "#6E8A3A"),
+        ("Type 08", "#8A6FD1"),
+        ("Type 09", "#2F9BB3"),
+        ("Type 10", "#3E9A5C"),
+        ("Type 11", "#4F6D8F"),
+        ("Type 12", "#D07FA8"),
+        ("Type 13", "#9C7A5B"),
+        ("Type 14", "#C9A227"),
+        ("Type 15", "#D9743A"),
+        ("Type 16", "#B05C9E"),
+        ("Type 17", "#7A8A99"),
+        ("type 18", "#4D8FBF"),
+    ]
+    other_colors = postgresql.execute(
+        "SELECT name, color FROM classifications WHERE user_id = %s OR kind = 'MONEY_ACCOUNT' ORDER BY kind, name",
+        (second_user_id,),
+    ).fetchall()
+    assert other_colors == [("Fixed", "#2E8C7A"), ("Variable", "#4D8FBF"), ("Asset", None), ("Asset", None)]

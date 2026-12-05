@@ -14,12 +14,16 @@ from app.exceptions.conflict_409 import (
     NameAlreadyExists,
 )
 from app.exceptions.not_fount_404 import EntityNotFound
-from app.exceptions.unprocessable_422 import AccountClassificationNotAllowed, InvalidClassificationReplacement
+from app.exceptions.unprocessable_422 import (
+    AccountClassificationNotAllowed,
+    ClassificationColorNotAllowed,
+    InvalidClassificationReplacement,
+)
 from app.models.accounting.account import Account as AccountModel, MONEY_ACCOUNT_UNIQUE_NAME_INDEX
 from app.models.accounting.classification import Classification as ClassificationModel, CLASSIFICATION_UNIQUE_NAME_INDEX
 from app.models.user.user import User as UserModel
 from app.schemas.accounting.account import AccountKind
-from app.schemas.accounting.classification import Classification, ClassificationKind, ClassificationNameRequest
+from app.schemas.accounting.classification import Classification, ClassificationKind, ClassificationRequest
 
 logger = get_logger(logger_name=__name__)
 
@@ -124,12 +128,15 @@ async def get_classifications(*, db: AsyncSession, user_id: UUID, kind: Classifi
 
 
 async def create_classification(
-    *, db: AsyncSession, user_id: UUID, kind: ClassificationKind, create_data: ClassificationNameRequest
+    *, db: AsyncSession, user_id: UUID, kind: ClassificationKind, create_data: ClassificationRequest
 ) -> Classification:
+    if create_data.color is not None and kind != ClassificationKind.EXPENSE_CATEGORY:
+        raise ClassificationColorNotAllowed(kind=kind, logger=logger)
+
     await lock_classifications(db=db, user_id=user_id)
     try:
         classification_db: ClassificationModel = await classification_crud.create(
-            db=db, obj_in={"user_id": user_id, "kind": kind, "name": create_data.name}
+            db=db, obj_in={"user_id": user_id, "kind": kind, "name": create_data.name, "color": create_data.color}
         )
     except IntegrityError as exc:
         raise _get_integrity_exception(exception=exc, user_id=user_id)
@@ -138,14 +145,17 @@ async def create_classification(
     return classification
 
 
-async def rename_classification(
+async def update_classification(
     *,
     db: AsyncSession,
     user_id: UUID,
     kind: ClassificationKind,
     classification_id: UUID,
-    update_data: ClassificationNameRequest,
+    update_data: ClassificationRequest,
 ) -> Classification:
+    if update_data.color is not None and kind != ClassificationKind.EXPENSE_CATEGORY:
+        raise ClassificationColorNotAllowed(kind=kind, logger=logger)
+
     await lock_classifications(db=db, user_id=user_id)
     try:
         classification_db: ClassificationModel | None = await classification_crud.update_orm(

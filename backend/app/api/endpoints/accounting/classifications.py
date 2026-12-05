@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import DbTransaction, get_db, get_user_id
-from app.schemas.accounting.classification import Classification, ClassificationKind, ClassificationNameRequest
+from app.schemas.accounting.classification import Classification, ClassificationKind, ClassificationRequest
 from app.services.accounting import classification_service
 
 router = APIRouter()
@@ -24,7 +24,7 @@ async def get_classifications(
 async def create_classification(
     *,
     kind: ClassificationKind,
-    create_data: ClassificationNameRequest,
+    create_data: ClassificationRequest,
     user_id: UUID = Depends(get_user_id),
     db: DbTransaction,
 ) -> Classification:
@@ -35,15 +35,15 @@ async def create_classification(
 
 
 @router.put("/{kind}/{classification_id}")
-async def rename_classification(
+async def update_classification(
     *,
     kind: ClassificationKind,
     classification_id: UUID,
-    update_data: ClassificationNameRequest,
+    update_data: ClassificationRequest,
     user_id: UUID = Depends(get_user_id),
     db: DbTransaction,
 ) -> Classification:
-    classification: Classification = await classification_service.rename_classification(
+    classification: Classification = await classification_service.update_classification(
         db=db, user_id=user_id, kind=kind, classification_id=classification_id, update_data=update_data
     )
     return classification

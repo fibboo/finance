@@ -28,7 +28,7 @@ from app.schemas.accounting.account import (
     AdjustmentRequest,
     CategoryPurpose,
 )
-from app.schemas.accounting.classification import Classification, ClassificationKind, ClassificationNameRequest
+from app.schemas.accounting.classification import Classification, ClassificationKind, ClassificationRequest
 from app.schemas.accounting.location import Location, LocationCreateRequest
 from app.schemas.accounting.transaction import MovementRequest
 from app.schemas.user.external_user import ProviderType
@@ -781,7 +781,7 @@ async def _create_typed_accounts(
             raise ValueError(f"{type_accounts[0].kind} accounts of {type_name} have no type")
 
         classification: Classification = await classification_service.create_classification(
-            db=db, user_id=user_id, kind=kind, create_data=ClassificationNameRequest(name=type_name)
+            db=db, user_id=user_id, kind=kind, create_data=ClassificationRequest(name=type_name)
         )
         for create_data in type_accounts:
             account: Account = await account_service.create_account(
