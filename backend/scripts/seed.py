@@ -777,6 +777,9 @@ async def _create_typed_accounts(
         kind: ClassificationKind | None = classification_service.get_classification_kind(
             account_kind=type_accounts[0].kind
         )
+        if kind is None:
+            raise ValueError(f"{type_accounts[0].kind} accounts of {type_name} have no type")
+
         classification: Classification = await classification_service.create_classification(
             db=db, user_id=user_id, kind=kind, create_data=ClassificationNameRequest(name=type_name)
         )
