@@ -10,16 +10,17 @@ from app.crud.accounting.classification import classification_crud
 from app.crud.user.user import user_crud
 from app.exceptions.conflict_409 import ClassificationReplacementRequired, NameAlreadyExists
 from app.exceptions.not_fount_404 import EntityNotFound
-from app.exceptions.unprocessable_422 import InvalidClassificationReplacement
+from app.exceptions.unprocessable_422 import ClassificationColorNotAllowed, InvalidClassificationReplacement
 from app.schemas.accounting.account import AccountCreate, AccountKind, CategoryPurpose
-from app.schemas.accounting.classification import ClassificationKind, ClassificationNameRequest
+from app.schemas.accounting.classification import ClassificationKind, ClassificationRequest
 from app.schemas.base import EntityStatusType
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.user import UserCreate
 from app.services.accounting.classification_service import (
+    create_classification,
     delete_classification,
     get_classifications,
-    rename_classification,
+    update_classification,
 )
 
 
@@ -44,12 +45,12 @@ async def test_rename_classification_keeps_assignment(
     )
 
     # act
-    renamed = await rename_classification(
+    renamed = await update_classification(
         db=db_transaction,
         user_id=account_owner_id,
         kind=kind,
         classification_id=classification.id,
-        update_data=ClassificationNameRequest(name=" Everyday "),
+        update_data=ClassificationRequest(name=" Everyday "),
     )
     await db_transaction.commit()
     db.expunge_all()
@@ -60,6 +61,107 @@ async def test_rename_classification_keeps_assignment(
     assert stored_account.classification_id == renamed.id == classification.id
     assert renamed.name == "Everyday"
     assert [(row.name, row.is_default) for row in classifications] == [("Asset", True), (renamed.name, False)]
+
+
+async def test_create_expense_classification_with_color(
+    db: AsyncSession, db_transaction: AsyncSession, account_owner_id: UUID
+):
+    # arrange
+    kind = ClassificationKind.EXPENSE_CATEGORY
+
+    # act
+    created = await create_classification(
+        db=db_transaction,
+        user_id=account_owner_id,
+        kind=kind,
+        create_data=ClassificationRequest(name="Fixed", color="#2E8C7A"),
+    )
+    await db_transaction.commit()
+
+    # assert
+    assert (created.name, created.color) == ("Fixed", "#2E8C7A")
+    classifications = await get_classifications(db=db, user_id=account_owner_id, kind=kind)
+    assert [(row.name, row.color) for row in classifications] == [("Variable", None), ("Fixed", "#2E8C7A")]
+
+
+@pytest.mark.parametrize(
+    "update_data, expected_color",
+    [
+        (ClassificationRequest(name="Bills"), "#2E8C7A"),
+        (ClassificationRequest(name="Bills", color="#5B6CD9"), "#5B6CD9"),
+        (ClassificationRequest(name="Bills", color=None), None),
+    ],
+)
+async def test_update_expense_classification_color(
+    db: AsyncSession,
+    db_transaction: AsyncSession,
+    account_owner_id: UUID,
+    update_data: ClassificationRequest,
+    expected_color: str | None,
+):
+    # arrange
+    kind = ClassificationKind.EXPENSE_CATEGORY
+    classification = await classification_crud.create(
+        db=db,
+        obj_in={"user_id": account_owner_id, "kind": kind, "name": "Fixed", "color": "#2E8C7A"},
+        commit=True,
+    )
+
+    # act
+    updated = await update_classification(
+        db=db_transaction,
+        user_id=account_owner_id,
+        kind=kind,
+        classification_id=classification.id,
+        update_data=update_data,
+    )
+    await db_transaction.commit()
+    db.expunge_all()
+
+    # assert
+    stored = await classification_crud.get(db=db, id=classification.id)
+    assert (updated.name, updated.color) == (stored.name, stored.color) == ("Bills", expected_color)
+
+
+async def test_create_money_account_classification_with_color_not_allowed(
+    db: AsyncSession, db_transaction: AsyncSession, account_owner_id: UUID
+):
+    # arrange
+    kind = ClassificationKind.MONEY_ACCOUNT
+
+    # act / assert
+    with pytest.raises(ClassificationColorNotAllowed):
+        await create_classification(
+            db=db_transaction,
+            user_id=account_owner_id,
+            kind=kind,
+            create_data=ClassificationRequest(name="Savings", color="#2E8C7A"),
+        )
+
+    classifications = await get_classifications(db=db, user_id=account_owner_id, kind=kind)
+    assert [row.name for row in classifications] == ["Asset"]
+
+
+async def test_update_money_account_classification_with_color_not_allowed(
+    db: AsyncSession, db_transaction: AsyncSession, account_owner_id: UUID
+):
+    # arrange
+    kind = ClassificationKind.MONEY_ACCOUNT
+    default = await classification_crud.get(db=db, user_id=account_owner_id, kind=kind, is_default=True)
+
+    # act / assert
+    with pytest.raises(ClassificationColorNotAllowed):
+        await update_classification(
+            db=db_transaction,
+            user_id=account_owner_id,
+            kind=kind,
+            classification_id=default.id,
+            update_data=ClassificationRequest(name="Savings", color="#2E8C7A"),
+        )
+
+    db.expunge_all()
+    stored = await classification_crud.get(db=db, id=default.id)
+    assert (stored.name, stored.color) == ("Asset", None)
 
 
 async def test_delete_default_classification_reassigns_archived_and_active_categories(

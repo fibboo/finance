@@ -7,10 +7,10 @@ from sqlalchemy.orm import aliased
 
 from app.crud.base import CRUDBase
 from app.models.accounting.classification import Classification
-from app.schemas.accounting.classification import ClassificationKind, ClassificationNameRequest
+from app.schemas.accounting.classification import ClassificationKind, ClassificationRequest
 
 
-class CRUDClassification(CRUDBase[Classification, ClassificationNameRequest, ClassificationNameRequest]):
+class CRUDClassification(CRUDBase[Classification, ClassificationRequest, ClassificationRequest]):
     async def get_user_classifications(
         self, *, db: AsyncSession, user_id: UUID, kind: ClassificationKind | None = None
     ) -> list[Classification]:

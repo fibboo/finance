@@ -22,7 +22,7 @@ from app.models.accounting.transaction import Transaction
 from app.models.user.external_user import ExternalUser
 from app.models.user.user import User as UserModel
 from app.schemas.accounting.account import Account, AccountCreateRequest, AccountKind, AdjustmentRequest
-from app.schemas.accounting.classification import Classification, ClassificationKind, ClassificationNameRequest
+from app.schemas.accounting.classification import Classification, ClassificationKind, ClassificationRequest
 from app.schemas.accounting.location import Location, LocationCreateRequest
 from app.schemas.accounting.transaction import MovementRequest
 from app.schemas.user.external_user import ProviderType
@@ -731,7 +731,7 @@ async def _create_typed_accounts(
             db=db,
             user_id=user_id,
             kind=ClassificationKind.MONEY_ACCOUNT,
-            create_data=ClassificationNameRequest(name=type_name),
+            create_data=ClassificationRequest(name=type_name),
         )
         for create_data in type_accounts:
             account: Account = await account_service.create_account(
