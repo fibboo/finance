@@ -91,7 +91,8 @@ It asks four questions, and an empty answer takes the default:
   and a transfer of the last month;
 - the scenarios to add, separated by commas (none by default). A scenario creates only the rows one feature needs to be
   checked: `account-types` adds the money account types `Cards` and `Savings`, each with an opened account and a recent
-  transaction.
+  transaction; `expense-types` adds the expense types `Fixed` and `Fun` next to the default `Variable`, a category in
+  each, an Income-cost category in `Fixed` and expenses in all of them dated this month.
 
 Cloud sessions seed `light` with the scenarios of the flow they check, which takes seconds, while `full` takes
 minutes. A feature that needs other data adds its own scenario to `backend/scripts/seed.py`.

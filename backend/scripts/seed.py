@@ -21,7 +21,13 @@ from app.models.accounting.posting import Posting
 from app.models.accounting.transaction import Transaction
 from app.models.user.external_user import ExternalUser
 from app.models.user.user import User as UserModel
-from app.schemas.accounting.account import Account, AccountCreateRequest, AccountKind, AdjustmentRequest
+from app.schemas.accounting.account import (
+    Account,
+    AccountCreateRequest,
+    AccountKind,
+    AdjustmentRequest,
+    CategoryPurpose,
+)
 from app.schemas.accounting.classification import Classification, ClassificationKind, ClassificationNameRequest
 from app.schemas.accounting.location import Location, LocationCreateRequest
 from app.schemas.accounting.transaction import MovementRequest
@@ -156,6 +162,14 @@ ACCOUNT_TYPES_OPENING_BALANCES = [
     ("Travel card", Decimal("300.00"), Decimal("351.00")),
     ("Deposit", Decimal("2000.00"), None),
 ]
+EXPENSE_TYPES_ACCOUNTS: dict[str, list[AccountCreateRequest]] = {
+    "Fixed": [
+        AccountCreateRequest(name="Rent", kind=AccountKind.EXPENSE),
+        AccountCreateRequest(name="Coworking", kind=AccountKind.EXPENSE, category_purpose=CategoryPurpose.INCOME_COST),
+    ],
+    "Fun": [AccountCreateRequest(name="Cinema", kind=AccountKind.EXPENSE)],
+}
+EXPENSE_TYPES_OPENING_BALANCES = [("Wallet", Decimal("3000.00"), None)]
 
 
 class SeedDataset(NamedTuple):
@@ -663,6 +677,34 @@ def _plan_account_types_history(
     return moves
 
 
+def _plan_expense_types_history(
+    *, accounts: dict[str, UUID], locations: dict[str, UUID], today: date
+) -> list[MovementRequest]:
+    month_start: date = today.replace(day=1)
+    moves: list[MovementRequest] = []
+    for day, target, amount, comment in [
+        (month_start, "Rent", 1181.70, "Rent"),
+        (month_start, "Coworking", 374.40, "Coworking"),
+        (today, "Cinema", 13.79, "Cinema"),
+        (today, "Groceries", 64.30, "Lidl"),
+        (today, "Eating out", 22.50, "Lunch"),
+    ]:
+        move: MovementRequest = _build_move(
+            accounts=accounts,
+            locations=locations,
+            day=day,
+            source="Wallet",
+            target=target,
+            amount=amount,
+            currency=BASE_CURRENCY,
+            location="Lidl",
+            comment=comment,
+        )
+        moves.append(move)
+
+    return moves
+
+
 DATASETS: dict[str, SeedDataset] = {
     FULL_DATASET: SeedDataset(
         accounts=FULL_ACCOUNTS,
@@ -699,6 +741,11 @@ SCENARIOS: dict[str, SeedScenario] = {
         opening_balances=ACCOUNT_TYPES_OPENING_BALANCES,
         plan_history=_plan_account_types_history,
     ),
+    "expense-types": SeedScenario(
+        accounts_by_type=EXPENSE_TYPES_ACCOUNTS,
+        opening_balances=EXPENSE_TYPES_OPENING_BALANCES,
+        plan_history=_plan_expense_types_history,
+    ),
 }
 
 
@@ -727,11 +774,11 @@ async def _create_typed_accounts(
 ) -> dict[str, UUID]:
     accounts: dict[str, UUID] = {}
     for type_name, type_accounts in accounts_by_type.items():
+        kind: ClassificationKind | None = classification_service.get_classification_kind(
+            account_kind=type_accounts[0].kind
+        )
         classification: Classification = await classification_service.create_classification(
-            db=db,
-            user_id=user_id,
-            kind=ClassificationKind.MONEY_ACCOUNT,
-            create_data=ClassificationNameRequest(name=type_name),
+            db=db, user_id=user_id, kind=kind, create_data=ClassificationNameRequest(name=type_name)
         )
         for create_data in type_accounts:
             account: Account = await account_service.create_account(

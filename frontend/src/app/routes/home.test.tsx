@@ -190,6 +190,7 @@ beforeEach(() => {
         unvalued_spent: [],
         estimated_unvalued_spent: null,
         estimate_rates: [],
+        spending_by_type: [],
       } satisfies components['schemas']['Summary']),
     ),
     http.get('http://localhost/api/accounting/transactions', () =>
@@ -1126,6 +1127,7 @@ test('replaces the estimates with the valued amounts once refreshed data values 
         estimated_personal_spending: isValued ? null : '324.00',
         estimated_income_costs: null,
         estimate_rates: [],
+        spending_by_type: [],
       } satisfies components['schemas']['Summary']),
     ),
     http.get('http://localhost/api/accounting/transactions', () =>

@@ -7,14 +7,17 @@ from pytest_httpx import HTTPXMock
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crud.accounting.account import account_crud
+from app.crud.accounting.classification import classification_crud
 from app.crud.accounting.location import location_crud
 from app.crud.accounting.transaction import transaction_crud
 from app.crud.user.user import user_crud
 from app.models.accounting.account import Account as AccountModel
+from app.models.accounting.classification import Classification as ClassificationModel
 from app.models.accounting.location import Location as LocationModel
 from app.models.accounting.transaction import Transaction as TransactionModel
 from app.models.user.user import User as UserModel
 from app.schemas.accounting.account import AccountCreate, AccountKind, AccountUpdate, CategoryPurpose
+from app.schemas.accounting.classification import ClassificationKind
 from app.schemas.accounting.location import LocationCreate
 from app.schemas.accounting.posting import PostingCreate
 from app.schemas.accounting.summary import Summary
@@ -296,6 +299,7 @@ async def test_get_summary_ok(db: AsyncSession):
         "has_unvalued_personal_spending": False,
         "estimated_income_costs": None,
         "estimated_personal_spending": None,
+        "spending_by_type": [],
     }
 
 
@@ -342,6 +346,7 @@ async def test_get_summary_empty_month(db: AsyncSession):
         "has_unvalued_personal_spending": False,
         "estimated_income_costs": None,
         "estimated_personal_spending": None,
+        "spending_by_type": [],
     }
 
 
@@ -454,6 +459,7 @@ async def test_get_summary_spent_more_than_earned(db: AsyncSession):
         "has_unvalued_personal_spending": False,
         "estimated_income_costs": None,
         "estimated_personal_spending": None,
+        "spending_by_type": [],
     }
 
 
@@ -667,6 +673,7 @@ async def test_get_summary_unvalued_spent_by_currency(db: AsyncSession):
         "has_unvalued_personal_spending": True,
         "estimated_income_costs": None,
         "estimated_personal_spending": None,
+        "spending_by_type": [],
     }
 
 
@@ -756,6 +763,7 @@ async def test_get_summary_estimates_unvalued_at_market_rate(db: AsyncSession, h
         "has_unvalued_personal_spending": True,
         "estimated_income_costs": None,
         "estimated_personal_spending": "37.50",
+        "spending_by_type": [],
     }
 
 
@@ -967,6 +975,7 @@ async def test_get_summary_without_base_currency(db: AsyncSession):
         "has_unvalued_personal_spending": False,
         "estimated_income_costs": None,
         "estimated_personal_spending": None,
+        "spending_by_type": [],
     }
 
 
@@ -1181,3 +1190,165 @@ async def test_summary_uses_current_purpose_and_actual_valuation(
     assert summary.spent == (Decimal("21.50") if is_repaid else Decimal("0.00"))
     assert summary.income_costs == (Decimal("21.50") if is_repaid and is_income_cost else Decimal("0.00"))
     assert summary.personal_spending == (Decimal("21.50") if is_repaid and not is_income_cost else Decimal("0.00"))
+
+
+async def test_get_summary_spending_by_type(db: AsyncSession, httpx_mock: HTTPXMock):
+    # arrange
+    user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    user_id: UUID = user_db.id
+    other_user_db: UserModel = await user_crud.create(
+        db=db,
+        obj_in=UserCreate(username="other", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
+        commit=True,
+    )
+    classifications: dict[str, ClassificationModel] = {}
+    for owner_id, name in [
+        (user_id, "Fixed"),
+        (user_id, "Fun"),
+        (user_id, "Variable"),
+        (user_id, "Gifts"),
+        (user_id, "Unused"),
+        (other_user_db.id, "Other"),
+    ]:
+        classifications[name] = await classification_crud.create(
+            db=db,
+            obj_in={"user_id": owner_id, "kind": ClassificationKind.EXPENSE_CATEGORY, "name": name},
+            commit=True,
+        )
+
+    wallet_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.ASSET, name="Wallet", currency="USD"),
+        commit=True,
+    )
+    eur_card_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.ASSET, name="Euro card", currency="EUR"),
+        commit=True,
+    )
+    rsd_card_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.ASSET, name="Dinar card", currency="RSD"),
+        commit=True,
+    )
+    other_wallet_db: AccountModel = await account_crud.create(
+        db=db,
+        obj_in=AccountCreate(user_id=other_user_db.id, kind=AccountKind.ASSET, name="Wallet", currency="USD"),
+        commit=True,
+    )
+    location_db: LocationModel = await location_crud.create(
+        db=db, obj_in=LocationCreate(user_id=user_id, name="Shop"), commit=True
+    )
+
+    # A legacy category without a purpose counts as Personal; Income costs and a category without a type are left out
+    categories: dict[str, AccountModel] = {}
+    for owner_id, name, classification_id, purpose in [
+        (user_id, "Rent", classifications["Fixed"].id, CategoryPurpose.PERSONAL),
+        (user_id, "Utilities", classifications["Fixed"].id, None),
+        (user_id, "Tools", classifications["Fixed"].id, CategoryPurpose.INCOME_COST),
+        (user_id, "Cinema", classifications["Fun"].id, CategoryPurpose.PERSONAL),
+        (user_id, "Food", classifications["Variable"].id, CategoryPurpose.PERSONAL),
+        (user_id, "Presents", classifications["Gifts"].id, CategoryPurpose.PERSONAL),
+        (user_id, "Untyped", None, CategoryPurpose.PERSONAL),
+        (other_user_db.id, "Other", classifications["Other"].id, CategoryPurpose.PERSONAL),
+    ]:
+        categories[name] = await account_crud.create(
+            db=db,
+            obj_in=AccountCreate(
+                user_id=owner_id,
+                kind=AccountKind.EXPENSE,
+                name=name,
+                classification_id=classification_id,
+                category_purpose=purpose,
+            ),
+            commit=True,
+        )
+
+    # Valued: Fixed 1000.00 + 81.70, Fun 13.79, Variable 200.00; the rest is outside October, deleted or not counted
+    for account_db, category_name, transaction_date, amount, status in [
+        (wallet_db, "Rent", date(2026, 10, 1), Decimal("1000.00"), EntityStatusType.ACTIVE),
+        (wallet_db, "Utilities", date(2026, 10, 31), Decimal("81.70"), EntityStatusType.ACTIVE),
+        (wallet_db, "Cinema", date(2026, 10, 15), Decimal("13.79"), EntityStatusType.ACTIVE),
+        (wallet_db, "Food", date(2026, 10, 15), Decimal("200.00"), EntityStatusType.ACTIVE),
+        (wallet_db, "Rent", date(2026, 9, 30), Decimal("999.00"), EntityStatusType.ACTIVE),
+        (wallet_db, "Rent", date(2026, 11, 1), Decimal("999.00"), EntityStatusType.ACTIVE),
+        (wallet_db, "Rent", date(2026, 10, 10), Decimal("500.00"), EntityStatusType.DELETED),
+        (wallet_db, "Tools", date(2026, 10, 10), Decimal("374.40"), EntityStatusType.ACTIVE),
+        (wallet_db, "Untyped", date(2026, 10, 10), Decimal("50.00"), EntityStatusType.ACTIVE),
+        (other_wallet_db, "Other", date(2026, 10, 10), Decimal("700.00"), EntityStatusType.ACTIVE),
+    ]:
+        expense_db: TransactionModel = await transaction_crud.create_with_postings(
+            db=db,
+            obj_in=TransactionCreate(
+                user_id=account_db.user_id,
+                transaction_type=TransactionType.EXPENSE,
+                transaction_date=transaction_date,
+                base_currency_amount=amount,
+                location_id=location_db.id,
+            ),
+            postings=[
+                PostingCreate(account_id=account_db.id, amount=-amount, currency="USD", base_amount=-amount),
+                PostingCreate(
+                    account_id=categories[category_name].id, amount=amount, currency="USD", base_amount=amount
+                ),
+            ],
+        )
+        await db.commit()
+        await transaction_crud.update_orm(db=db, obj_in={"status": status}, id=expense_db.id, commit=True)
+
+    # Unvalued: Fun 20 EUR (25.00 at 0.8), Variable 100 RSD without a market rate, Gifts 8 + 2 EUR (12.50)
+    for account_db, category_name, transaction_date, amount in [
+        (eur_card_db, "Cinema", date(2026, 10, 20), Decimal("20.00")),
+        (rsd_card_db, "Food", date(2026, 10, 20), Decimal("100.00")),
+        (eur_card_db, "Presents", date(2026, 10, 1), Decimal("8.00")),
+        (eur_card_db, "Presents", date(2026, 10, 31), Decimal("2.00")),
+        (eur_card_db, "Presents", date(2026, 9, 30), Decimal("40.00")),
+        (eur_card_db, "Presents", date(2026, 11, 1), Decimal("40.00")),
+        (eur_card_db, "Tools", date(2026, 10, 20), Decimal("4.00")),
+        (eur_card_db, "Untyped", date(2026, 10, 20), Decimal("4.00")),
+    ]:
+        await transaction_crud.create_with_postings(
+            db=db,
+            obj_in=TransactionCreate(
+                user_id=user_id,
+                transaction_type=TransactionType.EXPENSE,
+                transaction_date=transaction_date,
+                base_currency_amount=None,
+                location_id=location_db.id,
+            ),
+            postings=[
+                PostingCreate(account_id=account_db.id, amount=-amount, currency=account_db.currency, base_amount=None),
+                PostingCreate(
+                    account_id=categories[category_name].id,
+                    amount=amount,
+                    currency=account_db.currency,
+                    base_amount=None,
+                ),
+            ],
+        )
+        await db.commit()
+
+    httpx_mock.add_response(
+        method="GET",
+        url="https://open.er-api.test/v6/latest/USD",
+        json={"result": "success", "base_code": "USD", "rates": {"USD": 1, "EUR": 0.8}},
+    )
+
+    # act
+    summary: Summary = await summary_service.get_summary(db=db, user_id=user_id, month=date(2026, 10, 15))
+
+    # assert
+    assert len(summary.spending_by_type) == 4
+    assert {
+        type_spending.classification_id: type_spending.model_dump(mode="json", exclude={"classification_id"})
+        for type_spending in summary.spending_by_type
+    } == {
+        classifications["Fixed"].id: {"spent": "1081.70", "has_unvalued": False, "estimated_spent": None},
+        classifications["Fun"].id: {"spent": "13.79", "has_unvalued": True, "estimated_spent": "38.79"},
+        classifications["Variable"].id: {"spent": "200.00", "has_unvalued": True, "estimated_spent": None},
+        classifications["Gifts"].id: {"spent": "0.00", "has_unvalued": True, "estimated_spent": "12.50"},
+    }

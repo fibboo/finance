@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from uuid import UUID
 
 from pydantic import BaseModel
 
@@ -14,6 +15,13 @@ class CurrencyAmount(BaseModel):
 class CurrencyRate(BaseModel):
     currency: CurrencyCode
     rate: Decimal
+
+
+class ExpenseTypeSpending(BaseModel):
+    classification_id: UUID
+    spent: Decimal
+    has_unvalued: bool
+    estimated_spent: Decimal | None
 
 
 class Summary(BaseModel):
@@ -33,3 +41,4 @@ class Summary(BaseModel):
     has_unvalued_personal_spending: bool = False
     estimated_income_costs: Decimal | None = None
     estimated_personal_spending: Decimal | None = None
+    spending_by_type: list[ExpenseTypeSpending] = []
