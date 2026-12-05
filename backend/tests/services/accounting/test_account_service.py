@@ -42,7 +42,7 @@ from app.schemas.base import EntityStatusType, ListOrderType
 from app.schemas.error_response import ErrorCodeType
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.user import UserCreate
-from app.services.accounting import account_service
+from app.services.accounting import account_service, classification_service
 
 
 @pytest.mark.parametrize("currency", ["USD", "EUR"])
@@ -245,10 +245,13 @@ async def test_get_account_rounds_base_balance_to_base_minor_units(
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency=base_currency),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     account_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_db.id,
             "name": "Euro card",
             "currency": "EUR",
@@ -278,10 +281,13 @@ async def test_get_accounts_rounds_base_balance_to_base_minor_units(
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency=base_currency),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_db.id,
             "name": "Euro card",
             "currency": "EUR",
@@ -319,6 +325,8 @@ async def test_get_account_on_date(
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
 
     # the account holds 250 EUR worth 360 USD: 100 EUR for 110 USD received on the 10th, 200 EUR for 250 USD on the
@@ -327,6 +335,7 @@ async def test_get_account_on_date(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Savings EUR",
             "currency": "EUR",
@@ -340,7 +349,12 @@ async def test_get_account_on_date(
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -418,6 +432,8 @@ async def test_get_account_on_date_without_transaction(
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
 
     # the account holds 300 EUR worth 360 USD: an adjustment of 100 EUR for 110 USD on the 10th and an income of
@@ -426,6 +442,7 @@ async def test_get_account_on_date_without_transaction(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Savings EUR",
             "currency": "EUR",
@@ -493,11 +510,14 @@ async def test_get_account_on_date_category(db: AsyncSession):
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     wallet_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Wallet",
             "currency": "USD",
@@ -508,7 +528,12 @@ async def test_get_account_on_date_category(db: AsyncSession):
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -572,7 +597,10 @@ async def test_get_account_deleted_category_or_income_source(
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
+    is_category: bool = kind == AccountKind.EXPENSE
     account_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
@@ -581,6 +609,8 @@ async def test_get_account_deleted_category_or_income_source(
             "name": "Cigarettes",
             "description": "Quit in March",
             "status": EntityStatusType.DELETED,
+            "classification_id": user_types[ClassificationKind.EXPENSE_CATEGORY] if is_category else None,
+            "category_purpose": CategoryPurpose.PERSONAL if is_category else None,
         },
         commit=True,
     )
@@ -605,11 +635,16 @@ async def test_get_account_deleted_category_or_income_source(
 @pytest.mark.parametrize("balance_date", [None, date(2026, 3, 10)])
 async def test_get_account_deleted_money_account(db: AsyncSession, account_owner_id: UUID, balance_date: date | None):
     # Arrange
+    account_owner_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=account_owner_id
+    )
+    await db.commit()
     user_id: UUID = account_owner_id
     account_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": account_owner_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Old wallet",
             "currency": "EUR",
@@ -665,11 +700,20 @@ async def test_get_account_deleted_equity_account(db: AsyncSession, balance_date
 
 async def test_get_account_deleted_category_of_another_user(db: AsyncSession):
     # Arrange
+    other_user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="other", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    other_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=other_user_db.id
+    )
+    await db.commit()
     category_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.EXPENSE,
-            "user_id": uuid4(),
+            "user_id": other_user_db.id,
+            "classification_id": other_user_types[ClassificationKind.EXPENSE_CATEGORY],
+            "category_purpose": CategoryPurpose.PERSONAL,
             "name": "Cigarettes",
             "status": EntityStatusType.DELETED,
         },
@@ -1310,10 +1354,16 @@ async def test_update_account_equity(db: AsyncSession, db_transaction: AsyncSess
 
 async def test_delete_account_with_balance(db: AsyncSession, db_transaction: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
     account_create_data: dict = {
         "user_id": user_id,
         "kind": AccountKind.ASSET,
+        "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
         "name": "Credit card",
         "currency": "USD",
         "balance": Decimal("-100.00"),
@@ -1341,10 +1391,13 @@ async def test_delete_account_writes_off_base_balance(db: AsyncSession, db_trans
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     card_create_data: dict = {
         "user_id": user_id,
         "kind": AccountKind.ASSET,
+        "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
         "name": "Credit card",
         "currency": "EUR",
         "balance": Decimal("0"),
@@ -1353,7 +1406,13 @@ async def test_delete_account_writes_off_base_balance(db: AsyncSession, db_trans
     card_db: AccountModel = await account_crud.create(db=db, obj_in=card_create_data, commit=True)
     await account_crud.create(
         db=db,
-        obj_in={"user_id": user_id, "kind": AccountKind.ASSET, "name": "Wallet", "currency": "USD"},
+        obj_in={
+            "user_id": user_id,
+            "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
+            "name": "Wallet",
+            "currency": "USD",
+        },
         commit=True,
     )
     equity_db: AccountModel = await account_crud.create(
@@ -1391,10 +1450,13 @@ async def test_delete_account_category_keeps_transactions(db: AsyncSession, db_t
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     wallet_create_data: dict = {
         "user_id": user_id,
         "kind": AccountKind.ASSET,
+        "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
         "name": "Wallet",
         "currency": "USD",
     }
@@ -1402,6 +1464,8 @@ async def test_delete_account_category_keeps_transactions(db: AsyncSession, db_t
     category_create_data: dict = {
         "user_id": user_id,
         "kind": AccountKind.EXPENSE,
+        "classification_id": user_types[ClassificationKind.EXPENSE_CATEGORY],
+        "category_purpose": CategoryPurpose.PERSONAL,
         "name": "Groceries",
     }
     category_db: AccountModel = await account_crud.create(db=db, obj_in=category_create_data, commit=True)
@@ -1518,12 +1582,15 @@ async def test_get_accounts_estimated_base_balance(db: AsyncSession, httpx_mock:
         obj_in=UserCreate(username="estimates", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
 
     # the card owes 100 EUR valued at 110 USD and 30 EUR more waiting for a value
     eur_card_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_db.id,
             "name": "Card EUR",
             "currency": "EUR",
@@ -1536,6 +1603,7 @@ async def test_get_accounts_estimated_base_balance(db: AsyncSession, httpx_mock:
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_db.id,
             "name": "Checking",
             "currency": "USD",
@@ -1546,7 +1614,12 @@ async def test_get_accounts_estimated_base_balance(db: AsyncSession, httpx_mock:
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_db.id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -1598,11 +1671,19 @@ async def test_get_accounts_recent_use_order(db: AsyncSession):
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     today: date = date(2026, 6, 15)
     wallet_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in={"user_id": user_id, "kind": AccountKind.ASSET, "name": "Wallet", "currency": "USD"},
+        obj_in={
+            "user_id": user_id,
+            "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
+            "name": "Wallet",
+            "currency": "USD",
+        },
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -1615,6 +1696,8 @@ async def test_get_accounts_recent_use_order(db: AsyncSession):
             obj_in={
                 "user_id": user_id,
                 "kind": AccountKind.EXPENSE,
+                "classification_id": user_types[ClassificationKind.EXPENSE_CATEGORY],
+                "category_purpose": CategoryPurpose.PERSONAL,
                 "name": name,
             },
             commit=True,
@@ -1717,12 +1800,15 @@ async def test_update_category_purpose_preserves_type_and_balances(
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     category: AccountModel = await account_crud.create(
         db=db,
         obj_in=AccountCreate(
             user_id=user_id,
             kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
             name="Work tools",
             category_purpose=CategoryPurpose.INCOME_COST,
         ),
@@ -1753,10 +1839,21 @@ async def test_update_category_purpose_preserves_type_and_balances(
 
 async def test_update_money_account_refuses_category_purpose(db: AsyncSession, db_transaction: AsyncSession):
     # arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
     account: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.ASSET, name="Wallet", currency="USD"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.ASSET,
+            classification_id=user_types[ClassificationKind.MONEY_ACCOUNT],
+            name="Wallet",
+            currency="USD",
+        ),
         commit=True,
     )
 
@@ -1774,7 +1871,7 @@ async def test_update_money_account_refuses_category_purpose(db: AsyncSession, d
 @pytest.mark.parametrize(
     "purpose,search,statuses,expected_names",
     [
-        (CategoryPurpose.PERSONAL, None, [EntityStatusType.ACTIVE], ["Legacy", "Personal"]),
+        (CategoryPurpose.PERSONAL, None, [EntityStatusType.ACTIVE], ["Personal"]),
         (CategoryPurpose.INCOME_COST, "tools", [EntityStatusType.ACTIVE], ["Work tools"]),
         (CategoryPurpose.INCOME_COST, None, [EntityStatusType.DELETED], ["Old tools"]),
         (CategoryPurpose.PERSONAL, "tools", [EntityStatusType.ACTIVE], []),
@@ -1793,9 +1890,10 @@ async def test_get_accounts_combines_purpose_with_other_filters(
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     for name, stored_purpose, status_value in [
-        ("Legacy", None, EntityStatusType.ACTIVE),
         ("Personal", CategoryPurpose.PERSONAL, EntityStatusType.ACTIVE),
         ("Work tools", CategoryPurpose.INCOME_COST, EntityStatusType.ACTIVE),
         ("Old tools", CategoryPurpose.INCOME_COST, EntityStatusType.DELETED),
@@ -1805,6 +1903,7 @@ async def test_get_accounts_combines_purpose_with_other_filters(
             obj_in={
                 "user_id": user_id,
                 "kind": AccountKind.EXPENSE,
+                "classification_id": user_types[ClassificationKind.EXPENSE_CATEGORY],
                 "name": name,
                 "category_purpose": stored_purpose,
                 "status": status_value,
@@ -1813,7 +1912,13 @@ async def test_get_accounts_combines_purpose_with_other_filters(
         )
     await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.ASSET, name="Wallet", currency="USD"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.ASSET,
+            classification_id=user_types[ClassificationKind.MONEY_ACCOUNT],
+            name="Wallet",
+            currency="USD",
+        ),
         commit=True,
     )
     request = AccountRequest(category_purposes=[purpose], search_term=search, statuses=statuses)

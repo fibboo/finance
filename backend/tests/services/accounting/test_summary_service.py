@@ -25,7 +25,7 @@ from app.schemas.accounting.transaction import MovementRequest, TransactionCreat
 from app.schemas.base import EntityStatusType
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.user import UserCreate
-from app.services.accounting import account_service, summary_service, transaction_service
+from app.services.accounting import account_service, classification_service, summary_service, transaction_service
 
 
 async def test_get_summary_ok(db: AsyncSession):
@@ -35,14 +35,24 @@ async def test_get_summary_ok(db: AsyncSession):
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
-    other_user_id: UUID = uuid4()
+    other_user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="other-user", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    other_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=other_user_db.id
+    )
+    await db.commit()
+    other_user_id: UUID = other_user_db.id
 
     # The base balances of the three accounts, 1000.00 + 1000.00 + 5298.51
     usd_account_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Checking",
             "currency": "USD",
@@ -55,6 +65,7 @@ async def test_get_summary_ok(db: AsyncSession):
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Euro",
             "currency": "EUR",
@@ -67,6 +78,7 @@ async def test_get_summary_ok(db: AsyncSession):
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Savings",
             "currency": "GEL",
@@ -81,6 +93,7 @@ async def test_get_summary_ok(db: AsyncSession):
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Deleted",
             "currency": "USD",
@@ -94,6 +107,7 @@ async def test_get_summary_ok(db: AsyncSession):
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": other_user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": other_user_id,
             "name": "Other",
             "currency": "USD",
@@ -118,6 +132,7 @@ async def test_get_summary_ok(db: AsyncSession):
         obj_in=AccountCreate(
             user_id=user_id,
             kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
             name="Food",
         ),
         commit=True,
@@ -299,7 +314,14 @@ async def test_get_summary_ok(db: AsyncSession):
         "has_unvalued_personal_spending": False,
         "estimated_income_costs": None,
         "estimated_personal_spending": None,
-        "spending_by_type": [],
+        "spending_by_type": [
+            {
+                "classification_id": str(user_types[ClassificationKind.EXPENSE_CATEGORY]),
+                "spent": "1046.70",
+                "has_unvalued": False,
+                "estimated_spent": None,
+            }
+        ],
     }
 
 
@@ -310,11 +332,14 @@ async def test_get_summary_empty_month(db: AsyncSession):
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Checking",
             "currency": "USD",
@@ -364,11 +389,14 @@ async def test_get_summary_rounds_to_base_minor_units(
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency=base_currency),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     for name, base_balance in [("Euro card", Decimal("100.4005")), ("Dinar card", Decimal("200.4005"))]:
         await account_crud.create(
             db=db,
             obj_in={
                 "kind": AccountKind.ASSET,
+                "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
                 "user_id": user_db.id,
                 "name": name,
                 "currency": "EUR",
@@ -394,11 +422,14 @@ async def test_get_summary_spent_more_than_earned(db: AsyncSession):
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     account_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Checking",
             "currency": "USD",
@@ -411,6 +442,7 @@ async def test_get_summary_spent_more_than_earned(db: AsyncSession):
         obj_in=AccountCreate(
             user_id=user_id,
             kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
             name="Rent",
         ),
         commit=True,
@@ -459,7 +491,14 @@ async def test_get_summary_spent_more_than_earned(db: AsyncSession):
         "has_unvalued_personal_spending": False,
         "estimated_income_costs": None,
         "estimated_personal_spending": None,
-        "spending_by_type": [],
+        "spending_by_type": [
+            {
+                "classification_id": str(user_types[ClassificationKind.EXPENSE_CATEGORY]),
+                "spent": "800.25",
+                "has_unvalued": False,
+                "estimated_spent": None,
+            }
+        ],
     }
 
 
@@ -470,11 +509,14 @@ async def test_get_summary_account_without_rate(db: AsyncSession):
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Checking",
             "currency": "USD",
@@ -489,6 +531,7 @@ async def test_get_summary_account_without_rate(db: AsyncSession):
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Lari",
             "currency": "GEL",
@@ -511,11 +554,14 @@ async def test_get_summary_money_accounts_only(db: AsyncSession):
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Checking",
             "currency": "USD",
@@ -528,6 +574,7 @@ async def test_get_summary_money_accounts_only(db: AsyncSession):
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Credit card",
             "currency": "USD",
@@ -542,6 +589,8 @@ async def test_get_summary_money_accounts_only(db: AsyncSession):
         db=db,
         obj_in={
             "kind": AccountKind.EXPENSE,
+            "classification_id": user_types[ClassificationKind.EXPENSE_CATEGORY],
+            "category_purpose": CategoryPurpose.PERSONAL,
             "user_id": user_id,
             "name": "Groceries",
             "balance": Decimal("70.00"),
@@ -564,11 +613,14 @@ async def test_get_summary_unvalued_spent_by_currency(db: AsyncSession):
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     eur_card_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Card EUR",
             "currency": "EUR",
@@ -580,6 +632,7 @@ async def test_get_summary_unvalued_spent_by_currency(db: AsyncSession):
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Card RSD",
             "currency": "RSD",
@@ -591,6 +644,7 @@ async def test_get_summary_unvalued_spent_by_currency(db: AsyncSession):
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_id,
             "name": "Checking",
             "currency": "USD",
@@ -601,7 +655,12 @@ async def test_get_summary_unvalued_spent_by_currency(db: AsyncSession):
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -673,7 +732,14 @@ async def test_get_summary_unvalued_spent_by_currency(db: AsyncSession):
         "has_unvalued_personal_spending": True,
         "estimated_income_costs": None,
         "estimated_personal_spending": None,
-        "spending_by_type": [],
+        "spending_by_type": [
+            {
+                "classification_id": str(user_types[ClassificationKind.EXPENSE_CATEGORY]),
+                "spent": "20.00",
+                "has_unvalued": True,
+                "estimated_spent": None,
+            }
+        ],
     }
 
 
@@ -684,10 +750,13 @@ async def test_get_summary_estimates_unvalued_at_market_rate(db: AsyncSession, h
         obj_in=UserCreate(username="estimates", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     eur_card_db: AccountModel = await account_crud.create(
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_db.id,
             "name": "Card EUR",
             "currency": "EUR",
@@ -699,6 +768,7 @@ async def test_get_summary_estimates_unvalued_at_market_rate(db: AsyncSession, h
         db=db,
         obj_in={
             "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
             "user_id": user_db.id,
             "name": "Checking",
             "currency": "USD",
@@ -709,7 +779,12 @@ async def test_get_summary_estimates_unvalued_at_market_rate(db: AsyncSession, h
     )
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_db.id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -763,7 +838,14 @@ async def test_get_summary_estimates_unvalued_at_market_rate(db: AsyncSession, h
         "has_unvalued_personal_spending": True,
         "estimated_income_costs": None,
         "estimated_personal_spending": "37.50",
-        "spending_by_type": [],
+        "spending_by_type": [
+            {
+                "classification_id": str(user_types[ClassificationKind.EXPENSE_CATEGORY]),
+                "spent": "0.00",
+                "has_unvalued": True,
+                "estimated_spent": "37.50",
+            }
+        ],
     }
 
 
@@ -774,9 +856,16 @@ async def test_get_summary_estimate_rates_of_estimated_currencies(db: AsyncSessi
         obj_in=UserCreate(username="estimate_rates", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     category_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.EXPENSE, name="Food"),
+        obj_in=AccountCreate(
+            user_id=user_db.id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Food",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
@@ -795,6 +884,7 @@ async def test_get_summary_estimate_rates_of_estimated_currencies(db: AsyncSessi
             db=db,
             obj_in={
                 "kind": AccountKind.ASSET,
+                "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
                 "user_id": user_db.id,
                 "name": f"Card {currency}",
                 "currency": currency,
@@ -854,10 +944,18 @@ async def test_summary_partitions_income_costs_after_historical_reclassification
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     wallet: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.ASSET, name="Wallet", currency="USD"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.ASSET,
+            classification_id=user_types[ClassificationKind.MONEY_ACCOUNT],
+            name="Wallet",
+            currency="USD",
+        ),
         commit=True,
     )
     source: AccountModel = await account_crud.create(
@@ -868,6 +966,7 @@ async def test_summary_partitions_income_costs_after_historical_reclassification
         obj_in=AccountCreate(
             user_id=user_id,
             kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
             name="Taxes",
             category_purpose=CategoryPurpose.INCOME_COST,
         ),
@@ -878,14 +977,20 @@ async def test_summary_partitions_income_costs_after_historical_reclassification
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.EXPENSE,
+            "classification_id": user_types[ClassificationKind.EXPENSE_CATEGORY],
             "name": "Personal",
-            "category_purpose": None,
+            "category_purpose": CategoryPurpose.PERSONAL,
         },
         commit=True,
     )
     changed: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.EXPENSE, name="Subscriptions"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Subscriptions",
+        ),
         commit=True,
     )
     location: LocationModel = await location_crud.create(
@@ -1014,9 +1119,17 @@ async def test_summary_estimates_each_expense_purpose(
         ),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     wallet: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.ASSET, name="Wallet", currency=base_currency),
+        obj_in=AccountCreate(
+            user_id=user_db.id,
+            kind=AccountKind.ASSET,
+            classification_id=user_types[ClassificationKind.MONEY_ACCOUNT],
+            name="Wallet",
+            currency=base_currency,
+        ),
         commit=True,
     )
     location: LocationModel = await location_crud.create(
@@ -1029,7 +1142,11 @@ async def test_summary_estimates_each_expense_purpose(
         category: AccountModel = await account_crud.create(
             db=db,
             obj_in=AccountCreate(
-                user_id=user_db.id, kind=AccountKind.EXPENSE, name=purpose.value, category_purpose=purpose
+                user_id=user_db.id,
+                kind=AccountKind.EXPENSE,
+                classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+                name=purpose.value,
+                category_purpose=purpose,
             ),
             commit=True,
         )
@@ -1057,7 +1174,13 @@ async def test_summary_estimates_each_expense_purpose(
 
         card: AccountModel = await account_crud.create(
             db=db,
-            obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.ASSET, name=purpose.value, currency=currency),
+            obj_in=AccountCreate(
+                user_id=user_db.id,
+                kind=AccountKind.ASSET,
+                classification_id=user_types[ClassificationKind.MONEY_ACCOUNT],
+                name=purpose.value,
+                currency=currency,
+            ),
             commit=True,
         )
         await transaction_crud.create_with_postings(
@@ -1113,14 +1236,27 @@ async def test_summary_uses_current_purpose_and_actual_valuation(
         obj_in=UserCreate(username="valuation", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     card: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.ASSET, name="Card", currency="EUR"),
+        obj_in=AccountCreate(
+            user_id=user_db.id,
+            kind=AccountKind.ASSET,
+            classification_id=user_types[ClassificationKind.MONEY_ACCOUNT],
+            name="Card",
+            currency="EUR",
+        ),
         commit=True,
     )
     category: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_db.id, kind=AccountKind.EXPENSE, name="Category"),
+        obj_in=AccountCreate(
+            user_id=user_db.id,
+            kind=AccountKind.EXPENSE,
+            classification_id=user_types[ClassificationKind.EXPENSE_CATEGORY],
+            name="Category",
+        ),
         commit=True,
     )
     source: AccountModel = await account_crud.create(
@@ -1199,17 +1335,22 @@ async def test_get_summary_spending_by_type(db: AsyncSession, httpx_mock: HTTPXM
         obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
     user_id: UUID = user_db.id
     other_user_db: UserModel = await user_crud.create(
         db=db,
         obj_in=UserCreate(username="other", registration_provider=ProviderType.TELEGRAM, base_currency="USD"),
         commit=True,
     )
+    other_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=other_user_db.id
+    )
+    await db.commit()
     classifications: dict[str, ClassificationModel] = {}
     for owner_id, name in [
         (user_id, "Fixed"),
         (user_id, "Fun"),
-        (user_id, "Variable"),
         (user_id, "Gifts"),
         (user_id, "Unused"),
         (other_user_db.id, "Other"),
@@ -1222,38 +1363,61 @@ async def test_get_summary_spending_by_type(db: AsyncSession, httpx_mock: HTTPXM
 
     wallet_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.ASSET, name="Wallet", currency="USD"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.ASSET,
+            classification_id=user_types[ClassificationKind.MONEY_ACCOUNT],
+            name="Wallet",
+            currency="USD",
+        ),
         commit=True,
     )
     eur_card_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.ASSET, name="Euro card", currency="EUR"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.ASSET,
+            classification_id=user_types[ClassificationKind.MONEY_ACCOUNT],
+            name="Euro card",
+            currency="EUR",
+        ),
         commit=True,
     )
     rsd_card_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=user_id, kind=AccountKind.ASSET, name="Dinar card", currency="RSD"),
+        obj_in=AccountCreate(
+            user_id=user_id,
+            kind=AccountKind.ASSET,
+            classification_id=user_types[ClassificationKind.MONEY_ACCOUNT],
+            name="Dinar card",
+            currency="RSD",
+        ),
         commit=True,
     )
     other_wallet_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in=AccountCreate(user_id=other_user_db.id, kind=AccountKind.ASSET, name="Wallet", currency="USD"),
+        obj_in=AccountCreate(
+            user_id=other_user_db.id,
+            kind=AccountKind.ASSET,
+            classification_id=other_user_types[ClassificationKind.MONEY_ACCOUNT],
+            name="Wallet",
+            currency="USD",
+        ),
         commit=True,
     )
     location_db: LocationModel = await location_crud.create(
         db=db, obj_in=LocationCreate(user_id=user_id, name="Shop"), commit=True
     )
 
-    # A legacy category without a purpose counts as Personal; Income costs and a category without a type are left out
+    # Income costs are left out
     categories: dict[str, AccountModel] = {}
     for owner_id, name, classification_id, purpose in [
         (user_id, "Rent", classifications["Fixed"].id, CategoryPurpose.PERSONAL),
-        (user_id, "Utilities", classifications["Fixed"].id, None),
+        (user_id, "Utilities", classifications["Fixed"].id, CategoryPurpose.PERSONAL),
         (user_id, "Tools", classifications["Fixed"].id, CategoryPurpose.INCOME_COST),
         (user_id, "Cinema", classifications["Fun"].id, CategoryPurpose.PERSONAL),
-        (user_id, "Food", classifications["Variable"].id, CategoryPurpose.PERSONAL),
+        (user_id, "Food", user_types[ClassificationKind.EXPENSE_CATEGORY], CategoryPurpose.PERSONAL),
         (user_id, "Presents", classifications["Gifts"].id, CategoryPurpose.PERSONAL),
-        (user_id, "Untyped", None, CategoryPurpose.PERSONAL),
         (other_user_db.id, "Other", classifications["Other"].id, CategoryPurpose.PERSONAL),
     ]:
         categories[name] = await account_crud.create(
@@ -1278,7 +1442,6 @@ async def test_get_summary_spending_by_type(db: AsyncSession, httpx_mock: HTTPXM
         (wallet_db, "Rent", date(2026, 11, 1), Decimal("999.00"), EntityStatusType.ACTIVE),
         (wallet_db, "Rent", date(2026, 10, 10), Decimal("500.00"), EntityStatusType.DELETED),
         (wallet_db, "Tools", date(2026, 10, 10), Decimal("374.40"), EntityStatusType.ACTIVE),
-        (wallet_db, "Untyped", date(2026, 10, 10), Decimal("50.00"), EntityStatusType.ACTIVE),
         (other_wallet_db, "Other", date(2026, 10, 10), Decimal("700.00"), EntityStatusType.ACTIVE),
     ]:
         expense_db: TransactionModel = await transaction_crud.create_with_postings(
@@ -1309,7 +1472,6 @@ async def test_get_summary_spending_by_type(db: AsyncSession, httpx_mock: HTTPXM
         (eur_card_db, "Presents", date(2026, 9, 30), Decimal("40.00")),
         (eur_card_db, "Presents", date(2026, 11, 1), Decimal("40.00")),
         (eur_card_db, "Tools", date(2026, 10, 20), Decimal("4.00")),
-        (eur_card_db, "Untyped", date(2026, 10, 20), Decimal("4.00")),
     ]:
         await transaction_crud.create_with_postings(
             db=db,
@@ -1349,6 +1511,10 @@ async def test_get_summary_spending_by_type(db: AsyncSession, httpx_mock: HTTPXM
     } == {
         classifications["Fixed"].id: {"spent": "1081.70", "has_unvalued": False, "estimated_spent": None},
         classifications["Fun"].id: {"spent": "13.79", "has_unvalued": True, "estimated_spent": "38.79"},
-        classifications["Variable"].id: {"spent": "200.00", "has_unvalued": True, "estimated_spent": None},
+        user_types[ClassificationKind.EXPENSE_CATEGORY]: {
+            "spent": "200.00",
+            "has_unvalued": True,
+            "estimated_spent": None,
+        },
         classifications["Gifts"].id: {"spent": "0.00", "has_unvalued": True, "estimated_spent": "12.50"},
     }

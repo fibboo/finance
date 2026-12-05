@@ -36,11 +36,11 @@ class Account(Base):
             name="account_classification_owner_fk",
         ),
         CheckConstraint(
-            f"classification_id IS NULL OR kind IN ('{AccountKind.ASSET.value}', '{AccountKind.EXPENSE.value}')",
+            f"(classification_id IS NOT NULL) = (kind IN ('{AccountKind.ASSET.value}', '{AccountKind.EXPENSE.value}'))",
             name="account_classification_by_kind",
         ),
         CheckConstraint(
-            f"category_purpose IS NULL OR kind = '{AccountKind.EXPENSE.value}'",
+            f"(category_purpose IS NOT NULL) = (kind = '{AccountKind.EXPENSE.value}')",
             name="account_category_purpose_by_kind",
         ),
         CheckConstraint(

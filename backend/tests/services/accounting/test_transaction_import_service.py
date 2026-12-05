@@ -4,7 +4,7 @@ from datetime import date, datetime, UTC
 from decimal import Decimal
 from hashlib import sha256
 from io import BytesIO, StringIO
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import UploadFile
@@ -21,7 +21,8 @@ from app.crud.user.user import user_crud
 from app.exceptions.conflict_409 import ImportInProgress, ImportNotReady
 from app.exceptions.not_fount_404 import EntityNotFound
 from app.exceptions.unprocessable_422 import AmountPrecisionExceeded, ImportDecisionsInvalid, ImportFileInvalid
-from app.schemas.accounting.account import AccountKind, AdjustmentCreate
+from app.schemas.accounting.account import AccountKind, AdjustmentCreate, CategoryPurpose
+from app.schemas.accounting.classification import ClassificationKind
 from app.schemas.accounting.transaction import MovementRequest, TransactionType
 from app.schemas.accounting.transaction_import import (
     IMPORT_COLUMN_HEADERS,
@@ -43,7 +44,7 @@ from app.schemas.base import EntityStatusType, TransactionComment
 from app.schemas.error_response import ErrorCodeType
 from app.schemas.user.external_user import ProviderType
 from app.schemas.user.user import UserCreate
-from app.services.accounting import transaction_import_service
+from app.services.accounting import classification_service, transaction_import_service
 from app.services.accounting.transaction_import_service import (
     APPLY_FAILURE,
     APPLY_INTERRUPTED,
@@ -111,6 +112,10 @@ async def test_reconciliation_preview_uses_the_ledger_and_rolls_back(
     expected_error,
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
     if currency == "EUR" and balance == "0":
         httpx_mock.add_response(url="https://open.er-api.test/v6/latest/USD", status_code=503)
@@ -121,6 +126,7 @@ async def test_reconciliation_preview_uses_the_ledger_and_rolls_back(
             "user_id": import_user_id,
             "name": "Wallet",
             "kind": AccountKind.ASSET,
+            "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
             "currency": currency,
             "balance": Decimal(balance),
             "base_balance": Decimal(base_balance),
@@ -226,6 +232,10 @@ async def test_reconciliation_apply_commits_all_accounts_or_returns_a_new_previe
     is_ledger_changed,
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
     accounts = await account_crud.create_batch(
         db=db,
@@ -235,6 +245,7 @@ async def test_reconciliation_apply_commits_all_accounts_or_returns_a_new_previe
                 "user_id": import_user_id,
                 "name": name,
                 "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
                 "currency": currency,
                 "balance": Decimal(100),
                 "base_balance": Decimal(100),
@@ -342,10 +353,20 @@ async def test_balance_decisions_survive_reload_and_omitted_updates(
     balance_update,
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     wallet = await account_crud.create(
         db=db,
         commit=True,
-        obj_in={"user_id": import_user_id, "name": "Wallet", "kind": AccountKind.ASSET, "currency": "USD"},
+        obj_in={
+            "user_id": import_user_id,
+            "name": "Wallet",
+            "kind": AccountKind.ASSET,
+            "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+            "currency": "USD",
+        },
     )
     original = ImportBalanceDecision(account_key=f"existing:{wallet.id}", real_balance=Decimal(0))
     imported = await transaction_import_crud.create(
@@ -401,11 +422,21 @@ async def test_balance_decisions_survive_reload_and_omitted_updates(
 
 async def test_save_decisions_keeps_a_stale_balance_decision_it_did_not_receive(db, db_transaction, import_user_id):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     wallet, other = await account_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
-            {"user_id": import_user_id, "name": name, "kind": AccountKind.ASSET, "currency": "USD"}
+            {
+                "user_id": import_user_id,
+                "name": name,
+                "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "currency": "USD",
+            }
             for name in ("Wallet", "Other")
         ],
     )
@@ -458,11 +489,21 @@ async def test_save_decisions_accepts_a_balance_of_a_previewed_account_whatever_
     db, db_transaction, import_user_id
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     visa, wallet, savings = await account_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
-            {"user_id": import_user_id, "name": name, "kind": AccountKind.ASSET, "currency": "USD"}
+            {
+                "user_id": import_user_id,
+                "name": name,
+                "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "currency": "USD",
+            }
             for name in ("Visa", "Wallet", "Savings")
         ],
     )
@@ -547,12 +588,22 @@ async def test_reconciliation_preview_names_the_account_of_a_stale_balance_decis
     db, db_transaction_factory, import_user_id, monkeypatch
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
     wallet, other = await account_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
-            {"user_id": import_user_id, "name": name, "kind": AccountKind.ASSET, "currency": "USD"}
+            {
+                "user_id": import_user_id,
+                "name": name,
+                "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "currency": "USD",
+            }
             for name in ("Wallet", "Other")
         ],
     )
@@ -616,11 +667,22 @@ async def test_balance_decisions_reject_ineligible_accounts_and_precision(
     invalid_decision,
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     accounts = await account_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
-            {"user_id": import_user_id, "name": name, "kind": AccountKind.ASSET, "currency": "JPY", "status": status}
+            {
+                "user_id": import_user_id,
+                "name": name,
+                "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "currency": "JPY",
+                "status": status,
+            }
             for name, status in [
                 ("Wallet", EntityStatusType.ACTIVE),
                 ("Other", EntityStatusType.ACTIVE),
@@ -635,10 +697,20 @@ async def test_balance_decisions_reject_ineligible_accounts_and_precision(
             username="other-reconciler", registration_provider=ProviderType.TELEGRAM, base_currency="USD"
         ),
     )
+    other_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=other_user.id
+    )
+    await db.commit()
     foreign = await account_crud.create(
         db=db,
         commit=True,
-        obj_in={"user_id": other_user.id, "name": "Wallet", "kind": AccountKind.ASSET, "currency": "JPY"},
+        obj_in={
+            "user_id": other_user.id,
+            "name": "Wallet",
+            "kind": AccountKind.ASSET,
+            "classification_id": other_user_types[ClassificationKind.MONEY_ACCOUNT],
+            "currency": "JPY",
+        },
     )
     imported = await transaction_import_crud.create(
         db=db,
@@ -696,6 +768,10 @@ async def test_reconciliation_preview_dates_adjustments_on_the_last_file_date_an
     db, db_transaction_factory, import_user_id, monkeypatch
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
     wallet = await account_crud.create(
         db=db,
@@ -704,6 +780,7 @@ async def test_reconciliation_preview_dates_adjustments_on_the_last_file_date_an
             "user_id": import_user_id,
             "name": "Wallet",
             "kind": AccountKind.ASSET,
+            "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
             "currency": "USD",
             "balance": Decimal(100),
             "base_balance": Decimal(100),
@@ -1392,12 +1469,28 @@ async def test_save_decisions_resolves_rows_recomputes_duplicates_and_clears_pre
     db, db_transaction, import_user_id, assigned_rows, last_account, expected_issue, expected_error
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     first, second = await account_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
-            {"user_id": import_user_id, "name": "First card", "kind": AccountKind.ASSET, "currency": "EUR"},
-            {"user_id": import_user_id, "name": "Second card", "kind": AccountKind.ASSET, "currency": "EUR"},
+            {
+                "user_id": import_user_id,
+                "name": "First card",
+                "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "currency": "EUR",
+            },
+            {
+                "user_id": import_user_id,
+                "name": "Second card",
+                "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "currency": "EUR",
+            },
         ],
     )
     imported = await transaction_import_crud.create(
@@ -1471,11 +1564,21 @@ async def test_save_decisions_applies_a_duplicate_choice_only_to_its_target(
     db, db_transaction, import_user_id, is_target
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     card, equity = await account_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
-            {"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "EUR"},
+            {
+                "user_id": import_user_id,
+                "name": "Card",
+                "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "currency": "EUR",
+            },
             {"user_id": import_user_id, "name": "Adjustments", "kind": AccountKind.EQUITY},
         ],
     )
@@ -1572,12 +1675,28 @@ async def test_upload_matches_expenses_of_a_new_account_by_the_purchase_amount_a
     db, db_transaction, import_user_id, amounts, is_duplicate
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     card, food = await account_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
-            {"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "EUR"},
-            {"user_id": import_user_id, "name": "Food", "kind": AccountKind.EXPENSE},
+            {
+                "user_id": import_user_id,
+                "name": "Card",
+                "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "currency": "EUR",
+            },
+            {
+                "user_id": import_user_id,
+                "name": "Food",
+                "kind": AccountKind.EXPENSE,
+                "classification_id": import_user_types[ClassificationKind.EXPENSE_CATEGORY],
+                "category_purpose": CategoryPurpose.PERSONAL,
+            },
         ],
     )
     location = await location_crud.create(db=db, commit=True, obj_in={"user_id": import_user_id, "name": "No location"})
@@ -1629,12 +1748,28 @@ async def test_upload_gives_a_ledger_transaction_to_the_row_of_a_known_account_b
     db, db_transaction, import_user_id, transaction_type
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     card, food, salary = await account_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
-            {"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "USD"},
-            {"user_id": import_user_id, "name": "Food", "kind": AccountKind.EXPENSE},
+            {
+                "user_id": import_user_id,
+                "name": "Card",
+                "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "currency": "USD",
+            },
+            {
+                "user_id": import_user_id,
+                "name": "Food",
+                "kind": AccountKind.EXPENSE,
+                "classification_id": import_user_types[ClassificationKind.EXPENSE_CATEGORY],
+                "category_purpose": CategoryPurpose.PERSONAL,
+            },
             {"user_id": import_user_id, "name": "Salary", "kind": AccountKind.INCOME},
         ],
     )
@@ -1689,12 +1824,28 @@ async def test_revised_upload_matches_newest_active_owned_transaction_and_preser
     db, db_transaction, import_user_id
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     card, category, equity = await account_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
-            {"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "EUR"},
-            {"user_id": import_user_id, "name": "Food", "kind": AccountKind.EXPENSE},
+            {
+                "user_id": import_user_id,
+                "name": "Card",
+                "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "currency": "EUR",
+            },
+            {
+                "user_id": import_user_id,
+                "name": "Food",
+                "kind": AccountKind.EXPENSE,
+                "classification_id": import_user_types[ClassificationKind.EXPENSE_CATEGORY],
+                "category_purpose": CategoryPurpose.PERSONAL,
+            },
             {"user_id": import_user_id, "name": "Adjustments", "kind": AccountKind.EQUITY},
         ],
     )
@@ -1776,13 +1927,21 @@ async def test_revised_upload_matches_newest_active_owned_transaction_and_preser
 @pytest.mark.parametrize("invalid_account", ["other owner", "wrong currency", "equity", "deleted"])
 async def test_save_decisions_rejects_invalid_existing_accounts(db, db_transaction, import_user_id, invalid_account):
     # arrange
+    other_user_db = await user_crud.create(
+        db=db, obj_in=UserCreate(username="other", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    owner_id: UUID = other_user_db.id if invalid_account == "other owner" else import_user_id
+    owner_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=owner_id)
+    await db.commit()
+    is_equity: bool = invalid_account == "equity"
     account = await account_crud.create(
         db=db,
         commit=True,
         obj_in={
-            "user_id": uuid4() if invalid_account == "other owner" else import_user_id,
+            "user_id": owner_id,
             "name": "Alternate",
-            "kind": AccountKind.EQUITY if invalid_account == "equity" else AccountKind.ASSET,
+            "kind": AccountKind.EQUITY if is_equity else AccountKind.ASSET,
+            "classification_id": None if is_equity else owner_types[ClassificationKind.MONEY_ACCOUNT],
             "currency": {"wrong currency": "USD", "equity": None}.get(invalid_account, "EUR"),
             "status": EntityStatusType.DELETED if invalid_account == "deleted" else EntityStatusType.ACTIVE,
         },
@@ -1937,11 +2096,21 @@ async def test_get_rows_filters_duplicates_matching_each_ledger_transaction_once
     db, import_user_id, is_duplicate, expected_rows
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     card, equity = await account_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
-            {"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "EUR"},
+            {
+                "user_id": import_user_id,
+                "name": "Card",
+                "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "currency": "EUR",
+            },
             {"user_id": import_user_id, "name": "Adjustments", "kind": AccountKind.EQUITY},
         ],
     )
@@ -2091,12 +2260,28 @@ async def test_save_decisions_assigns_same_currency_transfer_sides_independently
     db, db_transaction, import_user_id, assign_destination
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     card, cash = await account_crud.create_batch(
         db=db,
         commit=True,
         objs_in=[
-            {"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "EUR"},
-            {"user_id": import_user_id, "name": "Cash", "kind": AccountKind.ASSET, "currency": "EUR"},
+            {
+                "user_id": import_user_id,
+                "name": "Card",
+                "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "currency": "EUR",
+            },
+            {
+                "user_id": import_user_id,
+                "name": "Cash",
+                "kind": AccountKind.ASSET,
+                "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+                "currency": "EUR",
+            },
         ],
     )
     imported = await transaction_import_crud.create(
@@ -2174,6 +2359,10 @@ async def test_save_decisions_assigns_same_currency_transfer_sides_independently
 
 async def test_start_preview_moves_review_to_previewing_once(db, db_transaction, other_db_transaction, import_user_id):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     imported = await transaction_import_crud.create(
         db=db,
         commit=True,
@@ -2190,7 +2379,13 @@ async def test_start_preview_moves_review_to_previewing_once(db, db_transaction,
     await account_crud.create(
         db=db,
         commit=True,
-        obj_in={"user_id": import_user_id, "name": "Wallet", "kind": AccountKind.ASSET, "currency": "USD"},
+        obj_in={
+            "user_id": import_user_id,
+            "name": "Wallet",
+            "kind": AccountKind.ASSET,
+            "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+            "currency": "USD",
+        },
     )
     await transaction_import_row_crud.create(
         db=db,
@@ -2236,6 +2431,10 @@ async def test_start_preview_refuses_an_import_that_is_not_ready(
     db, db_transaction, import_user_id, status, row_errors, expected_exception
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     imported = await transaction_import_crud.create(
         db=db,
         commit=True,
@@ -2251,7 +2450,13 @@ async def test_start_preview_refuses_an_import_that_is_not_ready(
     await account_crud.create(
         db=db,
         commit=True,
-        obj_in={"user_id": import_user_id, "name": "Wallet", "kind": AccountKind.ASSET, "currency": "USD"},
+        obj_in={
+            "user_id": import_user_id,
+            "name": "Wallet",
+            "kind": AccountKind.ASSET,
+            "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+            "currency": "USD",
+        },
     )
     await transaction_import_row_crud.create(
         db=db,
@@ -2279,6 +2484,10 @@ async def test_run_preview_stores_the_effect_and_writes_nothing(
     db, db_transaction_factory, import_user_id, monkeypatch
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
     wallet = await account_crud.create(
         db=db,
@@ -2287,6 +2496,7 @@ async def test_run_preview_stores_the_effect_and_writes_nothing(
             "user_id": import_user_id,
             "name": "Wallet",
             "kind": AccountKind.ASSET,
+            "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
             "currency": "USD",
             "balance": Decimal(100),
             "base_balance": Decimal(100),
@@ -2418,22 +2628,46 @@ async def test_run_preview_reports_a_change_to_a_deleted_account(
     db, db_transaction_factory, import_user_id, monkeypatch
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
     card = await account_crud.create(
         db=db,
         commit=True,
-        obj_in={"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "EUR"},
+        obj_in={
+            "user_id": import_user_id,
+            "name": "Card",
+            "kind": AccountKind.ASSET,
+            "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+            "currency": "EUR",
+        },
     )
     wallet = await account_crud.create(
         db=db,
         commit=True,
-        obj_in={"user_id": import_user_id, "name": "Wallet", "kind": AccountKind.ASSET, "currency": "USD"},
+        obj_in={
+            "user_id": import_user_id,
+            "name": "Wallet",
+            "kind": AccountKind.ASSET,
+            "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+            "currency": "USD",
+        },
     )
     salary = await account_crud.create(
         db=db, commit=True, obj_in={"user_id": import_user_id, "name": "Salary", "kind": AccountKind.INCOME}
     )
     food = await account_crud.create(
-        db=db, commit=True, obj_in={"user_id": import_user_id, "name": "Food", "kind": AccountKind.EXPENSE}
+        db=db,
+        commit=True,
+        obj_in={
+            "user_id": import_user_id,
+            "name": "Food",
+            "kind": AccountKind.EXPENSE,
+            "classification_id": import_user_types[ClassificationKind.EXPENSE_CATEGORY],
+            "category_purpose": CategoryPurpose.PERSONAL,
+        },
     )
     shop = await location_crud.create(db=db, commit=True, obj_in={"user_id": import_user_id, "name": "Shop"})
     ledger = [
@@ -2535,6 +2769,10 @@ async def test_run_preview_reports_a_recalculation_that_needs_a_missing_equity_a
     db, db_transaction_factory, import_user_id, monkeypatch
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
     wallet = await account_crud.create(
         db=db,
@@ -2543,6 +2781,7 @@ async def test_run_preview_reports_a_recalculation_that_needs_a_missing_equity_a
             "user_id": import_user_id,
             "name": "Wallet",
             "kind": AccountKind.ASSET,
+            "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
             "currency": "USD",
             "balance": Decimal(1000),
             "base_balance": Decimal(1000),
@@ -2551,7 +2790,13 @@ async def test_run_preview_reports_a_recalculation_that_needs_a_missing_equity_a
     card = await account_crud.create(
         db=db,
         commit=True,
-        obj_in={"user_id": import_user_id, "name": "Card", "kind": AccountKind.ASSET, "currency": "EUR"},
+        obj_in={
+            "user_id": import_user_id,
+            "name": "Card",
+            "kind": AccountKind.ASSET,
+            "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
+            "currency": "EUR",
+        },
     )
     equity = await account_crud.create(
         db=db, commit=True, obj_in={"user_id": import_user_id, "name": "Adjustments", "kind": AccountKind.EQUITY}
@@ -2793,6 +3038,10 @@ async def test_run_apply_commits_the_confirmed_preview_or_returns_a_new_one(
     db, db_transaction_factory, import_user_id, monkeypatch, is_ledger_changed
 ):
     # arrange
+    import_user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(
+        db=db, user_id=import_user_id
+    )
+    await db.commit()
     monkeypatch.setattr(transaction_import_service, "session_maker", db_transaction_factory)
     wallet = await account_crud.create(
         db=db,
@@ -2801,6 +3050,7 @@ async def test_run_apply_commits_the_confirmed_preview_or_returns_a_new_one(
             "user_id": import_user_id,
             "name": "Wallet",
             "kind": AccountKind.ASSET,
+            "classification_id": import_user_types[ClassificationKind.MONEY_ACCOUNT],
             "currency": "USD",
             "balance": Decimal(100),
             "base_balance": Decimal(100),

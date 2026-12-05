@@ -11,13 +11,7 @@ from app.crud.base import CRUDBase
 from app.models.accounting.account import Account
 from app.models.accounting.posting import Posting
 from app.models.accounting.transaction import Transaction
-from app.schemas.accounting.account import (
-    AccountCreate,
-    AccountKind,
-    AccountRequest,
-    AccountUpdate,
-    CategoryPurpose,
-)
+from app.schemas.accounting.account import AccountCreate, AccountKind, AccountRequest, AccountUpdate
 from app.schemas.accounting.account_summary import AccountSummaryRequest
 from app.schemas.base import EntityStatusType, ListOrderType
 
@@ -59,8 +53,7 @@ class CRUDAccount(CRUDBase[Account, AccountCreate, AccountUpdate]):
 
         if len(request.category_purposes) > 0:
             query = query.where(
-                self.model.kind == AccountKind.EXPENSE,
-                func.coalesce(self.model.category_purpose, CategoryPurpose.PERSONAL).in_(request.category_purposes),
+                self.model.kind == AccountKind.EXPENSE, self.model.category_purpose.in_(request.category_purposes)
             )
 
         if request.search_term is not None:

@@ -13,12 +13,15 @@ from app.configs.logging_settings import LogLevelType
 from app.crud.accounting.account import account_crud
 from app.crud.accounting.location import location_crud
 from app.crud.accounting.transaction import transaction_crud
+from app.crud.user.user import user_crud
 from app.exceptions.conflict_409 import NameAlreadyExists
 from app.exceptions.not_fount_404 import EntityNotFound
 from app.models.accounting.account import Account as AccountModel
 from app.models.accounting.location import Location as LocationModel
 from app.models.accounting.transaction import Transaction as TransactionModel
-from app.schemas.accounting.account import AccountKind
+from app.models.user.user import User as UserModel
+from app.schemas.accounting.account import AccountKind, CategoryPurpose
+from app.schemas.accounting.classification import ClassificationKind
 from app.schemas.accounting.location import (
     Location,
     LocationCreate,
@@ -31,7 +34,9 @@ from app.schemas.accounting.posting import PostingCreate
 from app.schemas.accounting.transaction import TransactionCreate, TransactionType
 from app.schemas.base import EntityStatusType, ListOrderType
 from app.schemas.error_response import ErrorCodeType
-from app.services.accounting import location_service
+from app.schemas.user.external_user import ProviderType
+from app.schemas.user.user import UserCreate
+from app.services.accounting import classification_service, location_service
 
 
 async def test_create_location(db_transaction: AsyncSession):
@@ -633,11 +638,22 @@ async def test_update_location_name_of_deleted_location(db: AsyncSession, db_tra
 @time_machine.travel(datetime(2026, 6, 15, 12, tzinfo=UTC), tick=False)
 async def test_get_locations_recent_use_order(db: AsyncSession):
     # Arrange
-    user_id: UUID = uuid4()
+    user_db: UserModel = await user_crud.create(
+        db=db, obj_in=UserCreate(username="owner", registration_provider=ProviderType.TELEGRAM), commit=True
+    )
+    user_types: dict[ClassificationKind, UUID] = await classification_service.ensure_defaults(db=db, user_id=user_db.id)
+    await db.commit()
+    user_id: UUID = user_db.id
     today: date = date(2026, 6, 15)
     wallet_db: AccountModel = await account_crud.create(
         db=db,
-        obj_in={"user_id": user_id, "kind": AccountKind.ASSET, "name": "Wallet", "currency": "USD"},
+        obj_in={
+            "user_id": user_id,
+            "kind": AccountKind.ASSET,
+            "classification_id": user_types[ClassificationKind.MONEY_ACCOUNT],
+            "name": "Wallet",
+            "currency": "USD",
+        },
         commit=True,
     )
     category_db: AccountModel = await account_crud.create(
@@ -645,6 +661,8 @@ async def test_get_locations_recent_use_order(db: AsyncSession):
         obj_in={
             "user_id": user_id,
             "kind": AccountKind.EXPENSE,
+            "classification_id": user_types[ClassificationKind.EXPENSE_CATEGORY],
+            "category_purpose": CategoryPurpose.PERSONAL,
             "name": "Groceries",
         },
         commit=True,
